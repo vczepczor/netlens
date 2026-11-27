@@ -17,10 +17,15 @@ use crate::diag::DiagError;
 // Windows the OS API parses replies, so there it is only exercised by tests.
 #[cfg_attr(not(unix), allow(dead_code))]
 mod icmp_packet;
+pub mod neighbors;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod win_neighbors;
+
+pub use neighbors::{Neighbor, NeighborTable, default_neighbor_table};
 
 /// Payload carried by every echo request (ASCII "NetScope diag" padded).
 pub(crate) const ECHO_PAYLOAD: &[u8; 32] = b"NetScope diagnostic echo payload";

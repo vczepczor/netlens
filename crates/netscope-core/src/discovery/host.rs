@@ -22,6 +22,8 @@ pub enum DiscoverySource {
     Netbios,
     /// Reverse DNS (PTR) name.
     Dns,
+    /// One of this computer's own addresses.
+    Local,
 }
 
 impl DiscoverySource {
@@ -33,6 +35,7 @@ impl DiscoverySource {
             DiscoverySource::Ssdp => "ssdp",
             DiscoverySource::Netbios => "netbios",
             DiscoverySource::Dns => "dns",
+            DiscoverySource::Local => "local",
         }
     }
 
@@ -44,6 +47,7 @@ impl DiscoverySource {
             "ssdp" => DiscoverySource::Ssdp,
             "netbios" => DiscoverySource::Netbios,
             "dns" => DiscoverySource::Dns,
+            "local" => DiscoverySource::Local,
             _ => return None,
         })
     }
@@ -55,7 +59,7 @@ impl DiscoverySource {
             DiscoverySource::Netbios => 1,
             DiscoverySource::Dns => 2,
             DiscoverySource::Ssdp => 3,
-            DiscoverySource::Icmp | DiscoverySource::Arp => 4,
+            DiscoverySource::Icmp | DiscoverySource::Arp | DiscoverySource::Local => 4,
         }
     }
 }

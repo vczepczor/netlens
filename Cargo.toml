@@ -23,6 +23,7 @@ netscope-core = { path = "crates/netscope-core" }
 # Async runtime
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 tokio-util = "0.7"
+futures = "0.3"
 
 # Networking
 netdev = "0.48"
