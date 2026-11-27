@@ -13,8 +13,8 @@ license = "MIT OR Apache-2.0"
 authors = ["NetScope contributors"]
 repository = "https://github.com/VaclavCzepczor/NetScope"
 # Minimum supported Rust. Resolver v3 picks dependency versions compatible with
-# this, so keep it in step with Tauri's own MSRV (Tauri 2.12 needs 1.90).
-rust-version = "1.90"
+# this. Raised to 1.94 for sqlx 0.9 (Tauri 2.12 itself needs 1.90).
+rust-version = "1.94"
 
 [workspace.dependencies]
 # Local crates
@@ -26,11 +26,15 @@ tokio-util = "0.7"
 
 # Networking
 netdev = "0.48"
+ipnet = "2"
 hickory-resolver = "0.26"
 hickory-proto = "0.26"
 socket2 = { version = "0.6", features = ["all"] }
 libc = "0.2"
 windows = "0.62"
+
+# Storage
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 
 # Error handling
 thiserror = "2"

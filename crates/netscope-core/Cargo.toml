@@ -20,7 +20,9 @@ tokio = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 netdev = { workspace = true }
+ipnet = { workspace = true }
 hickory-resolver = { workspace = true }
+sqlx = { workspace = true }
 
 # Unprivileged ICMP sockets (Linux/macOS) for ping and traceroute.
 [target.'cfg(unix)'.dependencies]

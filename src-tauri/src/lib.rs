@@ -77,11 +77,19 @@ pub fn run() -> Result<(), tauri::Error> {
         .setup(move |app| {
             specta.mount_events(app);
 
+            // Open (or create) the database in the per-user app data folder.
+            use tauri::Manager;
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let store = tauri::async_runtime::block_on(netscope_core::store::Store::open(
+                &data_dir.join("netscope.db"),
+            ))?;
+            app.manage(store);
+
             // The MCP bridge permission is granted at runtime and only in debug
             // builds, so release builds never reference the debug-only plugin.
             #[cfg(debug_assertions)]
             {
-                use tauri::Manager;
                 app.add_capability(
                     tauri::ipc::CapabilityBuilder::new("debug-mcp-bridge")
                         .window("main")
