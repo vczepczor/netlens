@@ -57,7 +57,15 @@ Test the engine without the UI:
 
 ```powershell
 cargo run -p netscope-cli -- info
+cargo run -p netscope-cli -- interfaces
+cargo run -p netscope-cli -- ping 192.168.1.1 -c 4
+cargo run -p netscope-cli -- ping 192.168.1.1 --tcp 80   # when a device blocks ICMP
+cargo run -p netscope-cli -- trace 1.1.1.1
+cargo run -p netscope-cli -- dns example.com --type mx
 ```
+
+Many home routers deliberately do not answer ping (ICMP echo). If a ping
+times out but the device works, try the TCP method.
 
 ### Project layout
 

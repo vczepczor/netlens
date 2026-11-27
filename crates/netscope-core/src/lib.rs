@@ -5,6 +5,7 @@
 
 pub mod app_info;
 pub mod error;
+pub mod ops;
 pub mod scope;
 
 pub use app_info::{AppInfo, PrivilegeMode, app_info};

@@ -20,8 +20,17 @@ rust-version = "1.90"
 # Local crates
 netscope-core = { path = "crates/netscope-core" }
 
-# Async runtime (tokio, tokio-util, futures) is added in M1 together with the
-# first async code.
+# Async runtime
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+tokio-util = "0.7"
+
+# Networking
+netdev = "0.48"
+hickory-resolver = "0.26"
+hickory-proto = "0.26"
+socket2 = { version = "0.6", features = ["all"] }
+libc = "0.2"
+windows = "0.62"
 
 # Error handling
 thiserror = "2"

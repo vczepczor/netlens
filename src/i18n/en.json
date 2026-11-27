@@ -1,10 +1,11 @@
 {
   "app": {
     "name": "NetScope",
-    "tagline": "Network scanner for diagnostics and security"
+    "tagline": "Network scanner for diagnostics and security",
+    "footer": "NetScope {{version}} · {{os}}"
   },
   "nav": {
-    "dashboard": "Dashboard",
+    "dashboard": "My network",
     "devices": "Devices",
     "scan": "Scan",
     "diagnostics": "Diagnostics",
@@ -21,16 +22,6 @@
     "extended": "Extended mode",
     "standardHint": "Running without administrator rights. Advanced techniques (SYN scan, raw ARP) will be available in extended mode."
   },
-  "dashboard": {
-    "title": "Dashboard",
-    "welcome": "Welcome to NetScope. A summary of your network will appear here after the first scan.",
-    "engineCard": "Engine",
-    "version": "Version",
-    "os": "Operating system",
-    "mode": "Mode",
-    "loading": "Loading…",
-    "loadError": "Could not load information from the backend."
-  },
   "comingSoon": {
     "title": "Coming soon",
     "description": "This section arrives in milestone {{milestone}}."
@@ -38,7 +29,6 @@
   "pages": {
     "devices": "Devices discovered on your network.",
     "scan": "Port and service scanning.",
-    "diagnostics": "Ping, traceroute, DNS and interface information.",
     "findings": "Security findings and remediation advice.",
     "history": "Scan history and comparisons.",
     "reports": "Report export (HTML, PDF, JSON, CSV)."
@@ -62,7 +52,130 @@
     "unknown": "An unexpected error occurred.",
     "scope": {
       "out_of_scope": "The target is outside the allowed scan scope.",
-      "requires_confirmation": "The target is a public address – confirm that you are authorized to scan it."
+      "requires_confirmation": "The target is a public address – confirm that you are authorized to scan it.",
+      "limit_exceeded": "A value is outside the allowed range.",
+      "not_unicast_host": "The target must be a single host (not broadcast or multicast)."
+    },
+    "diag": {
+      "invalid_target": "Invalid target. Enter one IP address or hostname (not a range).",
+      "resolve_failed": "The name could not be resolved to an IP address.",
+      "icmp_unavailable": "The system does not allow ICMP without administrator rights. Use the TCP method.",
+      "ipv6_unsupported": "This feature does not support IPv6 yet.",
+      "dns_failed": "The DNS query failed.",
+      "io": "Network error.",
+      "too_many_operations": "Too many operations are running. Wait or cancel one."
+    }
+  },
+  "myNetwork": {
+    "title": "My network",
+    "subtitle": "This computer's connections: addresses, gateway and DNS servers.",
+    "defaultConnection": "Default connection",
+    "noDefault": "No active connection with a default gateway was found.",
+    "otherInterfaces": "Other interfaces",
+    "noOther": "No other active interfaces.",
+    "showInactive": "Show inactive and loopback too",
+    "loading": "Loading interfaces…",
+    "loadError": "Could not load interfaces.",
+    "refresh": "Refresh",
+    "field": {
+      "interface": "Interface",
+      "type": "Type",
+      "ipv4": "IPv4",
+      "ipv6": "IPv6",
+      "gateway": "Gateway",
+      "dns": "DNS servers",
+      "mac": "MAC address",
+      "mtu": "MTU",
+      "status": "Status"
+    },
+    "up": "up",
+    "down": "down",
+    "none": "—",
+    "testGateway": "Test gateway",
+    "testingGateway": "Testing gateway…",
+    "gatewayResult": "Average latency {{avg}} ms, packet loss {{loss}} %",
+    "gatewayNoReply": "The gateway did not answer the ping.",
+    "gatewayBlocksHint": "Many routers block ping (ICMP) on purpose. Try a TCP ping to port 80 – it checks the gateway is alive.",
+    "tryTcp": "Try TCP (port 80)"
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "subtitle": "Ping, traceroute and DNS queries for a single target.",
+    "tabs": {
+      "ping": "Ping",
+      "traceroute": "Traceroute",
+      "dns": "DNS"
+    },
+    "common": {
+      "target": "Target",
+      "targetPlaceholder": "IP address or hostname, e.g. 1.1.1.1 or example.com",
+      "start": "Start",
+      "cancel": "Cancel",
+      "running": "Running…",
+      "cancelled": "Cancelled",
+      "noResults": "No results yet."
+    },
+    "limitsHint": "Diagnostics always target one host and have hard limits (max 100 pings, interval at least 200 ms, max 30 hops).",
+    "ping": {
+      "count": "Count",
+      "interval": "Interval (ms)",
+      "timeout": "Timeout (ms)",
+      "method": "Method",
+      "methodAuto": "Automatic",
+      "methodIcmp": "ICMP",
+      "methodTcp": "TCP",
+      "port": "Port",
+      "via": "{{target}} ({{address}}) via {{method}}",
+      "viaPort": "{{target}} ({{address}}) via TCP port {{port}}",
+      "seq": "#",
+      "result": "Result",
+      "time": "Time",
+      "reply": "reply from {{from}}",
+      "timeoutRow": "timed out",
+      "unreachable": "unreachable",
+      "unreachableFrom": "unreachable (reported by {{from}})",
+      "stats": {
+        "sent": "Sent",
+        "received": "Received",
+        "loss": "Loss",
+        "min": "Min",
+        "avg": "Avg",
+        "max": "Max",
+        "jitter": "Jitter"
+      },
+      "chartTitle": "Latency (ms)",
+      "rtt": "Latency",
+      "allLostHint": "The target did not answer. Some devices block ping – try the TCP method."
+    },
+    "trace": {
+      "maxHops": "Max hops",
+      "resolve": "Resolve router names",
+      "hop": "Hop",
+      "host": "Router",
+      "rtt": "Latencies",
+      "header": "Route to {{target}} ({{address}}), {{maxHops}} hops max",
+      "reached": "Destination reached.",
+      "notReached": "Destination not reached.",
+      "noAnswer": "no answer"
+    },
+    "dns": {
+      "name": "Name or IP",
+      "namePlaceholder": "e.g. example.com or 8.8.8.8",
+      "type": "Record type",
+      "server": "DNS server (optional)",
+      "serverPlaceholder": "system",
+      "lookup": "Look up",
+      "result": "{{name}} – {{type}} via {{servers}} ({{ms}} ms)",
+      "status": {
+        "ok": "Found",
+        "noRecords": "No records of this type",
+        "nxDomain": "Domain does not exist (NXDOMAIN)"
+      },
+      "colName": "Name",
+      "colType": "Type",
+      "colTtl": "TTL",
+      "colValue": "Value",
+      "ipHint": "Entering an IP address performs a reverse (PTR) lookup."
     }
   }
 }

@@ -8,6 +8,7 @@ use serde::Serialize;
 use specta::Type;
 use thiserror::Error;
 
+use crate::diag::DiagError;
 use crate::scope::ScopeError;
 
 /// Top-level error returned by `netscope-core` APIs.
@@ -15,14 +16,16 @@ use crate::scope::ScopeError;
 pub enum CoreError {
     #[error(transparent)]
     Scope(#[from] ScopeError),
+    #[error(transparent)]
+    Diag(#[from] DiagError),
 }
 
 impl CoreError {
     /// Stable machine-readable code used as an i18n key on the frontend.
     pub fn code(&self) -> &'static str {
         match self {
-            CoreError::Scope(ScopeError::OutOfScope(_)) => "scope.out_of_scope",
-            CoreError::Scope(ScopeError::RequiresConfirmation(_)) => "scope.requires_confirmation",
+            CoreError::Scope(err) => err.code(),
+            CoreError::Diag(err) => err.code(),
         }
     }
 }
@@ -45,6 +48,18 @@ impl From<CoreError> for ErrorPayload {
     }
 }
 
+impl From<ScopeError> for ErrorPayload {
+    fn from(err: ScopeError) -> Self {
+        CoreError::from(err).into()
+    }
+}
+
+impl From<DiagError> for ErrorPayload {
+    fn from(err: DiagError) -> Self {
+        CoreError::from(err).into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::IpAddr;
@@ -61,9 +76,15 @@ mod tests {
     }
 
     #[test]
+    fn diag_errors_map_to_stable_codes() {
+        let err = CoreError::from(DiagError::InvalidTarget("a b".into()));
+        assert_eq!(err.code(), "diag.invalid_target");
+    }
+
+    #[test]
     fn payload_keeps_code_and_message() {
         let addr: IpAddr = "8.8.8.8".parse().unwrap();
-        let payload = ErrorPayload::from(CoreError::from(ScopeError::OutOfScope(addr)));
+        let payload = ErrorPayload::from(ScopeError::OutOfScope(addr));
         assert_eq!(payload.code, "scope.out_of_scope");
         assert!(payload.message.contains("8.8.8.8"));
 

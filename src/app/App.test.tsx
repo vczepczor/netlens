@@ -18,6 +18,7 @@ vi.mock("@/lib/bindings", () => ({
       os: "windows",
       privilegeMode: "standard",
     }),
+    listInterfaces: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -51,14 +52,14 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Rozumím" })).not.toBeInTheDocument();
   });
 
-  it("renders Czech navigation and engine info from the backend", async () => {
+  it("renders Czech navigation and the My network screen", async () => {
     const user = userEvent.setup();
     renderApp();
     // The modal notice hides the rest of the page from assistive tech until accepted.
     await user.click(await screen.findByRole("button", { name: "Rozumím" }));
 
-    expect(await screen.findByRole("heading", { name: "Přehled" })).toBeInTheDocument();
-    expect(await screen.findByTestId("app-version")).toHaveTextContent("0.1.0");
+    expect(await screen.findByRole("heading", { name: "Moje síť" })).toBeInTheDocument();
+    expect(await screen.findByTestId("app-footer")).toHaveTextContent("NetScope 0.1.0");
     expect(screen.getByRole("link", { name: "Zařízení" })).toBeInTheDocument();
   });
 
@@ -69,7 +70,7 @@ describe("App", () => {
 
     await user.click(screen.getAllByRole("button", { name: "EN" })[0]);
 
-    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My network" })).toBeInTheDocument();
     expect(saveSetting).toHaveBeenCalledWith("language", "en");
   });
 

@@ -1,10 +1,11 @@
 {
   "app": {
     "name": "NetScope",
-    "tagline": "Skener sítě pro diagnostiku a bezpečnost"
+    "tagline": "Skener sítě pro diagnostiku a bezpečnost",
+    "footer": "NetScope {{version}} · {{os}}"
   },
   "nav": {
-    "dashboard": "Přehled",
+    "dashboard": "Moje síť",
     "devices": "Zařízení",
     "scan": "Skenování",
     "diagnostics": "Diagnostika",
@@ -21,16 +22,6 @@
     "extended": "Rozšířený režim",
     "standardHint": "Běží bez práv správce. Pokročilé techniky (SYN scan, raw ARP) budou dostupné v rozšířeném režimu."
   },
-  "dashboard": {
-    "title": "Přehled",
-    "welcome": "Vítej v NetScope. Tady uvidíš souhrn své sítě, jakmile proběhne první sken.",
-    "engineCard": "Engine",
-    "version": "Verze",
-    "os": "Operační systém",
-    "mode": "Režim",
-    "loading": "Načítám…",
-    "loadError": "Nepodařilo se načíst informace z backendu."
-  },
   "comingSoon": {
     "title": "Připravujeme",
     "description": "Tato část přijde v milníku {{milestone}}."
@@ -38,7 +29,6 @@
   "pages": {
     "devices": "Seznam zařízení nalezených v síti.",
     "scan": "Skenování portů a služeb.",
-    "diagnostics": "Ping, traceroute, DNS a informace o rozhraních.",
     "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
     "history": "Historie skenů a jejich porovnání.",
     "reports": "Export reportů (HTML, PDF, JSON, CSV)."
@@ -62,7 +52,130 @@
     "unknown": "Nastala neočekávaná chyba.",
     "scope": {
       "out_of_scope": "Cíl je mimo povolený rozsah skenování.",
-      "requires_confirmation": "Cíl je veřejná adresa – potvrď, že máš oprávnění ho skenovat."
+      "requires_confirmation": "Cíl je veřejná adresa – potvrď, že máš oprávnění ho skenovat.",
+      "limit_exceeded": "Hodnota je mimo povolený rozsah.",
+      "not_unicast_host": "Cíl musí být jedno konkrétní zařízení (ne broadcast ani multicast)."
+    },
+    "diag": {
+      "invalid_target": "Neplatný cíl. Zadej jednu IP adresu nebo název (ne rozsah).",
+      "resolve_failed": "Název se nepodařilo přeložit na IP adresu.",
+      "icmp_unavailable": "Systém nepovoluje ICMP bez práv správce. Použij metodu TCP.",
+      "ipv6_unsupported": "Tato funkce zatím nepodporuje IPv6.",
+      "dns_failed": "DNS dotaz selhal.",
+      "io": "Síťová chyba.",
+      "too_many_operations": "Běží příliš mnoho operací najednou. Počkej nebo některou zruš."
+    }
+  },
+  "myNetwork": {
+    "title": "Moje síť",
+    "subtitle": "Připojení tohoto počítače: adresy, brána a DNS servery.",
+    "defaultConnection": "Výchozí připojení",
+    "noDefault": "Nenašel jsem žádné aktivní připojení s výchozí bránou.",
+    "otherInterfaces": "Ostatní rozhraní",
+    "noOther": "Žádná další aktivní rozhraní.",
+    "showInactive": "Zobrazit i neaktivní a loopback",
+    "loading": "Načítám rozhraní…",
+    "loadError": "Nepodařilo se načíst rozhraní.",
+    "refresh": "Obnovit",
+    "field": {
+      "interface": "Rozhraní",
+      "type": "Typ",
+      "ipv4": "IPv4",
+      "ipv6": "IPv6",
+      "gateway": "Brána",
+      "dns": "DNS servery",
+      "mac": "MAC adresa",
+      "mtu": "MTU",
+      "status": "Stav"
+    },
+    "up": "aktivní",
+    "down": "neaktivní",
+    "none": "—",
+    "testGateway": "Otestovat bránu",
+    "testingGateway": "Testuji bránu…",
+    "gatewayResult": "Průměrná odezva {{avg}} ms, ztrátovost {{loss}} %",
+    "gatewayNoReply": "Brána neodpověděla na ping.",
+    "gatewayBlocksHint": "Mnoho routerů ping (ICMP) záměrně blokuje. Zkus TCP ping na port 80 – ověří, že brána žije.",
+    "tryTcp": "Zkusit TCP (port 80)"
+  },
+  "diagnostics": {
+    "title": "Diagnostika",
+    "subtitle": "Ping, traceroute a DNS dotazy na jeden cíl.",
+    "tabs": {
+      "ping": "Ping",
+      "traceroute": "Traceroute",
+      "dns": "DNS"
+    },
+    "common": {
+      "target": "Cíl",
+      "targetPlaceholder": "IP adresa nebo název, např. 1.1.1.1 nebo seznam.cz",
+      "start": "Spustit",
+      "cancel": "Zrušit",
+      "running": "Běží…",
+      "cancelled": "Zrušeno",
+      "noResults": "Zatím žádné výsledky."
+    },
+    "limitsHint": "Diagnostika míří vždy na jeden cíl a má pevné limity (max. 100 pingů, interval min. 200 ms, max. 30 hopů).",
+    "ping": {
+      "count": "Počet",
+      "interval": "Interval (ms)",
+      "timeout": "Timeout (ms)",
+      "method": "Metoda",
+      "methodAuto": "Automaticky",
+      "methodIcmp": "ICMP",
+      "methodTcp": "TCP",
+      "port": "Port",
+      "via": "{{target}} ({{address}}) přes {{method}}",
+      "viaPort": "{{target}} ({{address}}) přes TCP port {{port}}",
+      "seq": "#",
+      "result": "Výsledek",
+      "time": "Čas",
+      "reply": "odpověď od {{from}}",
+      "timeoutRow": "vypršel časový limit",
+      "unreachable": "nedosažitelný",
+      "unreachableFrom": "nedosažitelný (hlásí {{from}})",
+      "stats": {
+        "sent": "Odesláno",
+        "received": "Přijato",
+        "loss": "Ztrátovost",
+        "min": "Min",
+        "avg": "Průměr",
+        "max": "Max",
+        "jitter": "Jitter"
+      },
+      "chartTitle": "Odezva (ms)",
+      "rtt": "Odezva",
+      "allLostHint": "Cíl neodpověděl. Některá zařízení ping blokují – zkus metodu TCP."
+    },
+    "trace": {
+      "maxHops": "Max. hopů",
+      "resolve": "Překládat názvy routerů",
+      "hop": "Hop",
+      "host": "Router",
+      "rtt": "Odezvy",
+      "header": "Trasa k {{target}} ({{address}}), max. {{maxHops}} hopů",
+      "reached": "Cíl dosažen.",
+      "notReached": "Cíl nebyl dosažen.",
+      "noAnswer": "bez odpovědi"
+    },
+    "dns": {
+      "name": "Název nebo IP",
+      "namePlaceholder": "např. seznam.cz nebo 8.8.8.8",
+      "type": "Typ záznamu",
+      "server": "DNS server (volitelné)",
+      "serverPlaceholder": "systémový",
+      "lookup": "Vyhledat",
+      "result": "{{name}} – {{type}} přes {{servers}} ({{ms}} ms)",
+      "status": {
+        "ok": "Nalezeno",
+        "noRecords": "Žádné záznamy tohoto typu",
+        "nxDomain": "Doména neexistuje (NXDOMAIN)"
+      },
+      "colName": "Název",
+      "colType": "Typ",
+      "colTtl": "TTL",
+      "colValue": "Hodnota",
+      "ipHint": "Zadáš-li IP adresu, provede se reverzní dotaz (PTR)."
     }
   }
 }

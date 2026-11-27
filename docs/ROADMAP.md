@@ -23,14 +23,30 @@ one is finished and approved. Checkboxes track progress.
 - [x] GitHub Actions CI (Windows, macOS, Linux)
 - [x] README, LICENSE-MIT, LICENSE-APACHE
 
-## M1 – Diagnostics
+## M1 – Diagnostics ✅ (2026-11-27)
 
-- [ ] Network interfaces and default gateway (`netdev`)
-- [ ] Ping (OS ICMP APIs, TCP ping fallback)
-- [ ] Traceroute
-- [ ] DNS lookup (`hickory-resolver`)
-- [ ] Latency / packet loss
-- [ ] "My network" screen
+- [x] Network interfaces, default gateway, DNS servers (`netdev`); unspecified
+      tunnel "gateways" (0.0.0.0 / ::) are hidden
+- [x] Ping without admin rights: Windows `IcmpSendEcho2`/`Icmp6SendEcho2`,
+      Linux/macOS unprivileged ICMP datagram sockets; automatic TCP ping fallback
+- [x] Traceroute (IPv4): Windows via IP Helper TTL, Linux via `IP_RECVERR`
+      error queue, macOS via ICMP datagram socket
+- [x] DNS lookup (`hickory-resolver`): A/AAAA/CNAME/MX/TXT/NS/PTR, system or
+      chosen server, NXDOMAIN / no-records reported as answers
+- [x] Latency / packet loss / jitter statistics
+- [x] Scope guard for diagnostics: single host only, hard limits on count,
+      interval, timeout and hops (`scope::diagnostic`)
+- [x] Cancellable operations streamed over Tauri `Channel` (`ops::OperationRegistry`)
+- [x] CLI: `interfaces`, `ping`, `trace`, `dns`
+- [x] "My network" screen with gateway test; Diagnostics screen (Ping with
+      chart, Traceroute, DNS)
+
+Known limitations / follow-ups:
+
+- [ ] Linux/macOS ICMP and traceroute are verified by CI (compile + localhost
+      tests) only, not manually on real hardware yet
+- [ ] IPv6 traceroute
+- [ ] Persist diagnostic results (SQLite arrives in M2)
 
 ## M2 – Device discovery
 

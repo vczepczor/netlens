@@ -2,3 +2,4 @@
 //! `netscope-core`, return the result. No business logic here.
 
 pub mod app;
+pub mod diag;

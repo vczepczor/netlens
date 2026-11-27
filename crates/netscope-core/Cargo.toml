@@ -12,12 +12,31 @@ publish = false
 
 [lib]
 
-# Async/networking crates (tokio, tokio-util, futures, tracing, …) are added in
-# the milestone that first uses them, so the dependency tree stays honest.
 [dependencies]
 thiserror = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+netdev = { workspace = true }
+hickory-resolver = { workspace = true }
+
+# Unprivileged ICMP sockets (Linux/macOS) for ping and traceroute.
+[target.'cfg(unix)'.dependencies]
+socket2 = { workspace = true }
+libc = { workspace = true }
+
+# IP Helper ICMP API (IcmpSendEcho2) — works without administrator rights.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_System_IO",
+] }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+hickory-proto = { workspace = true }

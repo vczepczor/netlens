@@ -2,7 +2,7 @@ import {
   Activity,
   FileText,
   History,
-  LayoutDashboard,
+  House,
   MonitorSmartphone,
   Radar,
   Settings,
@@ -26,7 +26,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { path: "/", labelKey: "dashboard", icon: LayoutDashboard },
+  { path: "/", labelKey: "dashboard", icon: House },
   { path: "/devices", labelKey: "devices", icon: MonitorSmartphone },
   { path: "/scan", labelKey: "scan", icon: Radar },
   { path: "/diagnostics", labelKey: "diagnostics", icon: Activity },
