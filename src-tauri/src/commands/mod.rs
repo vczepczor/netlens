@@ -1,0 +1,4 @@
+//! Tauri commands. Each command is a thin adapter: take input, call
+//! `netscope-core`, return the result. No business logic here.
+
+pub mod app;

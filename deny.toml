@@ -1,0 +1,63 @@
+# cargo-deny configuration: license allow-list, security advisories, banned
+# crates and allowed sources. Run with `cargo deny check`.
+# Docs: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# Only the desktop targets NetScope ships for.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+# Fail on known vulnerabilities (always), unmaintained and unsound crates in
+# the workspace's own direct dependencies.
+unmaintained = "workspace"
+unsound = "all"
+ignore = [
+    # glib 0.18 `VariantStrIter` unsoundness. Linux-only, pulled in by Tauri's
+    # webkit2gtk/gtk3 stack which pins glib ^0.18; NetScope never uses
+    # VariantStrIter. Revisit when Tauri moves to gtk4 / glib >= 0.20.
+    { id = "RUSTSEC-2024-0429", reason = "transitive via Tauri gtk3 stack, API not used" },
+]
+
+[licenses]
+# Permissive licenses only (see CLAUDE.md → Licence). Anything else must be
+# discussed before it is added here.
+confidence-threshold = 0.93
+# The allow-list is the project policy, not just what is used today.
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+]
+exceptions = []
+
+[bans]
+# Tauri's dependency tree (gtk-rs, windows-*, …) has many duplicate versions
+# that we cannot control; revisit when it becomes a size problem.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    # TLS must go through rustls (CLAUDE.md tech stack).
+    { crate = "openssl", use-instead = "rustls" },
+    { crate = "openssl-sys", use-instead = "rustls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

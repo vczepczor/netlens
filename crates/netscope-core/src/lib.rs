@@ -1,0 +1,20 @@
+//! NetScope scanning engine.
+//!
+//! All network logic lives here, independent of the Tauri shell. Modules are
+//! introduced per milestone; see `docs/ROADMAP.md`.
+
+pub mod app_info;
+pub mod error;
+pub mod scope;
+
+pub use app_info::{AppInfo, PrivilegeMode, app_info};
+pub use error::{CoreError, ErrorPayload};
+
+pub mod diag;
+pub mod discovery;
+pub mod platform;
+pub mod portscan;
+pub mod report;
+pub mod scheduler;
+pub mod security;
+pub mod store;

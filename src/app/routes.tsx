@@ -1,0 +1,28 @@
+import type { RouteObject } from "react-router";
+
+import { AppLayout } from "@/app/layout/AppLayout";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { DevicesPage } from "@/features/devices/DevicesPage";
+import { DiagnosticsPage } from "@/features/diagnostics/DiagnosticsPage";
+import { FindingsPage } from "@/features/findings/FindingsPage";
+import { HistoryPage } from "@/features/history/HistoryPage";
+import { ReportsPage } from "@/features/reports/ReportsPage";
+import { ScanPage } from "@/features/scan/ScanPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
+
+/** Route table shared by the app (hash router) and tests (memory router). */
+export const routes: RouteObject[] = [
+  {
+    Component: AppLayout,
+    children: [
+      { index: true, Component: DashboardPage },
+      { path: "devices", Component: DevicesPage },
+      { path: "scan", Component: ScanPage },
+      { path: "diagnostics", Component: DiagnosticsPage },
+      { path: "findings", Component: FindingsPage },
+      { path: "history", Component: HistoryPage },
+      { path: "reports", Component: ReportsPage },
+      { path: "settings", Component: SettingsPage },
+    ],
+  },
+];

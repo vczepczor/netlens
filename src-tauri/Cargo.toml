@@ -1,0 +1,48 @@
+[package]
+name = "netscope-app"
+description = "NetScope desktop network scanner (Tauri shell)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# Not published to crates.io (yet); lets cargo-deny accept local path deps.
+publish = false
+
+[lib]
+# The `_lib` suffix is needed so the lib name is unique and doesn't conflict
+# with the bin name on Windows (see rust-lang/cargo#8519).
+name = "netscope_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+netscope-core = { workspace = true }
+
+# Typed IPC: generates src/lib/bindings.ts from Rust commands/types.
+specta = { workspace = true }
+specta-typescript = { workspace = true }
+tauri-specta = { workspace = true }
+
+# Official Tauri plugins. Permissions are granted in capabilities/ only when a
+# milestone actually needs them (see docs/ROADMAP.md).
+tauri-plugin-opener = "2"
+tauri-plugin-store = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-fs = "2"
+
+# Lets the Tauri MCP server (@hypothesi/tauri-mcp-server) introspect the running
+# app (screenshots, DOM, IPC). Cargo cannot select dependencies by
+# `debug_assertions`, so the crate is always compiled, but it is only
+# registered (and its permission only granted) under `#[cfg(debug_assertions)]`
+# in src/lib.rs — release builds never use it.
+tauri-plugin-mcp-bridge = "0.13"
+
+# Autostart exists only on desktop targets.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-autostart = "2"

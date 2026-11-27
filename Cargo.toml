@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/netscope-core",
+    "crates/netscope-cli",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["NetScope contributors"]
+repository = "https://github.com/VaclavCzepczor/NetScope"
+# Minimum supported Rust. Resolver v3 picks dependency versions compatible with
+# this, so keep it in step with Tauri's own MSRV (Tauri 2.12 needs 1.90).
+rust-version = "1.90"
+
+[workspace.dependencies]
+# Local crates
+netscope-core = { path = "crates/netscope-core" }
+
+# Async runtime (tokio, tokio-util, futures) is added in M1 together with the
+# first async code.
+
+# Error handling
+thiserror = "2"
+anyhow = "1"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Type export for IPC (specta 2.x is still release-candidate as of 2026-11; pin explicitly)
+# These three versions must move together (tauri-specta rc.29 requires specta =rc.28
+# and specta-typescript 0.0.15).
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+
+# CLI parsing
+clap = { version = "4", features = ["derive"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,0 +1,73 @@
+//! Engine-wide error type and its serializable form for the frontend.
+//!
+//! Every error carries a stable, dotted `code` (e.g. `scope.out_of_scope`).
+//! The frontend translates the code via i18n (`errors.<code>`), so the
+//! English `message` is only a fallback for logs and the CLI.
+
+use serde::Serialize;
+use specta::Type;
+use thiserror::Error;
+
+use crate::scope::ScopeError;
+
+/// Top-level error returned by `netscope-core` APIs.
+#[derive(Debug, Error)]
+pub enum CoreError {
+    #[error(transparent)]
+    Scope(#[from] ScopeError),
+}
+
+impl CoreError {
+    /// Stable machine-readable code used as an i18n key on the frontend.
+    pub fn code(&self) -> &'static str {
+        match self {
+            CoreError::Scope(ScopeError::OutOfScope(_)) => "scope.out_of_scope",
+            CoreError::Scope(ScopeError::RequiresConfirmation(_)) => "scope.requires_confirmation",
+        }
+    }
+}
+
+/// Serializable error sent over IPC to the frontend.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ErrorPayload {
+    /// i18n key, see [`CoreError::code`].
+    pub code: String,
+    /// Human-readable English fallback message.
+    pub message: String,
+}
+
+impl From<CoreError> for ErrorPayload {
+    fn from(err: CoreError) -> Self {
+        Self {
+            code: err.code().to_owned(),
+            message: err.to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+
+    use super::*;
+
+    #[test]
+    fn scope_errors_map_to_stable_codes() {
+        let addr: IpAddr = "8.8.8.8".parse().unwrap();
+        let out = CoreError::from(ScopeError::OutOfScope(addr));
+        let confirm = CoreError::from(ScopeError::RequiresConfirmation(addr));
+        assert_eq!(out.code(), "scope.out_of_scope");
+        assert_eq!(confirm.code(), "scope.requires_confirmation");
+    }
+
+    #[test]
+    fn payload_keeps_code_and_message() {
+        let addr: IpAddr = "8.8.8.8".parse().unwrap();
+        let payload = ErrorPayload::from(CoreError::from(ScopeError::OutOfScope(addr)));
+        assert_eq!(payload.code, "scope.out_of_scope");
+        assert!(payload.message.contains("8.8.8.8"));
+
+        let json = serde_json::to_value(&payload).unwrap();
+        assert_eq!(json["code"], "scope.out_of_scope");
+    }
+}

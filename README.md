@@ -1,0 +1,93 @@
+# NetScope
+
+Cross-platform desktop network scanner for diagnostics and security checks —
+for home users, small-business IT admins and security enthusiasts.
+Built with [Tauri 2](https://tauri.app), Rust and React.
+
+> **Status:** early development (milestone M0 – foundation). See
+> [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## What it will do
+
+- **Device discovery** – ping sweep, ARP cache, mDNS, SSDP/UPnP, NetBIOS, MAC vendor lookup.
+- **Ports & services** – TCP connect scan, banner grabbing, service/version detection, TLS certificate info.
+- **Diagnostics** – interfaces & gateway, ping, traceroute, DNS lookup, latency/packet loss.
+- **Security checks** – risky exposed services, weak TLS, expired/self-signed certificates,
+  known CVEs (NVD + CISA KEV), risk score and remediation advice.
+- **History & reports** – SQLite scan history, scan diffs, notifications, scheduled scans,
+  HTML/PDF/JSON/CSV export.
+- UI in **Czech and English**.
+
+## Ethics and legal boundaries
+
+NetScope is a defensive tool. It **never** runs exploits, brute-forces or guesses
+passwords, or performs denial of service. All checks are passive or non-intrusive
+(connect, read a banner or certificate, compare versions against a database).
+
+**Only scan networks and devices you own or are explicitly authorized to scan.**
+By default the scanner is limited to local private ranges; public targets require
+an explicit confirmation that is written to an audit log.
+
+## Development
+
+Prerequisites:
+
+- [Rust](https://rustup.rs) (stable) and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/)
+  for your OS (on Windows: MSVC Build Tools + WebView2).
+- [Node.js](https://nodejs.org) 22+ and [pnpm](https://pnpm.io).
+- Optional: [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny) (`cargo install --locked cargo-deny`).
+
+```powershell
+pnpm install          # frontend dependencies
+pnpm tauri dev        # run the app in development mode
+pnpm tauri build      # production build for the current OS
+```
+
+Quality checks (all must pass before a commit):
+
+```powershell
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+pnpm lint; pnpm typecheck; pnpm test
+```
+
+Test the engine without the UI:
+
+```powershell
+cargo run -p netscope-cli -- info
+```
+
+### Project layout
+
+| Path | Purpose |
+|---|---|
+| `crates/netscope-core` | All scanning logic, independent of Tauri |
+| `crates/netscope-cli` | Small CLI over the core for quick testing |
+| `src-tauri` | Thin Tauri shell: plugins, IPC commands, capabilities |
+| `src` | React + TypeScript frontend (`src/lib/bindings.ts` is generated from Rust – do not edit) |
+| `docs/ROADMAP.md` | Milestones and progress |
+
+## Platform notes
+
+- **Windows:** Windows Defender or the firewall may show a prompt or flag the app during
+  the first scan – network scanners look unusual to security software. Standard mode
+  needs no administrator rights.
+- **macOS:** reading the Wi-Fi SSID requires location permission; scanning the local
+  network requires the "Local Network" permission.
+- **Linux:** unprivileged ICMP depends on `net.ipv4.ping_group_range`; when it is not
+  allowed, NetScope falls back to TCP ping.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for
+inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual
+licensed as above, without any additional terms or conditions.

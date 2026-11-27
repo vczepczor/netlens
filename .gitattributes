@@ -1,0 +1,5 @@
+# Normalize line endings so generated files (bindings.ts) diff cleanly on every OS.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

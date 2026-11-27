@@ -1,0 +1,23 @@
+[package]
+name = "netscope-core"
+description = "NetScope scanning engine: discovery, port scanning, diagnostics, security checks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# Not published to crates.io (yet); lets cargo-deny accept local path deps.
+publish = false
+
+[lib]
+
+# Async/networking crates (tokio, tokio-util, futures, tracing, …) are added in
+# the milestone that first uses them, so the dependency tree stays honest.
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+specta = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "NetScope",
+    "tagline": "Network scanner for diagnostics and security"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "devices": "Devices",
+    "scan": "Scan",
+    "diagnostics": "Diagnostics",
+    "findings": "Findings",
+    "history": "History",
+    "reports": "Reports",
+    "settings": "Settings"
+  },
+  "header": {
+    "language": "Language"
+  },
+  "privilegeMode": {
+    "standard": "Standard mode",
+    "extended": "Extended mode",
+    "standardHint": "Running without administrator rights. Advanced techniques (SYN scan, raw ARP) will be available in extended mode."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "welcome": "Welcome to NetScope. A summary of your network will appear here after the first scan.",
+    "engineCard": "Engine",
+    "version": "Version",
+    "os": "Operating system",
+    "mode": "Mode",
+    "loading": "Loading…",
+    "loadError": "Could not load information from the backend."
+  },
+  "comingSoon": {
+    "title": "Coming soon",
+    "description": "This section arrives in milestone {{milestone}}."
+  },
+  "pages": {
+    "devices": "Devices discovered on your network.",
+    "scan": "Port and service scanning.",
+    "diagnostics": "Ping, traceroute, DNS and interface information.",
+    "findings": "Security findings and remediation advice.",
+    "history": "Scan history and comparisons.",
+    "reports": "Report export (HTML, PDF, JSON, CSV)."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Application language",
+    "languageHint": "Your choice is saved and used on the next start too."
+  },
+  "languages": {
+    "cs": "Čeština",
+    "en": "English"
+  },
+  "disclaimer": {
+    "title": "Before you start scanning",
+    "body": "Only scan networks and devices you own or have explicit permission to scan. Scanning other people's networks may be illegal.",
+    "points": "NetScope performs non-intrusive checks only – no exploits, no password guessing, no DoS.",
+    "accept": "I understand"
+  },
+  "errors": {
+    "unknown": "An unexpected error occurred.",
+    "scope": {
+      "out_of_scope": "The target is outside the allowed scan scope.",
+      "requires_confirmation": "The target is a public address – confirm that you are authorized to scan it."
+    }
+  }
+}

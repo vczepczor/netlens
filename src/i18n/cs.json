@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "NetScope",
+    "tagline": "Skener sítě pro diagnostiku a bezpečnost"
+  },
+  "nav": {
+    "dashboard": "Přehled",
+    "devices": "Zařízení",
+    "scan": "Skenování",
+    "diagnostics": "Diagnostika",
+    "findings": "Nálezy",
+    "history": "Historie",
+    "reports": "Reporty",
+    "settings": "Nastavení"
+  },
+  "header": {
+    "language": "Jazyk"
+  },
+  "privilegeMode": {
+    "standard": "Standardní režim",
+    "extended": "Rozšířený režim",
+    "standardHint": "Běží bez práv správce. Pokročilé techniky (SYN scan, raw ARP) budou dostupné v rozšířeném režimu."
+  },
+  "dashboard": {
+    "title": "Přehled",
+    "welcome": "Vítej v NetScope. Tady uvidíš souhrn své sítě, jakmile proběhne první sken.",
+    "engineCard": "Engine",
+    "version": "Verze",
+    "os": "Operační systém",
+    "mode": "Režim",
+    "loading": "Načítám…",
+    "loadError": "Nepodařilo se načíst informace z backendu."
+  },
+  "comingSoon": {
+    "title": "Připravujeme",
+    "description": "Tato část přijde v milníku {{milestone}}."
+  },
+  "pages": {
+    "devices": "Seznam zařízení nalezených v síti.",
+    "scan": "Skenování portů a služeb.",
+    "diagnostics": "Ping, traceroute, DNS a informace o rozhraních.",
+    "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
+    "history": "Historie skenů a jejich porovnání.",
+    "reports": "Export reportů (HTML, PDF, JSON, CSV)."
+  },
+  "settings": {
+    "title": "Nastavení",
+    "language": "Jazyk aplikace",
+    "languageHint": "Volba se uloží a použije i při dalším spuštění."
+  },
+  "languages": {
+    "cs": "Čeština",
+    "en": "English"
+  },
+  "disclaimer": {
+    "title": "Než začneš skenovat",
+    "body": "Skenuj jen sítě a zařízení, které vlastníš, nebo k jejichž skenování máš výslovné povolení. Skenování cizích sítí může být nezákonné.",
+    "points": "NetScope provádí jen neinvazivní kontroly – žádné exploity, zkoušení hesel ani DoS.",
+    "accept": "Rozumím"
+  },
+  "errors": {
+    "unknown": "Nastala neočekávaná chyba.",
+    "scope": {
+      "out_of_scope": "Cíl je mimo povolený rozsah skenování.",
+      "requires_confirmation": "Cíl je veřejná adresa – potvrď, že máš oprávnění ho skenovat."
+    }
+  }
+}
