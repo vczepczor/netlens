@@ -15,6 +15,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::run::{DiscoveryEvent, DiscoveryOptions, DiscoveryPhase};
 use super::{DiscoverySource, HostBook, HostService};
+use super::{mdns, netbios, ssdp};
+use crate::diag::dns::Dns;
 use crate::scope::ScanTarget;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -61,6 +63,46 @@ impl NameSources for NoSources {
     }
     fn reverse_dns(&self, _: Ipv4Addr) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
+    }
+}
+
+/// The real network: mDNS, SSDP, NetBIOS (UDP 137) and reverse DNS.
+pub struct NetworkSources {
+    dns: Option<Dns>,
+    /// Local IPv4 addresses to send SSDP searches from (one per LAN).
+    local_ipv4: Vec<Ipv4Addr>,
+}
+
+impl NetworkSources {
+    /// `local_ipv4`: this computer's addresses inside the scanned range.
+    pub fn new(local_ipv4: Vec<Ipv4Addr>) -> Self {
+        Self {
+            dns: Dns::system(true).ok(),
+            local_ipv4,
+        }
+    }
+}
+
+impl NameSources for NetworkSources {
+    fn mdns(&self, window: Duration) -> BoxFuture<'_, Vec<SourceRecord>> {
+        Box::pin(mdns::browse(window))
+    }
+
+    fn ssdp(&self, window: Duration) -> BoxFuture<'_, Vec<SourceRecord>> {
+        Box::pin(ssdp::search(ssdp::SSDP_MULTICAST, &self.local_ipv4, window))
+    }
+
+    fn netbios(&self, ip: Ipv4Addr, timeout: Duration) -> BoxFuture<'_, Option<SourceRecord>> {
+        Box::pin(netbios::lookup(ip, netbios::NETBIOS_PORT, timeout))
+    }
+
+    fn reverse_dns(&self, ip: Ipv4Addr) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move {
+            match &self.dns {
+                Some(dns) => dns.reverse(IpAddr::V4(ip)).await,
+                None => None,
+            }
+        })
     }
 }
 

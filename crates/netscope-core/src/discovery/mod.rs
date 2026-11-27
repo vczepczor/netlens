@@ -2,13 +2,16 @@
 //! MAC vendor lookup. Every scan passes the scope guard first.
 
 pub mod host;
+pub mod mdns;
+pub mod netbios;
 pub mod oui;
 pub mod run;
 pub mod sources;
+pub mod ssdp;
 pub mod sweep;
 
 pub use host::{DiscoverySource, Host, HostBook, HostName, HostService};
 pub use run::{
     DiscoveryContext, DiscoveryEvent, DiscoveryOptions, DiscoveryPhase, DiscoverySummary, discover,
 };
-pub use sources::{NameSources, NoSources};
+pub use sources::{NameSources, NetworkSources, NoSources};

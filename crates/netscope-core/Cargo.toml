@@ -24,6 +24,7 @@ tracing = { workspace = true }
 netdev = { workspace = true }
 ipnet = { workspace = true }
 hickory-resolver = { workspace = true }
+mdns-sd = { workspace = true }
 sqlx = { workspace = true }
 
 # Unprivileged ICMP sockets (Linux/macOS) for ping and traceroute.

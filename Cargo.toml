@@ -33,6 +33,7 @@ hickory-proto = "0.26"
 socket2 = { version = "0.6", features = ["all"] }
 libc = "0.2"
 windows = "0.62"
+mdns-sd = "0.22"
 
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
