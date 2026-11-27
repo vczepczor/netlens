@@ -48,12 +48,31 @@ Known limitations / follow-ups:
 - [ ] IPv6 traceroute
 - [ ] Persist diagnostic results (SQLite arrives in M2)
 
-## M2 – Device discovery
+## M2 – Device discovery ✅ (2026-11-27)
 
-- [ ] Scope guard (private ranges, size limits, confirmation + audit log) with tests
-- [ ] Ping sweep, ARP cache, mDNS, SSDP, NetBIOS
-- [ ] OUI vendor database (IEEE download script)
-- [ ] Device list, SQLite persistence (`sqlx` + migrations)
+- [x] Scope guard for ranges: private/link-local/loopback allowed, public
+      (incl. CGNAT) needs confirmation recorded in the audit log, multicast and
+      reserved space forbidden, max /16, IPv6 ranges rejected; scan rate and
+      concurrency limits
+- [x] Ping sweep (bounded concurrency + rate limit, cancellable) with ARP-nudge
+      fallback when ICMP is unavailable
+- [x] OS neighbour tables: Windows `GetIpNetTable2`, Linux `/proc/net/arp`,
+      macOS `arp -an` – finds devices that block ping
+- [x] mDNS/DNS-SD (`mdns-sd`), SSDP M-SEARCH (per interface, works with a VPN
+      as default route), NetBIOS node status, reverse DNS
+- [x] OUI vendor database (`scripts/update-oui.mjs` → `data/oui.tsv`),
+      randomized-MAC detection
+- [x] SQLite persistence (`sqlx` + migrations): scans, hosts (identity by MAC),
+      names, services, audit log
+- [x] CLI `discover`, Devices screen (suggested subnets, method toggles,
+      live progress, sortable table, device detail, public-range confirmation)
+
+Known limitations / follow-ups:
+
+- [ ] Linux/macOS neighbour tables and mDNS verified by CI only
+- [ ] IPv6 neighbours (NDP) are not listed yet
+- [ ] UPnP device description XML (friendly names) – planned with M3
+- [ ] Local cross-compile checks need a C toolchain since SQLite is bundled
 
 ## M3 – Ports and services
 

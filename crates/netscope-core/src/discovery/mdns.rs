@@ -48,6 +48,31 @@ pub fn short_type(ty_domain: &str) -> String {
         .to_owned()
 }
 
+/// Generic hostnames that do not identify a device.
+const GENERIC_NAMES: &[&str] = &["android", "localhost", "espressif", "linux", "unknown"];
+
+/// Is `name` useful for people? Rejects UUIDs / serial-like names (a run of
+/// 12+ hex digits, e.g. `6e68ad20-1c9e-…`, `BRAVIA-VH1-6e68ad201c9e…`) and
+/// generic names such as `Android`.
+pub fn is_meaningful_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || GENERIC_NAMES.contains(&trimmed.to_ascii_lowercase().as_str()) {
+        return false;
+    }
+    let mut run = 0;
+    for c in trimmed.chars() {
+        if c.is_ascii_hexdigit() {
+            run += 1;
+            if run >= 12 {
+                return false;
+            }
+        } else if c != '-' {
+            run = 0;
+        }
+    }
+    true
+}
+
 /// Convert one resolved service into per-address records.
 pub fn records_from_service(
     hostname: &str,
@@ -57,16 +82,16 @@ pub fn records_from_service(
 ) -> Vec<SourceRecord> {
     // Only the instance part ("Living Room TV"), with `\.` unescaped.
     let instance = instance_name_unescaped(fullname);
-    let name = short_hostname(hostname);
+    // Prefer the hostname; fall back to the instance name ("SONY KE-65XH9096")
+    // when the hostname is a UUID or generic.
+    let name = [short_hostname(hostname), instance.clone()]
+        .into_iter()
+        .find(|n| is_meaningful_name(n));
     addresses
         .into_iter()
         .map(|ip| SourceRecord {
             ip: Some(ip),
-            names: if name.is_empty() {
-                Vec::new()
-            } else {
-                vec![name.clone()]
-            },
+            names: name.iter().cloned().collect(),
             services: vec![HostService {
                 source: DiscoverySource::Mdns,
                 name: short_type(ty_domain),
@@ -166,6 +191,38 @@ mod tests {
         assert_eq!(r.names, vec!["Chromecast-1234".to_string()]);
         assert_eq!(r.services[0].name, "_googlecast._tcp");
         assert_eq!(r.services[0].detail.as_deref(), Some("Living Room TV"));
+    }
+
+    #[test]
+    fn rejects_uuid_like_and_generic_names() {
+        assert!(!is_meaningful_name("6e68ad20-1c9e-dd39-bff6-6fc3e7261cdc"));
+        assert!(!is_meaningful_name(
+            "BRAVIA-VH1-6e68ad201c9edd39bff66fc3e7261cdc"
+        ));
+        assert!(!is_meaningful_name("Android"));
+        assert!(!is_meaningful_name(""));
+        assert!(is_meaningful_name("Terezky-iPad"));
+        assert!(is_meaningful_name("SONY KE-65XH9096"));
+        assert!(is_meaningful_name("DESKTOP-ABC123"));
+    }
+
+    #[test]
+    fn falls_back_to_instance_name_for_uuid_hostnames() {
+        let records = records_from_service(
+            "6e68ad20-1c9e-dd39-bff6-6fc3e7261cdc.local.",
+            "SONY KE-65XH9096._airplay._tcp.local.",
+            "_airplay._tcp.local.",
+            [Ipv4Addr::new(192, 168, 1, 199)],
+        );
+        assert_eq!(records[0].names, vec!["SONY KE-65XH9096".to_string()]);
+
+        let none = records_from_service(
+            "Android.local.",
+            "BRAVIA-VH1-6e68ad201c9edd39bff66fc3e7261cdc._googlecast._tcp.local.",
+            "_googlecast._tcp.local.",
+            [Ipv4Addr::new(192, 168, 1, 199)],
+        );
+        assert!(none[0].names.is_empty());
     }
 
     #[test]

@@ -27,7 +27,6 @@
     "description": "This section arrives in milestone {{milestone}}."
   },
   "pages": {
-    "devices": "Devices discovered on your network.",
     "scan": "Port and service scanning.",
     "findings": "Security findings and remediation advice.",
     "history": "Scan history and comparisons.",
@@ -54,7 +53,10 @@
       "out_of_scope": "The target is outside the allowed scan scope.",
       "requires_confirmation": "The target is a public address – confirm that you are authorized to scan it.",
       "limit_exceeded": "A value is outside the allowed range.",
-      "not_unicast_host": "The target must be a single host (not broadcast or multicast)."
+      "not_unicast_host": "The target must be a single host (not broadcast or multicast).",
+      "invalid_range": "Invalid range. Enter e.g. 192.168.1.0/24, 192.168.1.10-50 or a single IP address.",
+      "range_too_large": "The range is too large. The maximum for one scan is a /16 (65,536 addresses).",
+      "ipv6_range_unsupported": "IPv6 ranges cannot be scanned (they are huge). IPv6 devices are found passively."
     },
     "diag": {
       "invalid_target": "Invalid target. Enter one IP address or hostname (not a range).",
@@ -64,6 +66,9 @@
       "dns_failed": "The DNS query failed.",
       "io": "Network error.",
       "too_many_operations": "Too many operations are running. Wait or cancel one."
+    },
+    "store": {
+      "database": "Database error. Results could not be saved or loaded."
     }
   },
   "myNetwork": {
@@ -176,6 +181,80 @@
       "colTtl": "TTL",
       "colValue": "Value",
       "ipHint": "Entering an IP address performs a reverse (PTR) lookup."
+    }
+  },
+  "devices": {
+    "title": "Devices",
+    "subtitle": "Devices found on the local network: ping, ARP, mDNS, SSDP, NetBIOS and reverse DNS.",
+    "scan": {
+      "title": "Network scan",
+      "target": "Range",
+      "targetPlaceholder": "e.g. 192.168.1.0/24 or 192.168.1.10-50",
+      "suggestions": "My subnets",
+      "custom": "Custom range",
+      "methods": "Methods",
+      "start": "Start scan",
+      "cancel": "Cancel",
+      "methodsHint": "All methods are non-intrusive: they only ask, no password guessing or exploits."
+    },
+    "method": {
+      "ping": "Ping",
+      "arp": "ARP table",
+      "mdns": "mDNS",
+      "ssdp": "SSDP / UPnP",
+      "netbios": "NetBIOS",
+      "reverseDns": "Reverse DNS"
+    },
+    "phase": {
+      "sweep": "Ping sweep",
+      "neighbors": "Reading the ARP table",
+      "mdns": "Listening for mDNS and SSDP",
+      "ssdp": "Listening for SSDP",
+      "netbios": "Asking for NetBIOS names",
+      "reverseDns": "Resolving names (DNS)",
+      "saving": "Saving"
+    },
+    "progress": "{{done}} / {{total}}",
+    "lastScan": "Scan of {{target}} · {{date}} · {{count}} devices",
+    "scanCancelled": "The scan was cancelled – showing the results found so far.",
+    "noScan": "No scan yet. Pick a range and start the first one.",
+    "filterPlaceholder": "Search (IP, name, vendor, MAC)…",
+    "count": "{{count}} devices",
+    "columns": {
+      "ip": "IP address",
+      "name": "Name",
+      "vendor": "Vendor",
+      "mac": "MAC address",
+      "sources": "Found via",
+      "latency": "Latency",
+      "lastSeen": "Last seen"
+    },
+    "randomMac": "random",
+    "randomMacHint": "Private (randomized) MAC address – phones change it for privacy, so the vendor cannot be determined.",
+    "thisDevice": "This computer",
+    "source": {
+      "icmp": "Ping",
+      "arp": "ARP",
+      "mdns": "mDNS",
+      "ssdp": "SSDP",
+      "netbios": "NetBIOS",
+      "dns": "DNS",
+      "local": "This computer"
+    },
+    "detail": {
+      "names": "Names by source",
+      "services": "Services",
+      "firstSeen": "First seen",
+      "lastSeen": "Last seen",
+      "none": "—"
+    },
+    "confirm": {
+      "title": "The range contains public addresses",
+      "body": "The range {{target}} is not your local network. Scanning other people's addresses without the owner's permission may be illegal.",
+      "checkbox": "I confirm that I am authorized to scan this range.",
+      "audit": "The confirmation is recorded in the audit log.",
+      "run": "Start scan",
+      "cancel": "Cancel"
     }
   }
 }

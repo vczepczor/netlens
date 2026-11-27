@@ -3,3 +3,4 @@
 
 pub mod app;
 pub mod diag;
+pub mod discovery;

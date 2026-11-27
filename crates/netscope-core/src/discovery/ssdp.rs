@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
 
 use super::sources::SourceRecord;
@@ -25,6 +26,20 @@ pub fn m_search() -> String {
          USER-AGENT: NetScope/{} UPnP/1.1\r\n\r\n",
         env!("CARGO_PKG_VERSION")
     )
+}
+
+/// UDP socket bound to `ip` that also *sends multicast* out of that
+/// interface. Without `IP_MULTICAST_IF` the OS picks the interface from the
+/// routing table, which with a VPN as default route is the tunnel, not the LAN.
+fn bind_for_multicast(ip: Ipv4Addr) -> std::io::Result<UdpSocket> {
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    if !ip.is_unspecified() {
+        socket.set_multicast_if_v4(&ip)?;
+    }
+    socket.set_multicast_ttl_v4(2)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&SocketAddr::new(IpAddr::V4(ip), 0).into())?;
+    UdpSocket::from_std(socket.into())
 }
 
 /// Interesting headers of an SSDP answer.
@@ -85,7 +100,7 @@ pub async fn search(
     };
     let mut sockets = Vec::new();
     for ip in binds {
-        let Ok(socket) = UdpSocket::bind(SocketAddr::new(IpAddr::V4(ip), 0)).await else {
+        let Ok(socket) = bind_for_multicast(ip) else {
             continue;
         };
         if socket.send_to(m_search().as_bytes(), dest).await.is_ok() {

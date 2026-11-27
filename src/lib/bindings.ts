@@ -20,6 +20,16 @@ export const commands = {
 	dnsLookup: (query: DnsQuery, options?: InvokeOptions) => __TAURI_INVOKE<DnsAnswer>("dns_lookup", { query }, options),
 	/**  Cancel a running ping/traceroute. Returns `false` if it already finished. */
 	cancelOperation: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_operation", { id }, options),
+	/**  Scan ranges suggested from this computer's interfaces (default first). */
+	suggestedTargets: (options?: InvokeOptions) => __TAURI_INVOKE<SuggestedTarget[]>("suggested_targets", undefined, options),
+	/**
+	 *  Start device discovery. Returns the operation id; events arrive on
+	 *  `on_event`. Scope errors (e.g. a public range without confirmation) are
+	 *  returned directly so the UI can ask the user.
+	 */
+	startDiscovery: (target: string, options: DiscoveryOptions, confirmPublic: boolean, onEvent: Channel<DiscoveryEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_discovery", { target, options, confirmPublic, onEvent }, _options),
+	/**  The most recent discovery saved in the database, if any. */
+	lastDiscovery: (options?: InvokeOptions) => __TAURI_INVOKE<DiscoveryResult | null>("last_discovery", undefined, options),
 };
 
 /* Types */
@@ -32,6 +42,42 @@ export type AppInfo = {
 	/**  Current privilege mode. */
 	privilegeMode: PrivilegeMode,
 };
+
+export type DiscoveryEvent = { type: "started"; scanId: number; target: string; total: number } | { type: "progress"; phase: DiscoveryPhase; done: number; total: number } | 
+/**  A host was found or its information changed (replace by `ip`). */
+{ type: "host"; host: Host } | { type: "finished"; scanId: number; hostCount: number; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
+
+/**  Which discovery methods to use and how fast to probe. */
+export type DiscoveryOptions = {
+	ping: boolean,
+	arp: boolean,
+	mdns: boolean,
+	ssdp: boolean,
+	netbios: boolean,
+	reverseDns: boolean,
+	concurrency: number,
+	ratePerSecond: number,
+	timeoutMs: number,
+};
+
+export type DiscoveryPhase = "sweep" | "neighbors" | "mdns" | "ssdp" | "netbios" | "reverseDns" | "saving";
+
+/**  The last saved discovery with its hosts. */
+export type DiscoveryResult = {
+	scan: ScanRecord,
+	hosts: Host[],
+};
+
+/**  How a host (or a piece of information about it) was found. */
+export type DiscoverySource = 
+/**  Answered an ICMP echo (ping sweep). */
+"icmp" | 
+/**  Present in the OS ARP/neighbour table or answered an ARP request. */
+"arp" | "mdns" | "ssdp" | "netbios" | 
+/**  Reverse DNS (PTR) name. */
+"dns" | 
+/**  One of this computer's own addresses. */
+"local";
 
 export type DnsAnswer = {
 	/**  The name actually queried (for PTR the `in-addr.arpa` form). */
@@ -85,6 +131,41 @@ export type Gateway = {
 	ipv6: string[],
 	/**  Gateway MAC address, if the OS resolved it. */
 	mac: string | null,
+};
+
+/**  A discovered device. */
+export type Host = {
+	ip: string,
+	/**  Lower-case, colon separated (`aa:bb:cc:dd:ee:ff`). */
+	mac: string | null,
+	vendor: string | null,
+	/**  Locally administered MAC (privacy/randomized address, typical for phones). */
+	randomMac: boolean,
+	/**  Best name for display, chosen from `names`. */
+	displayName: string | null,
+	names: HostName[],
+	sources: DiscoverySource[],
+	services: HostService[],
+	/**  Ping round-trip time, if it answered ICMP. */
+	latencyMs: number | null,
+	/**  Unix time in ms; filled in when loaded from the database. */
+	firstSeenMs: number | null,
+	lastSeenMs: number | null,
+};
+
+/**  A name reported for a host by one source. */
+export type HostName = {
+	name: string,
+	source: DiscoverySource,
+};
+
+/**  A service advertised by the host (mDNS service type, SSDP device). */
+export type HostService = {
+	source: DiscoverySource,
+	/**  e.g. `_ipp._tcp` or the SSDP `ST`/`NT` type. */
+	name: string,
+	/**  Free text: mDNS instance name, SSDP `SERVER` header, … */
+	detail: string | null,
 };
 
 /**  An IP address with its prefix length (e.g. `192.168.1.10/24`). */
@@ -162,6 +243,29 @@ export type PrivilegeMode = "standard" | "extended";
 
 /**  Probe method actually used for a run. */
 export type ProbeMethod = "icmp" | "tcp";
+
+/**  A stored scan (without its hosts). */
+export type ScanRecord = {
+	id: number,
+	kind: string,
+	target: string,
+	status: ScanStatus,
+	startedMs: number | null,
+	finishedMs: number | null,
+};
+
+export type ScanStatus = "running" | "completed" | "cancelled" | "failed";
+
+export type SuggestedTarget = {
+	/**  CIDR, e.g. `192.168.1.0/24`. */
+	cidr: string,
+	interface: string,
+	/**  This computer's address in that subnet. */
+	address: string,
+	isDefault: boolean,
+	/**  The range is private/local (no confirmation needed). */
+	isLocal: boolean,
+};
 
 export type TraceEvent = { type: "started"; target: string; address: string; maxHops: number } | { type: "hop"; hop: TraceHop } | { type: "finished"; reached: boolean; cancelled: boolean } | 
 /**  The operation failed (e.g. the hostname could not be resolved). */

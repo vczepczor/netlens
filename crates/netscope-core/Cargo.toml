@@ -27,9 +27,11 @@ hickory-resolver = { workspace = true }
 mdns-sd = { workspace = true }
 sqlx = { workspace = true }
 
+# Socket options tokio does not expose (multicast interface, ICMP sockets).
+socket2 = { workspace = true }
+
 # Unprivileged ICMP sockets (Linux/macOS) for ping and traceroute.
 [target.'cfg(unix)'.dependencies]
-socket2 = { workspace = true }
 libc = { workspace = true }
 
 # IP Helper ICMP API (IcmpSendEcho2) — works without administrator rights.

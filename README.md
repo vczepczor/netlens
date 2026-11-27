@@ -62,7 +62,16 @@ cargo run -p netscope-cli -- ping 192.168.1.1 -c 4
 cargo run -p netscope-cli -- ping 192.168.1.1 --tcp 80   # when a device blocks ICMP
 cargo run -p netscope-cli -- trace 1.1.1.1
 cargo run -p netscope-cli -- dns example.com --type mx
+cargo run -p netscope-cli -- discover                  # default interface's subnet
+cargo run -p netscope-cli -- discover 192.168.1.0/24 --db netscope.db
 ```
+
+`discover` only scans private ranges unless you pass `--confirm-public`
+(you must be authorized to scan the public addresses; the confirmation is
+written to the audit log when `--db` is used).
+
+The MAC vendor list comes from the public IEEE OUI registry. Refresh it with
+`node scripts/update-oui.mjs`.
 
 Many home routers deliberately do not answer ping (ICMP echo). If a ping
 times out but the device works, try the TCP method.

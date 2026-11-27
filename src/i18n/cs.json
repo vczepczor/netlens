@@ -27,7 +27,6 @@
     "description": "Tato část přijde v milníku {{milestone}}."
   },
   "pages": {
-    "devices": "Seznam zařízení nalezených v síti.",
     "scan": "Skenování portů a služeb.",
     "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
     "history": "Historie skenů a jejich porovnání.",
@@ -54,7 +53,10 @@
       "out_of_scope": "Cíl je mimo povolený rozsah skenování.",
       "requires_confirmation": "Cíl je veřejná adresa – potvrď, že máš oprávnění ho skenovat.",
       "limit_exceeded": "Hodnota je mimo povolený rozsah.",
-      "not_unicast_host": "Cíl musí být jedno konkrétní zařízení (ne broadcast ani multicast)."
+      "not_unicast_host": "Cíl musí být jedno konkrétní zařízení (ne broadcast ani multicast).",
+      "invalid_range": "Neplatný rozsah. Zadej např. 192.168.1.0/24, 192.168.1.10-50 nebo jednu IP adresu.",
+      "range_too_large": "Rozsah je příliš velký. Maximum pro jeden sken je /16 (65 536 adres).",
+      "ipv6_range_unsupported": "IPv6 rozsahy nejde skenovat (jsou obrovské). IPv6 zařízení se hledají pasivně."
     },
     "diag": {
       "invalid_target": "Neplatný cíl. Zadej jednu IP adresu nebo název (ne rozsah).",
@@ -64,6 +66,9 @@
       "dns_failed": "DNS dotaz selhal.",
       "io": "Síťová chyba.",
       "too_many_operations": "Běží příliš mnoho operací najednou. Počkej nebo některou zruš."
+    },
+    "store": {
+      "database": "Chyba databáze. Výsledky se nepodařilo uložit nebo načíst."
     }
   },
   "myNetwork": {
@@ -176,6 +181,80 @@
       "colTtl": "TTL",
       "colValue": "Hodnota",
       "ipHint": "Zadáš-li IP adresu, provede se reverzní dotaz (PTR)."
+    }
+  },
+  "devices": {
+    "title": "Zařízení",
+    "subtitle": "Zařízení nalezená v lokální síti: ping, ARP, mDNS, SSDP, NetBIOS a reverzní DNS.",
+    "scan": {
+      "title": "Sken sítě",
+      "target": "Rozsah",
+      "targetPlaceholder": "např. 192.168.1.0/24 nebo 192.168.1.10-50",
+      "suggestions": "Moje podsítě",
+      "custom": "Vlastní rozsah",
+      "methods": "Metody",
+      "start": "Spustit sken",
+      "cancel": "Zrušit",
+      "methodsHint": "Všechny metody jsou neinvazivní: jen se ptají, žádné zkoušení hesel ani exploity."
+    },
+    "method": {
+      "ping": "Ping",
+      "arp": "ARP tabulka",
+      "mdns": "mDNS",
+      "ssdp": "SSDP / UPnP",
+      "netbios": "NetBIOS",
+      "reverseDns": "Reverzní DNS"
+    },
+    "phase": {
+      "sweep": "Ping sweep",
+      "neighbors": "Čtu ARP tabulku",
+      "mdns": "Poslouchám mDNS a SSDP",
+      "ssdp": "Poslouchám SSDP",
+      "netbios": "Ptám se na NetBIOS jména",
+      "reverseDns": "Překládám názvy (DNS)",
+      "saving": "Ukládám"
+    },
+    "progress": "{{done}} / {{total}}",
+    "lastScan": "Sken {{target}} · {{date}} · {{count}} zařízení",
+    "scanCancelled": "Sken byl zrušen – zobrazeny dosud nalezené výsledky.",
+    "noScan": "Zatím žádný sken. Vyber rozsah a spusť první.",
+    "filterPlaceholder": "Hledat (IP, jméno, výrobce, MAC)…",
+    "count": "{{count}} zařízení",
+    "columns": {
+      "ip": "IP adresa",
+      "name": "Jméno",
+      "vendor": "Výrobce",
+      "mac": "MAC adresa",
+      "sources": "Nalezeno přes",
+      "latency": "Odezva",
+      "lastSeen": "Naposledy viděno"
+    },
+    "randomMac": "náhodná",
+    "randomMacHint": "Soukromá (náhodná) MAC adresa – telefony ji mění kvůli soukromí, výrobce proto nejde určit.",
+    "thisDevice": "Tento počítač",
+    "source": {
+      "icmp": "Ping",
+      "arp": "ARP",
+      "mdns": "mDNS",
+      "ssdp": "SSDP",
+      "netbios": "NetBIOS",
+      "dns": "DNS",
+      "local": "Tento počítač"
+    },
+    "detail": {
+      "names": "Jména podle zdroje",
+      "services": "Služby",
+      "firstSeen": "Poprvé viděno",
+      "lastSeen": "Naposledy viděno",
+      "none": "—"
+    },
+    "confirm": {
+      "title": "Rozsah obsahuje veřejné adresy",
+      "body": "Rozsah {{target}} není tvoje lokální síť. Skenovat cizí adresy bez svolení majitele může být nezákonné.",
+      "checkbox": "Potvrzuji, že mám oprávnění tento rozsah skenovat.",
+      "audit": "Potvrzení se uloží do auditního záznamu.",
+      "run": "Spustit sken",
+      "cancel": "Zrušit"
     }
   }
 }

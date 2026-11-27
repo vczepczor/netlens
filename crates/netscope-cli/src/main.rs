@@ -5,7 +5,12 @@ use netscope_core::diag::interfaces::list_interfaces;
 use netscope_core::diag::ping::{self, PingEvent, PingMethod, PingOptions};
 use netscope_core::diag::traceroute::{self, TraceEvent, TracerouteOptions};
 use netscope_core::diag::{LatencyStats, Target};
+use netscope_core::discovery::{
+    self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, NetworkSources,
+};
 use netscope_core::platform;
+use netscope_core::scope::ScanTarget;
+use netscope_core::store::Store;
 use tokio_util::sync::CancellationToken;
 
 /// NetScope CLI — thin wrapper around `netscope-core` for testing without the desktop UI.
@@ -56,6 +61,32 @@ enum Command {
         /// Ask this DNS server instead of the system resolver.
         #[arg(short, long)]
         server: Option<String>,
+    },
+    /// Discover devices in a range (CIDR, a.b.c.d-e or a single IP).
+    /// Without a target, the default interface's subnet is used.
+    Discover {
+        target: Option<String>,
+        /// Confirm that you are authorized to scan public addresses in the range.
+        #[arg(long)]
+        confirm_public: bool,
+        /// Save results to this SQLite database (default: not saved).
+        #[arg(long)]
+        db: Option<std::path::PathBuf>,
+        #[arg(long)]
+        no_ping: bool,
+        #[arg(long)]
+        no_arp: bool,
+        #[arg(long)]
+        no_mdns: bool,
+        #[arg(long)]
+        no_ssdp: bool,
+        #[arg(long)]
+        no_netbios: bool,
+        #[arg(long)]
+        no_dns: bool,
+        /// Probes started per second (1–500).
+        #[arg(long, default_value_t = 200)]
+        rate: u32,
     },
 }
 
@@ -144,8 +175,137 @@ async fn main() -> anyhow::Result<()> {
             })
             .await?;
         }
+        Command::Discover {
+            target,
+            confirm_public,
+            db,
+            no_ping,
+            no_arp,
+            no_mdns,
+            no_ssdp,
+            no_netbios,
+            no_dns,
+            rate,
+        } => {
+            let options = DiscoveryOptions {
+                ping: !no_ping,
+                arp: !no_arp,
+                mdns: !no_mdns,
+                ssdp: !no_ssdp,
+                netbios: !no_netbios,
+                reverse_dns: !no_dns,
+                rate_per_second: rate,
+                ..Default::default()
+            };
+            run_discover(target, options, confirm_public, db, &cancel).await?;
+        }
     }
     Ok(())
+}
+
+async fn run_discover(
+    target: Option<String>,
+    options: DiscoveryOptions,
+    confirm_public: bool,
+    db: Option<std::path::PathBuf>,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    let interfaces = tokio::task::spawn_blocking(list_interfaces).await?;
+    let target = match target {
+        Some(t) => t,
+        None => discovery::suggest_targets(&interfaces)
+            .into_iter()
+            .next()
+            .map(|s| s.cidr)
+            .context("no local subnet found; pass a target such as 192.168.1.0/24")?,
+    };
+    let parsed = ScanTarget::parse(&target)?;
+    let store = match db {
+        Some(path) => Store::open(&path).await?,
+        None => Store::in_memory().await?,
+    };
+    let ctx = DiscoveryContext {
+        prober: platform::default_prober(),
+        neighbors: platform::default_neighbor_table(),
+        store,
+        sources: std::sync::Arc::new(NetworkSources::new(discovery::local_addresses_in(
+            &interfaces,
+            &parsed,
+        ))),
+        interfaces,
+    };
+
+    let mut last_phase = None;
+    let summary =
+        discovery::discover(
+            &target,
+            &options,
+            confirm_public,
+            &ctx,
+            cancel,
+            |event| match event {
+                DiscoveryEvent::Started { target, total, .. } => {
+                    println!("Discovering {target} ({total} addresses)…");
+                }
+                DiscoveryEvent::Progress { phase, done, total } => {
+                    if last_phase != Some(phase) {
+                        eprintln!("  phase: {phase:?}");
+                        last_phase = Some(phase);
+                    }
+                    let _ = (done, total);
+                }
+                DiscoveryEvent::Finished {
+                    host_count,
+                    cancelled,
+                    ..
+                } => {
+                    println!(
+                        "{host_count} device(s) found{}",
+                        if cancelled { " (cancelled)" } else { "" }
+                    );
+                }
+                DiscoveryEvent::Host { .. } | DiscoveryEvent::Failed { .. } => {}
+            },
+        )
+        .await?;
+
+    let (ip, mac, name, vendor) = ("IP", "MAC", "NAME", "VENDOR");
+    println!("{ip:<16} {mac:<18} {name:<28} {vendor:<26} SOURCES");
+    for host in &summary.hosts {
+        let sources: Vec<&str> = host.sources.iter().map(|s| s.as_str()).collect();
+        let mac = match (&host.mac, host.random_mac) {
+            (Some(m), true) => format!("{m}*"),
+            (Some(m), false) => m.clone(),
+            (None, _) => "-".into(),
+        };
+        println!(
+            "{:<16} {:<18} {:<28} {:<26} {}",
+            host.ip,
+            mac,
+            truncate(host.display_name.as_deref().unwrap_or("-"), 27),
+            truncate(host.vendor.as_deref().unwrap_or("-"), 25),
+            sources.join(",")
+        );
+        for service in &host.services {
+            println!(
+                "{:<16}   {:?} {} {}",
+                "",
+                service.source,
+                service.name,
+                service.detail.as_deref().unwrap_or("")
+            );
+        }
+    }
+    println!("(* = randomized/private MAC)");
+    Ok(())
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_owned()
+    } else {
+        format!("{}…", s.chars().take(max - 1).collect::<String>())
+    }
 }
 
 fn print_info() {

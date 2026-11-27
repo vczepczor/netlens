@@ -9,9 +9,11 @@ pub mod run;
 pub mod sources;
 pub mod ssdp;
 pub mod sweep;
+pub mod targets;
 
 pub use host::{DiscoverySource, Host, HostBook, HostName, HostService};
 pub use run::{
     DiscoveryContext, DiscoveryEvent, DiscoveryOptions, DiscoveryPhase, DiscoverySummary, discover,
 };
 pub use sources::{NameSources, NetworkSources, NoSources};
+pub use targets::{SuggestedTarget, local_addresses_in, suggest_targets};

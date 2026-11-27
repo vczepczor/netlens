@@ -23,6 +23,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::diag::start_traceroute,
             commands::diag::dns_lookup,
             commands::diag::cancel_operation,
+            commands::discovery::suggested_targets,
+            commands::discovery::start_discovery,
+            commands::discovery::last_discovery,
         ])
         .typ::<netscope_core::ErrorPayload>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).

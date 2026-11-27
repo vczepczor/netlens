@@ -75,9 +75,9 @@ describe("App", () => {
   });
 
   it("shows a placeholder with the milestone for unfinished screens", async () => {
-    renderApp("/devices");
+    renderApp("/scan");
 
-    expect(await screen.findByRole("heading", { name: "Zařízení" })).toBeInTheDocument();
-    expect(screen.getByText("Tato část přijde v milníku M2.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Skenování" })).toBeInTheDocument();
+    expect(screen.getByText("Tato část přijde v milníku M3.")).toBeInTheDocument();
   });
 });
