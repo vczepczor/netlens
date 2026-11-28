@@ -87,6 +87,10 @@
       "finding_not_found": "Nález už neexistuje. Obnovte seznam.",
       "invalid_status": "Tento stav nelze nastavit ručně.",
       "too_many_cves": "Najednou bylo vyžádáno příliš mnoho zranitelností."
+    },
+    "history": {
+      "not_found": "Sken už v historii není.",
+      "kind_mismatch": "Porovnat lze jen skeny stejného typu."
     }
   },
   "myNetwork": {
@@ -588,6 +592,28 @@
       "keeps": "Smaže se jen záznam o tomto skenu. Známá zařízení, služby a nálezy zůstanou, pokud je viděl i jiný sken. Akci nelze vrátit.",
       "cancel": "Zrušit",
       "confirm": "Smazat"
+    },
+    "tabs": {
+      "results": "Výsledky",
+      "changes": "Změny"
+    },
+    "changes": {
+      "compareWith": "Porovnat se skenem",
+      "auto": "Předchozí dokončený sken stejného cíle (automaticky)",
+      "noBase": "Není s čím porovnat – toto je první dokončený sken tohoto cíle. Vyber jiný sken výše.",
+      "against": "Změny oproti skenu",
+      "none": "Žádné změny – sken našel totéž co předchozí.",
+      "removalsUnknownHosts": "Zmizelá zařízení nelze určit: tento sken nebyl dokončen.",
+      "removalsUnknownPorts": "Zavřené porty a vyřešené nálezy nelze určit: tento sken nebyl dokončen nebo vznikl ve starší verzi NetScope, která neukládala, co přesně zkoušel. Ukazujeme jen to, co přibylo.",
+      "findingsNotCompared": "Nálezy nelze porovnat – jeden ze skenů nerozpoznával služby.",
+      "addedHosts": "Nová zařízení",
+      "missingHosts": "Zařízení, která tentokrát neodpověděla",
+      "movedHosts": "Zařízení se změněnou IP adresou",
+      "openedPorts": "Nově otevřené porty",
+      "closedPorts": "Zavřené porty",
+      "changedServices": "Změněné služby",
+      "newFindings": "Nové nálezy",
+      "resolvedFindings": "Vyřešené nálezy"
     }
   }
 }

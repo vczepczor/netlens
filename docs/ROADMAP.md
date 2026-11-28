@@ -189,8 +189,17 @@ Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
       commands `list_scans`, `scan_detail`, `delete_scan`; History screen
       (filter, load older, delete with confirmation) and scan detail page
       (`/history/:scanId`: devices, open ports, findings)
-- [ ] Step 2 – scan diff (new/missing devices, opened/closed ports, changed
-      services, new/resolved findings)
+- [x] Step 2 – scan diff: migration `0009` stores a per-scan service
+      snapshot (`scan_services.name/product/version`) and, for completed port
+      scans, the coverage (probed hosts, port ranges, findings evaluated,
+      kept rules) in `scans.coverage_json`; pure diff logic
+      (`history::diff`): new / missing / moved devices, opened / closed
+      ports, changed services, new / resolved findings; removals only inside
+      the newer scan's verified coverage (cancelled scans, other port
+      profiles and older scans never produce false "closed"); default base =
+      previous completed scan of the same kind and target, or any chosen
+      scan; command `scan_diff`; "Changes" tab in the scan detail
+      (`?tab=changes`); verified live on 192.168.33.1
 - [ ] Step 3 – scheduled scans (private ranges only)
 - [ ] Step 4 – notifications after scheduled scans
 - [ ] Step 5 – tray, hide on close, autostart

@@ -137,13 +137,20 @@ impl Store {
         .bind(now)
         .fetch_one(&self.pool)
         .await?;
-        sqlx::query("INSERT OR REPLACE INTO scan_services (scan_id, service_id, ip, rtt_ms) VALUES (?, ?, ?, ?)")
-            .bind(i64::from(scan_id))
-            .bind(service_id)
-            .bind(&service.ip)
-            .bind(service.rtt_ms)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "INSERT OR REPLACE INTO scan_services
+                (scan_id, service_id, ip, rtt_ms, name, product, version, snapshot)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+        )
+        .bind(i64::from(scan_id))
+        .bind(service_id)
+        .bind(&service.ip)
+        .bind(service.rtt_ms)
+        .bind(&service.service.name)
+        .bind(&service.service.product)
+        .bind(&service.service.version)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 

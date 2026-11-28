@@ -7,13 +7,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HistoryPage } from "@/features/history/HistoryPage";
 import { ScanDetailPage } from "@/features/history/ScanDetailPage";
 import i18n from "@/i18n";
-import { commands, type Host, type ScanDetail, type ScanSummary } from "@/lib/bindings";
+import { commands, type Host, type ScanDetail, type ScanDiff, type ScanSummary } from "@/lib/bindings";
 import { formatDuration } from "@/lib/history";
 
 vi.mock("@/lib/bindings", () => ({
   commands: {
     listScans: vi.fn(),
     scanDetail: vi.fn(),
+    scanDiff: vi.fn(),
     deleteScan: vi.fn().mockResolvedValue(true),
     lastDiscovery: vi.fn().mockResolvedValue(null),
     lastPortScan: vi.fn().mockResolvedValue(null),
@@ -137,6 +138,78 @@ describe("HistoryPage", () => {
     vi.mocked(commands.scanDetail).mockResolvedValue(null);
     renderAt("/history/99");
     expect(await screen.findByText(/no longer in the history/)).toBeInTheDocument();
+  });
+});
+
+const EMPTY_DIFF: ScanDiff = {
+  scan: DISCOVERY.scan,
+  base: null,
+  removalsKnown: false,
+  findingsCompared: false,
+  addedHosts: [],
+  missingHosts: [],
+  movedHosts: [],
+  openedPorts: [],
+  closedPorts: [],
+  changedServices: [],
+  newFindings: [],
+  resolvedFindings: [],
+};
+
+describe("ScanChanges", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+    vi.mocked(commands.listScans).mockReset().mockResolvedValue([DISCOVERY, PORTS]);
+    vi.mocked(commands.scanDiff).mockReset();
+    vi.mocked(commands.scanDetail).mockReset().mockResolvedValue(DETAIL);
+  });
+
+  it("shows what changed against the previous scan", async () => {
+    vi.mocked(commands.scanDetail).mockResolvedValue({ ...DETAIL, scan: PORTS.scan });
+    vi.mocked(commands.scanDiff).mockResolvedValue({
+      ...EMPTY_DIFF,
+      scan: PORTS.scan,
+      base: { ...PORTS.scan, id: 0, status: "completed" },
+      findingsCompared: true,
+      openedPorts: [{ ip: "192.168.1.1", port: 8080, protocol: "tcp", service: { name: "http", product: null, version: null } }],
+      changedServices: [
+        {
+          ip: "192.168.1.1",
+          port: 22,
+          protocol: "tcp",
+          before: { name: "ssh", product: "OpenSSH", version: "9.6p1" },
+          after: { name: "ssh", product: "OpenSSH", version: "9.7p1" },
+        },
+      ],
+    });
+    renderAt("/history/1?tab=changes");
+    expect(await screen.findByText("Newly open ports (1)")).toBeInTheDocument();
+    expect(screen.getByText("192.168.1.1:8080/tcp")).toBeInTheDocument();
+    expect(screen.getByText("ssh · OpenSSH 9.6p1")).toBeInTheDocument();
+    expect(screen.getByText("ssh · OpenSSH 9.7p1")).toBeInTheDocument();
+    // Removals are unknown (e.g. an older scan without coverage) – explained.
+    expect(screen.getByText(/Closed ports and resolved findings cannot be determined/)).toBeInTheDocument();
+    expect(commands.scanDiff).toHaveBeenCalledWith(1, null);
+  });
+
+  it("explains when there is nothing to compare and allows picking a scan", async () => {
+    vi.mocked(commands.scanDiff).mockResolvedValue(EMPTY_DIFF);
+    renderAt("/history/2?tab=changes");
+    expect(await screen.findByText(/Nothing to compare with/)).toBeInTheDocument();
+    const select = await screen.findByLabelText("Compare with scan");
+    await screen.findByRole("option", { name: /192\.168\.1\.1 \(Cancelled\)/ });
+    await userEvent.selectOptions(select, "1");
+    expect(commands.scanDiff).toHaveBeenLastCalledWith(2, 1);
+  });
+
+  it("says when nothing changed", async () => {
+    vi.mocked(commands.scanDiff).mockResolvedValue({
+      ...EMPTY_DIFF,
+      base: { ...DISCOVERY.scan, id: 1 },
+      removalsKnown: true,
+    });
+    renderAt("/history/2?tab=changes");
+    expect(await screen.findByTestId("no-changes")).toBeInTheDocument();
   });
 });
 

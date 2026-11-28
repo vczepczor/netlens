@@ -14,6 +14,8 @@ use super::model::PortService;
 use super::ports::PortProfile;
 use super::probe::{self, ProbeConfig};
 use crate::diag::duration_ms;
+use crate::history::ScanCoverageRecord;
+use crate::portscan::ports::format_port_ranges;
 use crate::scope::diagnostic::check_range;
 use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
 use crate::security::cve::{self, CveConfig};
@@ -256,6 +258,14 @@ pub async fn scan_ports(
             let status = if cancelled {
                 ScanStatus::Cancelled
             } else {
+                // Only a complete scan can tell later what is gone.
+                let record = ScanCoverageRecord {
+                    hosts: host_list.clone(),
+                    ports: format_port_ranges(&ports),
+                    findings: options.identify,
+                    keep_rules: keep_rules.iter().map(|r| (*r).to_owned()).collect(),
+                };
+                store.set_scan_coverage(scan_id, &record).await?;
                 ScanStatus::Completed
             };
             store.finish_scan(scan_id, status).await?;

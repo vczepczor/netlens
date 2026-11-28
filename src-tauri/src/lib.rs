@@ -41,6 +41,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::history::list_scans,
             commands::history::scan_detail,
             commands::history::delete_scan,
+            commands::history::scan_diff,
         ])
         .typ::<netscope_core::ErrorPayload>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).

@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DevicesTable } from "@/features/devices/DevicesTable";
 import { FindingsTable } from "@/features/findings/FindingsTable";
 import { DeleteScanDialog } from "@/features/history/DeleteScanDialog";
+import { ScanChanges } from "@/features/history/ScanChanges";
 import { ScanKindLabel } from "@/features/history/ScanKindLabel";
 import { ScanStatusBadge } from "@/features/history/ScanStatusBadge";
 import { HostServices } from "@/features/scan/HostServices";
@@ -26,6 +28,8 @@ export function ScanDetailPage() {
   const discovery = useLastDiscovery();
   const rules = useSecurityRules();
   const [deleting, setDeleting] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "changes" ? "changes" : "results";
 
   const names = useMemo(
     () => new Map((discovery.data?.hosts ?? []).map((h) => [h.ip, h.displayName])),
@@ -88,48 +92,63 @@ export function ScanDetailPage() {
         </CardHeader>
       </Card>
 
-      {scan.kind === "discovery" && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">{t("history.detail.devices", { count: hosts.length })}</h2>
-          {hosts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("history.detail.noDevices")}</p>
-          ) : (
-            <Card className="py-0">
-              <CardContent className="px-0">
-                <DevicesTable hosts={hosts} />
-              </CardContent>
-            </Card>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setSearchParams(value === "changes" ? { tab: "changes" } : {}, { replace: true })}
+      >
+        <TabsList>
+          <TabsTrigger value="results">{t("history.tabs.results")}</TabsTrigger>
+          <TabsTrigger value="changes">{t("history.tabs.changes")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="changes" className="pt-4">
+          <ScanChanges key={scan.id} scan={scan} />
+        </TabsContent>
+        <TabsContent value="results" className="space-y-6 pt-4">
+          {scan.kind === "discovery" && (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold">{t("history.detail.devices", { count: hosts.length })}</h2>
+              {hosts.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("history.detail.noDevices")}</p>
+              ) : (
+                <Card className="py-0">
+                  <CardContent className="px-0">
+                    <DevicesTable hosts={hosts} />
+                  </CardContent>
+                </Card>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {scan.kind === "ports" && (
-        <>
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">{t("history.detail.ports", { count: services.length })}</h2>
-            {groups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("history.detail.noPorts")}</p>
-            ) : (
-              <div className="space-y-4">
-                {groups.map(([ip, list]) => (
-                  <HostServices key={ip} ip={ip} name={names.get(ip)} services={list} />
-                ))}
-              </div>
-            )}
-          </section>
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">{t("history.detail.findings", { count: findings.length })}</h2>
-            <p className="text-sm text-muted-foreground">{t("history.detail.findingsHint")}</p>
-            {findings.length > 0 && (
-              <Card className="py-0">
-                <CardContent className="px-0">
-                  <FindingsTable findings={findings} rules={rules.data} names={names} />
-                </CardContent>
-              </Card>
-            )}
-          </section>
-        </>
-      )}
+          {scan.kind === "ports" && (
+            <>
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold">{t("history.detail.ports", { count: services.length })}</h2>
+                {groups.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("history.detail.noPorts")}</p>
+                ) : (
+                  <div className="space-y-4">
+                    {groups.map(([ip, list]) => (
+                      <HostServices key={ip} ip={ip} name={names.get(ip)} services={list} />
+                    ))}
+                  </div>
+                )}
+              </section>
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold">{t("history.detail.findings", { count: findings.length })}</h2>
+                <p className="text-sm text-muted-foreground">{t("history.detail.findingsHint")}</p>
+                {findings.length > 0 && (
+                  <Card className="py-0">
+                    <CardContent className="px-0">
+                      <FindingsTable findings={findings} rules={rules.data} names={names} />
+                    </CardContent>
+                  </Card>
+                )}
+              </section>
+            </>
+          )}
+
+        </TabsContent>
+      </Tabs>
 
       <DeleteScanDialog
         scan={deleting ? scan : null}

@@ -72,6 +72,11 @@ export const commands = {
 	 *  or is still running.
 	 */
 	deleteScan: (scanId: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("delete_scan", { scanId }, options),
+	/**
+	 *  Changes from `base_scan_id` – or, if `null`, from the previous completed
+	 *  scan of the same kind and target – to scan `scan_id`.
+	 */
+	scanDiff: (scanId: number, baseScanId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ScanDiff>("scan_diff", { scanId, baseScanId }, options),
 };
 
 /* Types */
@@ -320,6 +325,21 @@ export type Host = {
 	lastSeenMs: number | null,
 };
 
+export type HostChange = {
+	ip: string,
+	mac: string | null,
+	vendor: string | null,
+	name: string | null,
+};
+
+/**  The same device (by MAC) with a different address. */
+export type HostMove = {
+	fromIp: string,
+	toIp: string,
+	mac: string | null,
+	name: string | null,
+};
+
 /**  A name reported for a host by one source. */
 export type HostName = {
 	name: string,
@@ -432,6 +452,13 @@ export type PingOptions = {
 	method: PingMethod,
 };
 
+export type PortChange = {
+	ip: string,
+	port: number,
+	protocol: string,
+	service: ServiceLabel,
+};
+
 export type PortProfile = 
 /**  ~150 well-known services. */
 { kind: "common" } | 
@@ -522,6 +549,28 @@ export type ScanDetail = {
 	findings: Finding[],
 };
 
+/**  Differences from `base` (older) to `scan` (newer). */
+export type ScanDiff = {
+	scan: ScanRecord,
+	/**  The scan compared against; `None` when there is no earlier scan. */
+	base: ScanRecord | null,
+	/**
+	 *  Missing devices, closed ports and resolved findings can be reported
+	 *  (the newer scan finished and its coverage is known).
+	 */
+	removalsKnown: boolean,
+	/**  Findings of both scans were evaluated, so they can be compared. */
+	findingsCompared: boolean,
+	addedHosts: HostChange[],
+	missingHosts: HostChange[],
+	movedHosts: HostMove[],
+	openedPorts: PortChange[],
+	closedPorts: PortChange[],
+	changedServices: ServiceChange[],
+	newFindings: Finding[],
+	resolvedFindings: Finding[],
+};
+
 /**  A stored scan (without its hosts). */
 export type ScanRecord = {
 	id: number,
@@ -572,6 +621,14 @@ export type SecuritySummary = {
 	hosts: HostRisk[],
 };
 
+export type ServiceChange = {
+	ip: string,
+	port: number,
+	protocol: string,
+	before: ServiceLabel,
+	after: ServiceLabel,
+};
+
 export type ServiceInfo = {
 	/**  Short service name, e.g. `ssh`, `http`, `smb`. */
 	name: string | null,
@@ -580,6 +637,13 @@ export type ServiceInfo = {
 	confidence: Confidence,
 	/**  Rule that matched (for transparency), if any. */
 	rule: string | null,
+};
+
+/**  Name, product and version of a service. */
+export type ServiceLabel = {
+	name: string | null,
+	product: string | null,
+	version: string | null,
 };
 
 /**  How serious a finding is. Ordered from least to most severe. */

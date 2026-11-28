@@ -9,6 +9,7 @@ use specta::Type;
 use thiserror::Error;
 
 use crate::diag::DiagError;
+use crate::history::HistoryError;
 use crate::scope::ScopeError;
 use crate::security::SecurityError;
 use crate::store::StoreError;
@@ -24,6 +25,8 @@ pub enum CoreError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Security(#[from] SecurityError),
+    #[error(transparent)]
+    History(#[from] HistoryError),
 }
 
 impl CoreError {
@@ -34,6 +37,7 @@ impl CoreError {
             CoreError::Diag(err) => err.code(),
             CoreError::Store(err) => err.code(),
             CoreError::Security(err) => err.code(),
+            CoreError::History(err) => err.code(),
         }
     }
 }

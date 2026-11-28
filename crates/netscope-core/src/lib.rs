@@ -13,6 +13,7 @@ pub use error::{CoreError, ErrorPayload};
 
 pub mod diag;
 pub mod discovery;
+pub mod history;
 pub mod platform;
 pub mod portscan;
 pub mod report;

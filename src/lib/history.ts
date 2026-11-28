@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { commands, type ScanRecord } from "@/lib/bindings";
+import { commands, type ScanRecord, type ServiceLabel } from "@/lib/bindings";
 import { LAST_DISCOVERY_KEY } from "@/lib/discovery";
 import { LAST_PORT_SCAN_KEY } from "@/lib/portscan";
 
@@ -29,13 +29,27 @@ export function useScanDetail(scanId: number) {
   });
 }
 
+/** Changes against `baseScanId`, or the previous scan of the same target when `null`. */
+export function useScanDiff(scanId: number, baseScanId: number | null) {
+  return useQuery({
+    queryKey: ["scanDiff", scanId, baseScanId],
+    queryFn: () => commands.scanDiff(scanId, baseScanId),
+  });
+}
+
+/** "ssh · OpenSSH 9.6p1"; `null` when nothing was identified. */
+export function serviceLabelText(label: ServiceLabel): string | null {
+  const product = [label.product, label.version].filter(Boolean).join(" ");
+  return [label.name, product].filter(Boolean).join(" · ") || null;
+}
+
 /** Delete a scan; history and "last scan" views refetch afterwards. */
 export function useDeleteScan() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (scanId: number) => commands.deleteScan(scanId),
     onSettled: () => {
-      for (const key of [HISTORY_KEY, LAST_DISCOVERY_KEY, LAST_PORT_SCAN_KEY]) {
+      for (const key of [HISTORY_KEY, LAST_DISCOVERY_KEY, LAST_PORT_SCAN_KEY, ["scanDiff"]]) {
         void client.invalidateQueries({ queryKey: key });
       }
     },

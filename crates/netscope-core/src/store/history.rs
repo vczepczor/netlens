@@ -7,6 +7,7 @@ use sqlx::Row;
 
 use super::{ScanRecord, Store, StoreError, row_to_scan};
 use crate::discovery::Host;
+use crate::history::{ScanCoverageRecord, ServiceLabel, ServiceSnapshot};
 use crate::portscan::model::PortService;
 use crate::security::model::Finding;
 
@@ -115,6 +116,84 @@ impl Store {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Stored options JSON and coverage JSON (if any) of a scan.
+    pub async fn scan_meta(&self, scan_id: u32) -> Result<(String, Option<String>), StoreError> {
+        let row = sqlx::query("SELECT options, coverage_json FROM scans WHERE id = ?")
+            .bind(i64::from(scan_id))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row
+            .map(|r| (r.get("options"), r.get("coverage_json")))
+            .unwrap_or_default())
+    }
+
+    /// Remember what a finished port scan covered (basis for scan diffs).
+    pub async fn set_scan_coverage(
+        &self,
+        scan_id: u32,
+        coverage: &ScanCoverageRecord,
+    ) -> Result<(), StoreError> {
+        let json = serde_json::to_string(coverage).unwrap_or_default();
+        sqlx::query("UPDATE scans SET coverage_json = ? WHERE id = ?")
+            .bind(json)
+            .bind(i64::from(scan_id))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Open ports of a scan as that scan identified them. Rows saved before
+    /// snapshots existed fall back to the latest known service.
+    pub async fn service_snapshots(
+        &self,
+        scan_id: u32,
+    ) -> Result<Vec<ServiceSnapshot>, StoreError> {
+        let rows = sqlx::query(
+            "SELECT s.host_id, ss.ip, s.port, s.protocol, ss.snapshot,
+                    CASE WHEN ss.snapshot = 1 THEN ss.name ELSE s.name END AS name,
+                    CASE WHEN ss.snapshot = 1 THEN ss.product ELSE s.product END AS product,
+                    CASE WHEN ss.snapshot = 1 THEN ss.version ELSE s.version END AS version
+             FROM scan_services ss JOIN services s ON s.id = ss.service_id
+             WHERE ss.scan_id = ?",
+        )
+        .bind(i64::from(scan_id))
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .iter()
+            .map(|r| ServiceSnapshot {
+                host_id: r.get("host_id"),
+                ip: r.get("ip"),
+                port: u16::try_from(r.get::<i64, _>("port")).unwrap_or(0),
+                protocol: r.get("protocol"),
+                label: ServiceLabel {
+                    name: r.get("name"),
+                    product: r.get("product"),
+                    version: r.get("version"),
+                },
+                snapshot: r.get::<i64, _>("snapshot") != 0,
+            })
+            .collect())
+    }
+
+    /// The latest completed scan of the same kind and target before `scan`.
+    pub async fn previous_comparable_scan(
+        &self,
+        scan: &ScanRecord,
+    ) -> Result<Option<ScanRecord>, StoreError> {
+        let row = sqlx::query(
+            "SELECT id, kind, target, status, started_ms, finished_ms FROM scans
+             WHERE kind = ? AND target = ? AND status = 'completed' AND id < ?
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&scan.kind)
+        .bind(&scan.target)
+        .bind(i64::from(scan.id))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.as_ref().map(row_to_scan))
     }
 
     /// Mark scans left `running` by a previous run of the app (crash, power

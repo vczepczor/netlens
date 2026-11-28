@@ -84,9 +84,52 @@ pub fn parse_ports(input: &str) -> Result<Vec<u16>, ScopeError> {
     Ok(ports.into_iter().collect())
 }
 
+/// Compact text form of a port list (`1-1024,8080`), readable by
+/// [`parse_ports`]. Input order and duplicates do not matter.
+pub fn format_port_ranges(ports: &[u16]) -> String {
+    let sorted = sorted(ports.iter().copied());
+    let mut parts: Vec<String> = Vec::new();
+    let mut iter = sorted.into_iter();
+    let Some(first) = iter.next() else {
+        return String::new();
+    };
+    let (mut start, mut end) = (first, first);
+    let mut push = |start: u16, end: u16| {
+        parts.push(if start == end {
+            start.to_string()
+        } else {
+            format!("{start}-{end}")
+        });
+    };
+    for port in iter {
+        if u32::from(port) == u32::from(end) + 1 {
+            end = port;
+        } else {
+            push(start, end);
+            (start, end) = (port, port);
+        }
+    }
+    push(start, end);
+    parts.join(",")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn port_ranges_round_trip() {
+        assert_eq!(format_port_ranges(&[]), "");
+        assert_eq!(
+            format_port_ranges(&[80, 22, 23, 24, 443, 22]),
+            "22-24,80,443"
+        );
+        let extended = PortProfile::Extended.ports().unwrap();
+        let text = format_port_ranges(&extended);
+        assert!(text.starts_with("1-1024,"));
+        assert_eq!(parse_ports(&text).unwrap(), extended);
+        assert_eq!(format_port_ranges(&[65535, 65534]), "65534-65535");
+    }
 
     #[test]
     fn common_list_is_sorted_unique_and_reasonable() {

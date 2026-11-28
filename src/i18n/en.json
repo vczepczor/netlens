@@ -87,6 +87,10 @@
       "finding_not_found": "The finding no longer exists. Refresh the list.",
       "invalid_status": "This status cannot be set manually.",
       "too_many_cves": "Too many vulnerabilities requested at once."
+    },
+    "history": {
+      "not_found": "The scan is no longer in the history.",
+      "kind_mismatch": "Only scans of the same type can be compared."
     }
   },
   "myNetwork": {
@@ -588,6 +592,28 @@
       "keeps": "Only the record of this scan is deleted. Known devices, services and findings stay if another scan saw them too. This cannot be undone.",
       "cancel": "Cancel",
       "confirm": "Delete"
+    },
+    "tabs": {
+      "results": "Results",
+      "changes": "Changes"
+    },
+    "changes": {
+      "compareWith": "Compare with scan",
+      "auto": "Previous completed scan of the same target (automatic)",
+      "noBase": "Nothing to compare with – this is the first completed scan of this target. Pick another scan above.",
+      "against": "Changes compared to the scan from",
+      "none": "No changes – the scan found the same as the previous one.",
+      "removalsUnknownHosts": "Missing devices cannot be determined: this scan did not finish.",
+      "removalsUnknownPorts": "Closed ports and resolved findings cannot be determined: this scan did not finish or was made by an older NetScope version that did not record exactly what it probed. Only additions are shown.",
+      "findingsNotCompared": "Findings cannot be compared – one of the scans did not identify services.",
+      "addedHosts": "New devices",
+      "missingHosts": "Devices that did not answer this time",
+      "movedHosts": "Devices with a new IP address",
+      "openedPorts": "Newly open ports",
+      "closedPorts": "Closed ports",
+      "changedServices": "Changed services",
+      "newFindings": "New findings",
+      "resolvedFindings": "Resolved findings"
     }
   }
 }
