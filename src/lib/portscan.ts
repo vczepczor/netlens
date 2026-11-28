@@ -1,0 +1,87 @@
+import type { Channel } from "@tauri-apps/api/core";
+import { useQuery } from "@tanstack/react-query";
+
+import {
+  commands,
+  type PortScanEvent,
+  type PortScanOptions,
+  type PortScanPhase,
+  type PortService,
+} from "@/lib/bindings";
+import { ipSortKey } from "@/lib/discovery";
+import { useStreamingOperation } from "@/lib/operation";
+
+export const DEFAULT_PORT_SCAN_OPTIONS: PortScanOptions = {
+  profile: { kind: "common" },
+  knownHostsOnly: true,
+  identify: true,
+  concurrency: 128,
+  ratePerSecond: 300,
+  timeoutMs: 1000,
+};
+
+export const LAST_PORT_SCAN_KEY = ["lastPortScan"] as const;
+
+export function useLastPortScan() {
+  return useQuery({
+    queryKey: LAST_PORT_SCAN_KEY,
+    queryFn: () => commands.lastPortScan(),
+  });
+}
+
+export function useHostServices(ip: string) {
+  return useQuery({
+    queryKey: ["hostServices", ip],
+    queryFn: () => commands.hostServices(ip),
+  });
+}
+
+const startPortScan = (
+  channel: Channel<PortScanEvent>,
+  target: string,
+  options: PortScanOptions,
+  confirmPublic: boolean,
+) => commands.startPortScan(target, options, confirmPublic, channel);
+
+export function usePortScan() {
+  return useStreamingOperation(startPortScan);
+}
+
+/** Latest state of every open port reported by a running scan. */
+export function servicesFromEvents(events: PortScanEvent[]): PortService[] {
+  const byKey = new Map<string, PortService>();
+  for (const e of events) {
+    if (e.type === "port") byKey.set(`${e.service.ip}:${e.service.port}`, e.service);
+  }
+  return sortServices([...byKey.values()]);
+}
+
+export function sortServices(services: PortService[]): PortService[] {
+  return [...services].sort((a, b) => ipSortKey(a.ip) - ipSortKey(b.ip) || a.port - b.port);
+}
+
+/** Group services by IP, keeping IP order. */
+export function groupByHost(services: PortService[]): [string, PortService[]][] {
+  const groups = new Map<string, PortService[]>();
+  for (const s of services) {
+    const list = groups.get(s.ip) ?? [];
+    list.push(s);
+    groups.set(s.ip, list);
+  }
+  return [...groups.entries()];
+}
+
+export function latestPortProgress(
+  events: PortScanEvent[],
+): { phase: PortScanPhase; done: number; total: number } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type === "progress") return { phase: e.phase, done: e.done, total: e.total };
+  }
+  return null;
+}
+
+/** "OpenSSH 9.6p1" from product + version. */
+export function productText(s: PortService): string {
+  return [s.service.product, s.service.version].filter(Boolean).join(" ");
+}

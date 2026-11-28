@@ -43,6 +43,7 @@ rustls-platform-verifier = "0.7"
 x509-parser = "0.18"
 ring = "0.17"
 regex = "1"
+roxmltree = "0.21"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 # Storage

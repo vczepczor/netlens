@@ -10,6 +10,7 @@ pub mod sources;
 pub mod ssdp;
 pub mod sweep;
 pub mod targets;
+pub mod upnp;
 
 pub use host::{DiscoverySource, Host, HostBook, HostName, HostService};
 pub use run::{

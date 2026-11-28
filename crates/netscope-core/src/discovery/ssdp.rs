@@ -10,6 +10,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
 
 use super::sources::SourceRecord;
+use super::upnp;
 use super::{DiscoverySource, HostService};
 
 pub const SSDP_MULTICAST: SocketAddr =
@@ -27,6 +28,11 @@ pub fn m_search() -> String {
         env!("CARGO_PKG_VERSION")
     )
 }
+
+/// Timeout of one UPnP description download.
+const DESCRIPTION_TIMEOUT: Duration = Duration::from_secs(2);
+/// Upper bound of description downloads per scan.
+const MAX_DESCRIPTIONS: usize = 64;
 
 /// UDP socket bound to `ip` that also *sends multicast* out of that
 /// interface. Without `IP_MULTICAST_IF` the OS picks the interface from the
@@ -111,6 +117,7 @@ pub async fn search(
     let deadline = tokio::time::Instant::now() + window;
     let mut seen = HashSet::new();
     let mut records = Vec::new();
+    let mut locations: Vec<(Ipv4Addr, String)> = Vec::new();
     let receivers = sockets.iter().map(|socket| async {
         let mut found = Vec::new();
         let mut buf = vec![0u8; 2048];
@@ -131,6 +138,11 @@ pub async fn search(
         .into_iter()
         .flatten()
     {
+        if let Some(location) = &resp.location
+            && !locations.iter().any(|(i, l)| *i == ip && l == location)
+        {
+            locations.push((ip, location.clone()));
+        }
         if !seen.insert((ip, resp.search_target.clone())) {
             continue;
         }
@@ -153,7 +165,41 @@ pub async fn search(
             mac: None,
         });
     }
+    records.extend(describe_devices(locations).await);
     records
+}
+
+/// Fetch UPnP descriptions (friendly name, model) for the collected
+/// `LOCATION` URLs. Only URLs pointing back to the answering IP are used.
+async fn describe_devices(locations: Vec<(Ipv4Addr, String)>) -> Vec<SourceRecord> {
+    let fetches = locations
+        .into_iter()
+        .filter_map(|(ip, location)| {
+            let (addr, path) = upnp::parse_location(&location, ip)?;
+            Some(async move { (ip, upnp::fetch(addr, &path, DESCRIPTION_TIMEOUT).await) })
+        })
+        .take(MAX_DESCRIPTIONS);
+    futures::future::join_all(fetches)
+        .await
+        .into_iter()
+        .filter_map(|(ip, device)| {
+            let device = device?;
+            Some(SourceRecord {
+                ip: Some(ip),
+                names: device.friendly_name.iter().cloned().collect(),
+                services: device
+                    .model_summary()
+                    .map(|model| HostService {
+                        source: DiscoverySource::Ssdp,
+                        name: "upnp:device".to_owned(),
+                        detail: Some(model),
+                    })
+                    .into_iter()
+                    .collect(),
+                mac: None,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

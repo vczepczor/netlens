@@ -32,6 +32,7 @@ rustls-platform-verifier = { workspace = true }
 x509-parser = { workspace = true }
 ring = { workspace = true }
 regex = { workspace = true }
+roxmltree = { workspace = true }
 
 # Socket options tokio does not expose (multicast interface, ICMP sockets).
 socket2 = { workspace = true }

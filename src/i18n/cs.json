@@ -27,7 +27,6 @@
     "description": "Tato část přijde v milníku {{milestone}}."
   },
   "pages": {
-    "scan": "Skenování portů a služeb.",
     "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
     "history": "Historie skenů a jejich porovnání.",
     "reports": "Export reportů (HTML, PDF, JSON, CSV)."
@@ -56,7 +55,9 @@
       "not_unicast_host": "Cíl musí být jedno konkrétní zařízení (ne broadcast ani multicast).",
       "invalid_range": "Neplatný rozsah. Zadej např. 192.168.1.0/24, 192.168.1.10-50 nebo jednu IP adresu.",
       "range_too_large": "Rozsah je příliš velký. Maximum pro jeden sken je /16 (65 536 adres).",
-      "ipv6_range_unsupported": "IPv6 rozsahy nejde skenovat (jsou obrovské). IPv6 zařízení se hledají pasivně."
+      "ipv6_range_unsupported": "IPv6 rozsahy nejde skenovat (jsou obrovské). IPv6 zařízení se hledají pasivně.",
+      "invalid_ports": "Neplatný seznam portů. Zadej např. 22,80,443,8000-8100 (porty 1–65535).",
+      "too_many_probes": "Sken je příliš velký (zařízení × porty). Zmenši rozsah nebo počet portů."
     },
     "diag": {
       "invalid_target": "Neplatný cíl. Zadej jednu IP adresu nebo název (ne rozsah).",
@@ -246,7 +247,9 @@
       "services": "Služby",
       "firstSeen": "Poprvé viděno",
       "lastSeen": "Naposledy viděno",
-      "none": "—"
+      "none": "—",
+      "openPorts": "Otevřené porty",
+      "noPorts": "Zatím neskenováno."
     },
     "confirm": {
       "title": "Rozsah obsahuje veřejné adresy",
@@ -255,6 +258,95 @@
       "audit": "Potvrzení se uloží do auditního záznamu.",
       "run": "Spustit sken",
       "cancel": "Zrušit"
+    },
+    "scanPorts": "Skenovat porty"
+  },
+  "scan": {
+    "title": "Skenování portů",
+    "subtitle": "Otevřené TCP porty, rozpoznané služby a verze, TLS certifikáty.",
+    "form": {
+      "title": "Nový sken",
+      "target": "Cíl",
+      "targetPlaceholder": "IP adresa, rozsah nebo podsíť (např. 192.168.1.1 nebo 192.168.1.0/24)",
+      "profile": "Porty",
+      "profiles": {
+        "common": "Běžné (~150)",
+        "extended": "Rozšířené (~1 150)",
+        "custom": "Vlastní"
+      },
+      "customPorts": "Vlastní porty",
+      "customPlaceholder": "např. 22,80,443,8000-8100",
+      "knownHostsOnly": "Jen nalezená zařízení",
+      "knownHostsOnlyHint": "Skenuje jen adresy z posledního hledání zařízení (rychlejší, šetrnější). Bez něj se zkouší každá adresa v rozsahu.",
+      "identify": "Rozpoznat služby (banner, HTTP, TLS)",
+      "start": "Spustit sken",
+      "cancel": "Zrušit",
+      "hint": "Jen běžná TCP spojení a čtení úvodních zpráv služeb. Na tiskárnové porty (9100, 515) se nikdy nic neposílá."
+    },
+    "phase": {
+      "connect": "Zkouším porty",
+      "identify": "Rozpoznávám služby",
+      "saving": "Ukládám"
+    },
+    "progress": "{{done}} / {{total}}",
+    "started": "{{hosts}} zařízení × {{ports}} portů",
+    "lastScan": "Sken {{target}} · {{date}} · {{count}} otevřených portů",
+    "count": "{{count}} otevřených portů",
+    "noScan": "Zatím žádný sken portů.",
+    "noOpenPorts": "Žádné otevřené porty v daném rozsahu.",
+    "cancelled": "Sken byl zrušen – zobrazeny dosud nalezené porty.",
+    "columns": {
+      "port": "Port",
+      "service": "Služba",
+      "product": "Produkt a verze",
+      "confidence": "Jistota",
+      "security": "TLS"
+    },
+    "confidence": {
+      "low": "nízká",
+      "medium": "střední",
+      "high": "vysoká"
+    },
+    "confidenceHint": {
+      "low": "Jen odhad podle čísla portu.",
+      "medium": "Protokol odpověděl, ale verzi neznáme.",
+      "high": "Produkt a verze přečtené přímo ze služby."
+    },
+    "tls": {
+      "badge": "TLS",
+      "selfSigned": "self-signed",
+      "expired": "expirovaný",
+      "expiresIn": "vyprší za {{days}} dní",
+      "untrusted": "nedůvěryhodný",
+      "trusted": "důvěryhodný"
+    },
+    "trustProblem": {
+      "unknownIssuer": "Neznámý vydavatel (typické pro certifikát vygenerovaný samotným zařízením).",
+      "expired": "Certifikát vypršel.",
+      "notYetValid": "Certifikát ještě neplatí.",
+      "nameMismatch": "Certifikát nepatří k této adrese/jménu.",
+      "revoked": "Certifikát byl zneplatněn.",
+      "other": "Systém certifikátu nedůvěřuje."
+    },
+    "detail": {
+      "banner": "Úvodní zpráva služby (banner)",
+      "http": "HTTP",
+      "httpStatus": "Stav",
+      "httpServer": "Server",
+      "httpTitle": "Titulek stránky",
+      "tls": "TLS a certifikát",
+      "version": "Verze",
+      "cipher": "Šifra",
+      "subject": "Pro koho",
+      "issuer": "Vydavatel",
+      "san": "Alternativní jména",
+      "validity": "Platnost",
+      "key": "Klíč",
+      "signature": "Podpis",
+      "fingerprint": "SHA-256 otisk",
+      "trust": "Důvěryhodnost",
+      "rule": "Rozpoznáno pravidlem",
+      "none": "—"
     }
   }
 }

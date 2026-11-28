@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DevicesTable } from "@/features/devices/DevicesTable";
-import { PublicConfirmDialog } from "@/features/devices/PublicConfirmDialog";
+import { PublicConfirmDialog } from "@/components/PublicConfirmDialog";
 import type { DiscoveryOptions } from "@/lib/bindings";
 import {
   DEFAULT_DISCOVERY_OPTIONS,

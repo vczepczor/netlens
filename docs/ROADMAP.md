@@ -71,14 +71,29 @@ Known limitations / follow-ups:
 
 - [ ] Linux/macOS neighbour tables and mDNS verified by CI only
 - [ ] IPv6 neighbours (NDP) are not listed yet
-- [ ] UPnP device description XML (friendly names) – planned with M3
+- [x] UPnP device description XML (friendly names) – done in M3
 - [ ] Local cross-compile checks need a C toolchain since SQLite is bundled
 
-## M3 – Ports and services
+## M3 – Ports and services ✅ (2026-11-28)
 
-- [ ] TCP connect scan with profiles (top 100 / top 1000 / custom)
-- [ ] Banner grabbing, own service probes
-- [ ] TLS and certificate info
+- [x] TCP connect scan with profiles: Common (~150), Extended (1–1024 +
+      common), Custom (`22,80,8000-8100`) – own lists, not Nmap data
+- [x] Limits: max 262 144 probes per scan, rate/concurrency/timeout bounds;
+      known-hosts-only mode (hosts from the last discovery)
+- [x] Banner grabbing and own data-driven service rules
+      (`data/service_probes.json`) with confidence levels
+- [x] Raw printing ports (9100, 515) never receive data
+- [x] TLS via rustls (ring): version, cipher, certificate details, OS trust
+      verdict (self-signed, expired, unknown issuer, name mismatch)
+- [x] UPnP friendly names / models from SSDP `LOCATION` (same-IP only)
+- [x] SQLite `services` + `scan_services`, CLI `ports`, Scan screen, open
+      ports and "Scan ports" shortcut in the device detail
+
+Known limitations / follow-ups:
+
+- [ ] Legacy TLS 1.0/1.1 detection (own ClientHello probe) – M4 security checks
+- [ ] STARTTLS (SMTP/IMAP) certificates are not inspected yet
+- [ ] UDP services (DNS, SNMP, …) are not scanned
 
 ## M4 – Security
 

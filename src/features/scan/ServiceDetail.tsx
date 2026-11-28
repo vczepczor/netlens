@@ -1,0 +1,109 @@
+import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { Badge } from "@/components/ui/badge";
+import type { PortService, TlsInfo } from "@/lib/bindings";
+
+function formatDate(ms: number | null, locale: string) {
+  return ms == null ? "—" : new Date(ms).toLocaleDateString(locale);
+}
+
+/** Small TLS status badges for the table row. */
+export function TlsBadges({ tls }: { tls: TlsInfo | null }) {
+  const { t } = useTranslation();
+  if (!tls) return <span className="text-muted-foreground">—</span>;
+  const cert = tls.certificate;
+  return (
+    <div className="flex flex-wrap gap-1">
+      <Badge variant="outline">{tls.version}</Badge>
+      {cert?.expired && <Badge variant="destructive">{t("scan.tls.expired")}</Badge>}
+      {cert?.selfSigned && <Badge variant="secondary">{t("scan.tls.selfSigned")}</Badge>}
+      {tls.trustProblem && !cert?.selfSigned && <Badge variant="secondary">{t("scan.tls.untrusted")}</Badge>}
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="break-all">{children}</dd>
+    </>
+  );
+}
+
+function TlsDetail({ tls }: { tls: TlsInfo }) {
+  const { t, i18n } = useTranslation();
+  const cert = tls.certificate;
+  return (
+    <div className="space-y-2">
+      <p className="flex items-center gap-2 font-medium">
+        {tls.trustProblem ? (
+          <ShieldAlert className="size-4 text-amber-500" />
+        ) : (
+          <ShieldCheck className="size-4 text-emerald-600" />
+        )}
+        {t("scan.detail.tls")}
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        <Row label={t("scan.detail.version")}>{tls.version}</Row>
+        <Row label={t("scan.detail.cipher")}>
+          <span className="font-mono">{tls.cipherSuite}</span>
+        </Row>
+        <Row label={t("scan.detail.trust")}>
+          {tls.trustProblem ? t(`scan.trustProblem.${tls.trustProblem}`) : t("scan.tls.trusted")}
+        </Row>
+        {cert && (
+          <>
+            <Row label={t("scan.detail.subject")}>{cert.subject || cert.commonName || "—"}</Row>
+            <Row label={t("scan.detail.issuer")}>{cert.issuer}</Row>
+            <Row label={t("scan.detail.san")}>{cert.subjectAltNames.join(", ") || "—"}</Row>
+            <Row label={t("scan.detail.validity")}>
+              {formatDate(cert.notBeforeMs, i18n.language)} – {formatDate(cert.notAfterMs, i18n.language)} (
+              {cert.expired ? t("scan.tls.expired") : t("scan.tls.expiresIn", { days: cert.daysLeft })})
+            </Row>
+            <Row label={t("scan.detail.key")}>{cert.publicKey}</Row>
+            <Row label={t("scan.detail.signature")}>{cert.signatureAlgorithm}</Row>
+            <Row label={t("scan.detail.fingerprint")}>
+              <span className="font-mono">{cert.sha256Fingerprint}</span>
+            </Row>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+/** Expanded detail of one open port. */
+export function ServiceDetail({ service }: { service: PortService }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-4 p-3 text-sm lg:grid-cols-2" data-testid={`service-${service.ip}-${service.port}`}>
+      <div className="space-y-3">
+        {service.banner && (
+          <div>
+            <p className="mb-1 font-medium">{t("scan.detail.banner")}</p>
+            <pre className="max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+              {service.banner}
+            </pre>
+          </div>
+        )}
+        {service.http && (
+          <div>
+            <p className="mb-1 font-medium">{t("scan.detail.http")}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+              <Row label={t("scan.detail.httpStatus")}>{service.http.status}</Row>
+              <Row label={t("scan.detail.httpServer")}>{service.http.server ?? "—"}</Row>
+              <Row label={t("scan.detail.httpTitle")}>{service.http.title ?? "—"}</Row>
+            </dl>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {t(`scan.confidenceHint.${service.service.confidence}`)}
+          {service.service.rule && ` · ${t("scan.detail.rule")}: ${service.service.rule}`}
+        </p>
+      </div>
+      {service.tls && <TlsDetail tls={service.tls} />}
+    </div>
+  );
+}

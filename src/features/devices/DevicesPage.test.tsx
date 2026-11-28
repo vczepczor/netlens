@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DevicesPage } from "@/features/devices/DevicesPage";
@@ -17,6 +18,7 @@ vi.mock("@/lib/bindings", () => ({
     suggestedTargets: vi.fn(),
     lastDiscovery: vi.fn(),
     startDiscovery: vi.fn(),
+    hostServices: vi.fn().mockResolvedValue([]),
     cancelOperation: vi.fn().mockResolvedValue(true),
   },
 }));
@@ -51,7 +53,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DevicesPage />
+      <MemoryRouter>
+        <DevicesPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -84,6 +88,7 @@ describe("DevicesPage", () => {
     await user.click(screen.getByText("router.lan"));
     const detail = await screen.findByTestId("detail-192.168.1.1");
     expect(within(detail).getByText(/InternetGatewayDevice/)).toBeInTheDocument();
+    expect(within(detail).getByRole("button", { name: /Skenovat porty/ })).toBeInTheDocument();
   });
 
   it("streams a running scan into the table", async () => {

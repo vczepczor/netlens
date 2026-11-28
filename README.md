@@ -64,7 +64,15 @@ cargo run -p netscope-cli -- trace 1.1.1.1
 cargo run -p netscope-cli -- dns example.com --type mx
 cargo run -p netscope-cli -- discover                  # default interface's subnet
 cargo run -p netscope-cli -- discover 192.168.1.0/24 --db netscope.db
+cargo run -p netscope-cli -- ports 192.168.1.1                       # common ports
+cargo run -p netscope-cli -- ports 192.168.1.0/24 --profile extended --db netscope.db
+cargo run -p netscope-cli -- ports 192.168.1.1 --ports 22,80,8000-8100
 ```
+
+Port scans are ordinary TCP connections plus reading the services' greetings
+(and `GET /` / a TLS handshake on web ports). Nothing is ever sent to raw
+printer ports (9100, 515). Antivirus or firewall software may still notice a
+port scan – that is expected.
 
 `discover` only scans private ranges unless you pass `--confirm-public`
 (you must be authorized to scan the public addresses; the confirmation is

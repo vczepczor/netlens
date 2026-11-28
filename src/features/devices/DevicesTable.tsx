@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Monitor } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
+import { DeviceOpenPorts } from "@/features/devices/DeviceOpenPorts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DiscoverySource, Host } from "@/lib/bindings";
 import { formatMs } from "@/lib/diag";
@@ -86,6 +87,9 @@ function HostDetail({ host }: { host: Host }) {
             ))}
           </ul>
         )}
+      </div>
+      <div className="sm:col-span-3">
+        <DeviceOpenPorts ip={host.ip} />
       </div>
       <div className="text-xs text-muted-foreground sm:col-span-3">
         {t("devices.detail.firstSeen")}: {formatDate(host.firstSeenMs, i18n.language)} ·{" "}

@@ -82,8 +82,12 @@ pub struct Rules {
 
 /// The embedded rules, compiled on first use. Invalid entries are skipped
 /// (a test guarantees the shipped file is fully valid).
-pub static RULES: LazyLock<Rules> =
-    LazyLock::new(|| Rules::from_json(RULES_JSON).unwrap_or_else(|_| Rules::empty()));
+pub static RULES: LazyLock<Rules> = LazyLock::new(|| {
+    Rules::from_json(RULES_JSON).unwrap_or_else(|err| {
+        tracing::error!(%err, "service_probes.json is invalid; service identification disabled");
+        Rules::empty()
+    })
+});
 
 /// Replace `$1`..`$9` with capture groups; empty result → `None`.
 fn expand(template: &Option<String>, caps: &regex::Captures<'_>) -> Option<String> {
