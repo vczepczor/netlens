@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import type { Language } from "@/i18n";
 import {
   commands,
+  type CveRecord,
   type Finding,
   type FindingStatus,
   type LocalizedText,
@@ -120,6 +121,11 @@ export function latestRefreshProgress(events: VulnRefreshEvent[]): { done: numbe
     if (e.type === "progress") return { done: e.done, total: e.total };
   }
   return null;
+}
+
+/** Same rule as the backend: counts for a scan of a server. */
+export function relevantForServer(cve: CveRecord): boolean {
+  return cve.component !== "client" && !cve.disputed && !cve.distributionOnly;
 }
 
 /** Open = counts towards the risk score. */

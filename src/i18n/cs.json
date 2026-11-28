@@ -374,7 +374,15 @@
       "legacyVersions": "Přijímá také",
       "weakCiphers": "Slabé šifry",
       "smb1Enabled": "SMB1 je zapnuté (zastaralý a rizikový protokol).",
-      "smb1Disabled": "SMB1 je vypnuté."
+      "smb1Disabled": "SMB1 je vypnuté.",
+      "ssh": "SSH",
+      "sshIdent": "Identifikace",
+      "sshKex": "Výměna klíčů",
+      "sshHostKey": "Klíč serveru",
+      "sshCiphers": "Šifry",
+      "sshMacs": "MAC",
+      "sshCompression": "Komprese",
+      "sshNoKex": "Server neposlal nabídku algoritmů."
     },
     "findingsResult": "Bezpečnostní kontrola: otevřené nálezy {{count}}",
     "findingsNone": "Bezpečnostní kontrola: žádné otevřené nálezy",
@@ -445,7 +453,7 @@
         "medium": "Střední jistota: služba odpověděla, ale podrobnosti (např. verze) nemusí být přesné.",
         "high": "Vysoká jistota: potvrzeno přímo z odpovědi služby."
       },
-      "cves": "Známé zranitelnosti: {{count}}",
+      "cves": "Týká se serveru: {{count}} z {{total}}",
       "cveHint": "Spárováno podle verze, kterou služba hlásí. Linuxové distribuce často opravují chyby bez změny verze – ověřte v bezpečnostních hlášeních výrobce.",
       "loadingCves": "Načítám podrobnosti o zranitelnostech…",
       "cvss": "CVSS",
@@ -458,7 +466,22 @@
       "ignore": "Ignorovat",
       "reopen": "Znovu otevřít",
       "firstSeen": "Poprvé",
-      "lastSeen": "Naposledy"
+      "lastSeen": "Naposledy",
+      "notes": "Poznámky",
+      "relevantNone": "Žádné z těchto CVE se netýká serveru.",
+      "clientOnly": "Týká se jen klienta (ssh, scp, sftp, ssh-agent…): {{count}}",
+      "questionable": "Sporné nebo jen neoficiální balíčky: {{count}}",
+      "component": {
+        "server": "Server",
+        "client": "Klient",
+        "both": "Server i klient",
+        "unknown": "Neznámé"
+      },
+      "local": "Lokální přístup",
+      "requiresAuth": "Vyžaduje přihlášení",
+      "disputed": "Sporné",
+      "distributionOnly": "Neoficiální balíčky",
+      "kevCaveat": "Zneužitelné jen za podmínek uvedených v popisu, ověřte, zda platí pro vaše zařízení."
     },
     "evidence": {
       "port": "Port",

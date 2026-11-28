@@ -189,6 +189,49 @@ describe("FindingsPage", () => {
     expect(commands.cveDetails).toHaveBeenCalledWith(["CVE-2023-38408", "CVE-2007-2768"]);
   });
 
+  it("separates client-only CVEs, warns about KEV conditions and shows notes", async () => {
+    vi.mocked(commands.listFindings).mockResolvedValue([
+      {
+        ...SSH_CVE,
+        severity: "low",
+        confidence: "low",
+        kev: false,
+        cveIds: ["CVE-2026-123158", "CVE-2023-38408"],
+        notes: [{ cs: "Hlavička neodpovídá chování", en: "The banner does not match the behaviour" }],
+      },
+    ]);
+    vi.mocked(commands.cveDetails).mockResolvedValue([
+      {
+        ...CVES[0],
+        id: "CVE-2026-123158",
+        description: "sshd in OpenSSH before 10.6p2 on Linux, when musl libc is used without PAM…",
+        component: "server",
+        attackVector: "network",
+        privilegesRequired: "none",
+        disputed: false,
+        distributionOnly: false,
+        kev: true,
+      },
+      { ...CVES[0], component: "client", attackVector: "network", privilegesRequired: "none", disputed: false, distributionOnly: false },
+    ]);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByText("Software with known vulnerabilities"));
+
+    expect(await screen.findByTestId("finding-notes")).toHaveTextContent("The banner does not match the behaviour");
+    const relevant = await screen.findByTestId("cves-relevant");
+    expect(within(relevant).getByText("CVE-2026-123158")).toBeInTheDocument();
+    expect(within(relevant).getByText(/Exploitable only under the conditions/)).toBeInTheDocument();
+    expect(within(relevant).queryByText("CVE-2023-38408")).not.toBeInTheDocument();
+
+    const client = screen.getByTestId("cves-client");
+    expect(client).not.toHaveAttribute("open");
+    expect(within(client).getByText(/Client only .*: 1/)).toBeInTheDocument();
+    expect(within(client).getByText("CVE-2023-38408")).toBeInTheDocument();
+    expect(screen.getByText("Relevant for the server: 1 of 2")).toBeInTheDocument();
+    expect(within(relevant).getByText("(v3.1)")).toBeInTheDocument();
+  });
+
   it("lets the user ignore a finding", async () => {
     const user = userEvent.setup();
     renderPage();

@@ -6,8 +6,8 @@ import { ExternalLink } from "@/components/ExternalLink";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SeverityBadge } from "@/features/findings/SeverityBadge";
-import type { Evidence, Finding, FindingStatus, SecurityRule, TrustProblem } from "@/lib/bindings";
-import { NVD_CVE_URL, localized, useCveDetails, useSetFindingStatus } from "@/lib/security";
+import type { CveRecord, Evidence, Finding, FindingStatus, SecurityRule, TrustProblem } from "@/lib/bindings";
+import { NVD_CVE_URL, localized, relevantForServer, useCveDetails, useSetFindingStatus } from "@/lib/security";
 
 /** CVEs shown in the detail; the rest are linked on NVD. */
 const MAX_CVES = 50;
@@ -32,51 +32,120 @@ function EvidenceValue({ evidence }: { evidence: Evidence }) {
   return <span className="font-mono">{evidence.value}</span>;
 }
 
+function CveItem({ cve }: { cve: CveRecord }) {
+  const { t } = useTranslation();
+  const local = cve.attackVector === "local" || cve.attackVector === "physical";
+  const needsLogin = cve.privilegesRequired === "low" || cve.privilegesRequired === "high";
+  return (
+    <li className="rounded-md border p-2 text-xs" data-testid={`cve-${cve.id}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <ExternalLink href={`${NVD_CVE_URL}${cve.id}`}>
+          <span className="font-mono font-medium">{cve.id}</span>
+        </ExternalLink>
+        {cve.severity && <SeverityBadge severity={cve.severity} />}
+        {cve.cvssScore != null && (
+          <span className="font-mono">
+            {t("findings.detail.cvss")} {cve.cvssScore.toFixed(1)}{" "}
+            <span className="text-muted-foreground">(v{cve.cvssVersion ?? "?"})</span>
+          </span>
+        )}
+        {cve.component && cve.component !== "unknown" && (
+          <Badge variant="outline" className="font-normal">
+            {t(`findings.detail.component.${cve.component}`)}
+          </Badge>
+        )}
+        {local && <Badge variant="secondary">{t("findings.detail.local")}</Badge>}
+        {needsLogin && <Badge variant="secondary">{t("findings.detail.requiresAuth")}</Badge>}
+        {cve.disputed && <Badge variant="secondary">{t("findings.detail.disputed")}</Badge>}
+        {cve.distributionOnly && <Badge variant="secondary">{t("findings.detail.distributionOnly")}</Badge>}
+        {cve.kev && (
+          <Badge className="bg-red-600 text-white" title={t("findings.detail.kevHint")}>
+            {t("findings.detail.kev")}
+          </Badge>
+        )}
+        {cve.ransomware && <Badge variant="destructive">{t("findings.detail.ransomware")}</Badge>}
+        {cve.published && (
+          <span className="ml-auto text-muted-foreground">
+            {t("findings.detail.published")}: {cve.published}
+          </span>
+        )}
+      </div>
+      {/* KEV items always show the full description: the conditions matter. */}
+      <p className={cve.kev ? "mt-1 text-muted-foreground" : "mt-1 line-clamp-3 text-muted-foreground"} title={cve.description}>
+        {cve.description}
+      </p>
+      {cve.kev && <p className="mt-1 font-medium text-amber-700 dark:text-amber-400">{t("findings.detail.kevCaveat")}</p>}
+    </li>
+  );
+}
+
+function CveGroup({ title, cves, testId }: { title: string; cves: CveRecord[]; testId: string }) {
+  if (cves.length === 0) return null;
+  return (
+    <details className="rounded-md border p-2" data-testid={testId}>
+      <summary className="cursor-pointer text-xs font-medium">{title}</summary>
+      <ul className="mt-2 space-y-2">
+        {cves.map((cve) => (
+          <CveItem key={cve.id} cve={cve} />
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function CveList({ ids }: { ids: string[] }) {
   const { t } = useTranslation();
   const shown = ids.slice(0, MAX_CVES);
   const cves = useCveDetails(shown);
+  const all = cves.data ?? [];
+  const relevant = all.filter(relevantForServer);
+  const clientOnly = all.filter((c) => c.component === "client");
+  const questionable = all.filter((c) => c.component !== "client" && (c.disputed || c.distributionOnly));
   return (
     <div className="space-y-2">
-      <p className="font-medium">{t("findings.detail.cves", { count: ids.length })}</p>
+      <p className="font-medium">{t("findings.detail.cves", { count: relevant.length, total: ids.length })}</p>
       <p className="text-xs text-muted-foreground">{t("findings.detail.cveHint")}</p>
       {cves.isPending && <p className="text-xs text-muted-foreground">{t("findings.detail.loadingCves")}</p>}
       {cves.error && <ErrorAlert error={cves.error} />}
-      <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">
-        {cves.data?.map((cve) => (
-          <li key={cve.id} className="rounded-md border p-2 text-xs" data-testid={`cve-${cve.id}`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <ExternalLink href={`${NVD_CVE_URL}${cve.id}`}>
-                <span className="font-mono font-medium">{cve.id}</span>
-              </ExternalLink>
-              {cve.severity && <SeverityBadge severity={cve.severity} />}
-              {cve.cvssScore != null && (
-                <span className="font-mono">
-                  {t("findings.detail.cvss")} {cve.cvssScore.toFixed(1)}
-                  {cve.cvssVersion && <span className="text-muted-foreground"> (v{cve.cvssVersion})</span>}
-                </span>
-              )}
-              {cve.kev && (
-                <Badge className="bg-red-600 text-white" title={t("findings.detail.kevHint")}>
-                  {t("findings.detail.kev")}
-                </Badge>
-              )}
-              {cve.ransomware && <Badge variant="destructive">{t("findings.detail.ransomware")}</Badge>}
-              {cve.published && (
-                <span className="ml-auto text-muted-foreground">
-                  {t("findings.detail.published")}: {cve.published}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 line-clamp-3 text-muted-foreground" title={cve.description}>
-              {cve.description}
-            </p>
-          </li>
-        ))}
-      </ul>
+      {cves.data && relevant.length === 0 && (
+        <p className="text-xs text-muted-foreground">{t("findings.detail.relevantNone")}</p>
+      )}
+      <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+        <ul className="space-y-2" data-testid="cves-relevant">
+          {relevant.map((cve) => (
+            <CveItem key={cve.id} cve={cve} />
+          ))}
+        </ul>
+        <CveGroup
+          testId="cves-client"
+          title={t("findings.detail.clientOnly", { count: clientOnly.length })}
+          cves={clientOnly}
+        />
+        <CveGroup
+          testId="cves-questionable"
+          title={t("findings.detail.questionable", { count: questionable.length })}
+          cves={questionable}
+        />
+      </div>
       {ids.length > MAX_CVES && (
         <p className="text-xs text-muted-foreground">{t("findings.detail.more", { count: ids.length - MAX_CVES })}</p>
       )}
+    </div>
+  );
+}
+
+function Notes({ finding }: { finding: Finding }) {
+  const { t, i18n } = useTranslation();
+  const notes = finding.notes ?? [];
+  if (notes.length === 0) return null;
+  return (
+    <div data-testid="finding-notes">
+      <p className="mb-1 font-medium">{t("findings.detail.notes")}</p>
+      <ul className="list-disc space-y-1 pl-5 text-xs">
+        {notes.map((n, i) => (
+          <li key={i}>{localized(n, i18n.language)}</li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -133,6 +202,7 @@ export function FindingDetail({ finding, rule }: { finding: Finding; rule: Secur
             ))}
           </dl>
         </div>
+        <Notes finding={finding} />
         <p className="text-xs text-muted-foreground">{t(`findings.detail.confidenceHint.${finding.confidence}`)}</p>
         {rule && (
           <div className="rounded-md border-l-4 border-primary bg-muted/40 p-3">

@@ -2,7 +2,7 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import type { PortService, TlsInfo } from "@/lib/bindings";
+import type { PortService, SshInfo, TlsInfo } from "@/lib/bindings";
 
 function formatDate(ms: number | null, locale: string) {
   return ms == null ? "—" : new Date(ms).toLocaleDateString(locale);
@@ -86,6 +86,43 @@ function TlsDetail({ tls }: { tls: TlsInfo }) {
   );
 }
 
+function SshDetail({ ssh }: { ssh: SshInfo }) {
+  const { t } = useTranslation();
+  const k = ssh.kexInit;
+  const join = (a: string[], b: string[]) => [...new Set([...a, ...b])].join(", ") || "—";
+  return (
+    <div className="space-y-2" data-testid="ssh-detail">
+      <p className="font-medium">{t("scan.detail.ssh")}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        <Row label={t("scan.detail.sshIdent")}>
+          <span className="font-mono">{ssh.ident.raw}</span>
+        </Row>
+        {k ? (
+          <>
+            <Row label={t("scan.detail.sshKex")}>
+              <span className="font-mono">{k.kex.join(", ") || "—"}</span>
+            </Row>
+            <Row label={t("scan.detail.sshHostKey")}>
+              <span className="font-mono">{k.hostKey.join(", ") || "—"}</span>
+            </Row>
+            <Row label={t("scan.detail.sshCiphers")}>
+              <span className="font-mono">{join(k.cipherC2s, k.cipherS2c)}</span>
+            </Row>
+            <Row label={t("scan.detail.sshMacs")}>
+              <span className="font-mono">{join(k.macC2s, k.macS2c)}</span>
+            </Row>
+            <Row label={t("scan.detail.sshCompression")}>
+              <span className="font-mono">{join(k.compressionC2s, k.compressionS2c)}</span>
+            </Row>
+          </>
+        ) : (
+          <Row label={t("scan.detail.sshKex")}>{t("scan.detail.sshNoKex")}</Row>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 /** Expanded detail of one open port. */
 export function ServiceDetail({ service }: { service: PortService }) {
   const { t } = useTranslation();
@@ -121,6 +158,7 @@ export function ServiceDetail({ service }: { service: PortService }) {
         </p>
       </div>
       {service.tls && <TlsDetail tls={service.tls} />}
+      {service.ssh && <SshDetail ssh={service.ssh} />}
     </div>
   );
 }

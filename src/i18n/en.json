@@ -374,7 +374,15 @@
       "legacyVersions": "Also accepts",
       "weakCiphers": "Weak ciphers",
       "smb1Enabled": "SMB1 is enabled (outdated and risky protocol).",
-      "smb1Disabled": "SMB1 is disabled."
+      "smb1Disabled": "SMB1 is disabled.",
+      "ssh": "SSH",
+      "sshIdent": "Identification",
+      "sshKex": "Key exchange",
+      "sshHostKey": "Host key",
+      "sshCiphers": "Ciphers",
+      "sshMacs": "MACs",
+      "sshCompression": "Compression",
+      "sshNoKex": "The server did not send its algorithm offer."
     },
     "findingsResult": "Security check: open findings {{count}}",
     "findingsNone": "Security check: no open findings",
@@ -445,7 +453,7 @@
         "medium": "Medium confidence: the service answered, but details (e.g. the version) may be inaccurate.",
         "high": "High confidence: confirmed directly from the service's answer."
       },
-      "cves": "Known vulnerabilities: {{count}}",
+      "cves": "Relevant for the server: {{count}} of {{total}}",
       "cveHint": "Matched by the version the service reports. Linux distributions often fix vulnerabilities without changing the version – check the vendor's advisories.",
       "loadingCves": "Loading vulnerability details…",
       "cvss": "CVSS",
@@ -458,7 +466,22 @@
       "ignore": "Ignore",
       "reopen": "Reopen",
       "firstSeen": "First seen",
-      "lastSeen": "Last seen"
+      "lastSeen": "Last seen",
+      "notes": "Notes",
+      "relevantNone": "None of these CVEs affects the server.",
+      "clientOnly": "Client only (ssh, scp, sftp, ssh-agent…): {{count}}",
+      "questionable": "Disputed or unofficial packages only: {{count}}",
+      "component": {
+        "server": "Server",
+        "client": "Client",
+        "both": "Server and client",
+        "unknown": "Unknown"
+      },
+      "local": "Local access",
+      "requiresAuth": "Requires sign-in",
+      "disputed": "Disputed",
+      "distributionOnly": "Unofficial packages",
+      "kevCaveat": "Exploitable only under the conditions in the description – check whether they apply to your device."
     },
     "evidence": {
       "port": "Port",

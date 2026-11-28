@@ -540,6 +540,9 @@ fn print_findings(findings: &[Finding]) {
         for e in &f.evidence {
             println!("{:<12} {:?}: {}", "", e.key, truncate(&e.value, 90));
         }
+        for n in &f.notes {
+            println!("{:<12} note: {}", "", n.en);
+        }
     }
 }
 
