@@ -2,6 +2,7 @@
 //! `netscope-core`. Keep this layer thin.
 
 mod commands;
+mod notify;
 mod scheduler_sink;
 mod settings;
 mod state;
@@ -23,6 +24,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::app::get_app_info,
+            commands::app::send_test_notification,
             commands::diag::list_interfaces,
             commands::diag::start_ping,
             commands::diag::start_traceroute,
@@ -54,6 +56,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         ])
         .events(collect_events![scheduler_sink::ScheduleRunEvent])
         .typ::<netscope_core::ErrorPayload>()
+        // Stored by the frontend in settings.json, read by the backend.
+        .typ::<netscope_core::scheduler::alerts::AlertSettings>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).
         .disable_serde_phases()
 }

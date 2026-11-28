@@ -7,6 +7,7 @@
 //! an unattended run cannot give. The scope guard is checked when a
 //! schedule is saved **and** again before every run.
 
+pub mod alerts;
 pub mod rule;
 pub mod runner;
 

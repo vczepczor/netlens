@@ -1,6 +1,7 @@
 import { load, type Store } from "@tauri-apps/plugin-store";
 
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from "@/i18n";
+import type { AlertSettings } from "@/lib/bindings";
 
 /** Persisted user settings (stored by tauri-plugin-store in the app data dir). */
 export interface Settings {
@@ -11,6 +12,28 @@ export interface Settings {
   cveOnlineLookup: boolean;
   /** Optional NVD API key (higher rate limit). Read by the backend. */
   nvdApiKey: string;
+  /** OS notifications after scheduled scans. Read by the backend. */
+  alerts: AlertSettings;
+}
+
+/** Same defaults as `AlertSettings::default()` in Rust: everything on. */
+export const DEFAULT_ALERTS: AlertSettings = {
+  enabled: true,
+  newDevices: true,
+  newPorts: true,
+  findings: true,
+  failures: true,
+};
+
+function parseAlerts(value: unknown): AlertSettings {
+  const alerts = { ...DEFAULT_ALERTS };
+  if (typeof value === "object" && value !== null) {
+    for (const key of Object.keys(DEFAULT_ALERTS) as (keyof AlertSettings)[]) {
+      const v = (value as Record<string, unknown>)[key];
+      if (typeof v === "boolean") alerts[key] = v;
+    }
+  }
+  return alerts;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -18,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   disclaimerAccepted: false,
   cveOnlineLookup: true,
   nvdApiKey: "",
+  alerts: DEFAULT_ALERTS,
 };
 
 const SETTINGS_FILE = "settings.json";
@@ -42,11 +66,13 @@ export async function loadSettings(): Promise<Settings> {
   const disclaimerAccepted = await store.get<unknown>("disclaimerAccepted");
   const cveOnlineLookup = await store.get<unknown>("cveOnlineLookup");
   const nvdApiKey = await store.get<unknown>("nvdApiKey");
+  const alerts = await store.get<unknown>("alerts");
   return {
     language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
     disclaimerAccepted: disclaimerAccepted === true,
     cveOnlineLookup: typeof cveOnlineLookup === "boolean" ? cveOnlineLookup : DEFAULT_SETTINGS.cveOnlineLookup,
     nvdApiKey: typeof nvdApiKey === "string" ? nvdApiKey : DEFAULT_SETTINGS.nvdApiKey,
+    alerts: parseAlerts(alerts),
   };
 }
 

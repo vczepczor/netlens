@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CveSettings } from "@/features/settings/CveSettings";
+import { NotificationSettings } from "@/features/settings/NotificationSettings";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -19,6 +20,7 @@ export function SettingsPage() {
           <LanguageSwitcher />
         </CardContent>
       </Card>
+      <NotificationSettings />
       <CveSettings />
     </div>
   );

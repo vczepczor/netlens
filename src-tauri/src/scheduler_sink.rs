@@ -1,12 +1,15 @@
 //! Connects the engine's scheduler to the desktop app: tells the frontend
-//! when a scheduled scan starts and finishes (OS notifications follow in
-//! the next step).
+//! when a scheduled scan starts and finishes, and shows an OS notification
+//! when a finished run found something worth it.
 
+use netscope_core::scheduler::alerts::alert_for_run;
 use netscope_core::scheduler::{Schedule, ScheduleRun, ScheduleRunStatus, ScheduleSink};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::AppHandle;
 use tauri_specta::Event;
+
+use crate::{notify, settings};
 
 /// Sent to the frontend when a scheduled scan starts (`status = null`) or
 /// finishes, so open screens can refresh.
@@ -52,5 +55,10 @@ impl ScheduleSink for TauriScheduleSink {
             discovery_scan_id: run.discovery_scan_id,
             port_scan_id: run.port_scan_id,
         });
+        if let Some(alert) = alert_for_run(run, &settings::alert_settings(&self.app))
+            && let Err(err) = notify::show_alert(&self.app, &alert)
+        {
+            eprintln!("failed to show notification: {}", err.message);
+        }
     }
 }

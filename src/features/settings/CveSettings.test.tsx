@@ -31,6 +31,7 @@ describe("CveSettings", () => {
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",
+      alerts: { enabled: true, newDevices: true, newPorts: true, findings: true, failures: true },
     });
   });
 

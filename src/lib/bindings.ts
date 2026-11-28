@@ -11,6 +11,11 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  Return version, OS and privilege mode of the running engine. */
 	getAppInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("get_app_info", undefined, options),
+	/**
+	 *  Show a sample notification, so the user can check that the OS allows
+	 *  NetScope's alerts (Focus Assist, notification settings).
+	 */
+	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
 	/**  Network interfaces with addresses, gateway and DNS servers. */
 	listInterfaces: (options?: InvokeOptions) => __TAURI_INVOKE<NetInterface[]>("list_interfaces", undefined, options),
 	/**  Start a ping. Returns the operation id; events arrive on `on_event`. */
@@ -99,6 +104,19 @@ export const events = {
 };
 
 /* Types */
+/**
+ *  Which alerts the user wants (all on by default). Stored by the frontend
+ *  in `settings.json` under `alerts`; missing fields fall back to defaults.
+ */
+export type AlertSettings = {
+	/**  Master switch for OS notifications. */
+	enabled?: boolean,
+	newDevices?: boolean,
+	newPorts?: boolean,
+	findings?: boolean,
+	failures?: boolean,
+};
+
 /**  Static facts about this build of the engine. */
 export type AppInfo = {
 	/**  Engine version (workspace version, e.g. `0.1.0`). */

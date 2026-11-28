@@ -46,6 +46,27 @@
       "save": "Uložit",
       "saved": "Uloženo.",
       "saveError": "Nastavení se nepodařilo uložit."
+    },
+    "alerts": {
+      "title": "Upozornění",
+      "description": "Po plánovaném skenu NetScope zobrazí systémové upozornění, když najde něco důležitého. Jedno shrnutí na sken, porovnané s předchozím skenem stejné sítě.",
+      "enabled": "Zobrazovat upozornění po plánovaných skenech",
+      "types": {
+        "findings": "Nové vážné bezpečnostní nálezy",
+        "newDevices": "Nová zařízení v síti",
+        "newPorts": "Nově otevřené porty a změněné služby",
+        "failures": "Plánovaný sken se nepodařil"
+      },
+      "hints": {
+        "findings": "Vysoká a kritická závažnost a aktivně zneužívané zranitelnosti (CISA KEV).",
+        "newDevices": "Zařízení, která předchozí sken neviděl. Odpojená zařízení nehlásíme – telefony chodí a odcházejí.",
+        "newPorts": "Služba, která dřív nebyla dostupná, nebo jiná verze softwaru.",
+        "failures": "Např. když síť není dostupná."
+      },
+      "test": "Poslat zkušební upozornění",
+      "testSent": "Odesláno",
+      "testHint": "Když se nic neobjeví, zkontroluj nastavení oznámení ve Windows (a režim Nerušit). Ve vývojové verzi se upozornění ukazuje pod jménem PowerShell.",
+      "saveError": "Nastavení se nepodařilo uložit."
     }
   },
   "languages": {
@@ -99,6 +120,9 @@
       "not_found": "Plán už neexistuje.",
       "too_many": "Plánů může být nejvýš 20.",
       "interrupted": "Aplikace byla během skenu ukončena."
+    },
+    "notification": {
+      "failed": "Systémové upozornění se nepodařilo zobrazit."
     }
   },
   "myNetwork": {
@@ -670,7 +694,7 @@
       "hours": "Interval (hodiny)",
       "weekday": "Den",
       "time": "Čas",
-      "runsWhileOpen": "Zmeškaný sken (počítač byl vypnutý) se po spuštění aplikace doběhne jednou. Běh na pozadí v liště přijde v dalším kroku.",
+      "runsWhileOpen": "Zmeškaný sken (počítač byl vypnutý) se po spuštění aplikace doběhne jednou. Běh na pozadí v liště přijde v dalším kroku. Upozornění nastavíš v Nastavení.",
       "cancel": "Zrušit",
       "save": "Uložit"
     },

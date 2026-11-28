@@ -217,7 +217,23 @@ Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
       `schedule list|add|run`; "Scheduled scans" card on the History screen
       (form, enable, run now, last status/error, link to changes); verified
       live (run now on 192.168.33.1: discovery 4 s + ports 6 s, no changes)
-- [ ] Step 4 – notifications after scheduled scans
+- [x] Step 4 – notifications after scheduled scans: pure
+      `scheduler::alerts` decides what is worth one summary notification
+      per run (new serious findings – high/critical or KEV, new devices,
+      newly open ports and changed services, failed runs; never on the
+      first scan of a target, never for devices that did not answer), texts
+      in cs/en with Czech plural forms; sent from Rust via
+      tauri-plugin-notification in the UI language (no webview permission);
+      settings `alerts` (`AlertSettings`, typed via specta) with a master
+      switch and four types on the Settings screen; command
+      `send_test_notification` (verified: the OS accepted the notification)
+
+Known limitations / follow-ups:
+
+- [ ] Clicking a notification does not open the scan (desktop notification
+      actions are not supported by the plugin)
+- [ ] In development builds Windows shows notifications under the
+      PowerShell app id; the installed app uses its own identifier
 - [ ] Step 5 – tray, hide on close, autostart
 
 ## M6 – Reports

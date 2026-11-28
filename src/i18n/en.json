@@ -46,6 +46,27 @@
       "save": "Save",
       "saved": "Saved.",
       "saveError": "The setting could not be saved."
+    },
+    "alerts": {
+      "title": "Notifications",
+      "description": "After a scheduled scan, NetScope shows a system notification when it finds something important. One summary per scan, compared with the previous scan of the same network.",
+      "enabled": "Show notifications after scheduled scans",
+      "types": {
+        "findings": "New serious security findings",
+        "newDevices": "New devices on the network",
+        "newPorts": "Newly open ports and changed services",
+        "failures": "A scheduled scan failed"
+      },
+      "hints": {
+        "findings": "High and critical severity, and actively exploited vulnerabilities (CISA KEV).",
+        "newDevices": "Devices the previous scan did not see. Disconnected devices are not reported – phones come and go.",
+        "newPorts": "A service that was not reachable before, or a different software version.",
+        "failures": "For example when the network is not reachable."
+      },
+      "test": "Send a test notification",
+      "testSent": "Sent",
+      "testHint": "If nothing appears, check the Windows notification settings (and Do Not Disturb). In the development version the notification shows up as PowerShell.",
+      "saveError": "The settings could not be saved."
     }
   },
   "languages": {
@@ -99,6 +120,9 @@
       "not_found": "The schedule no longer exists.",
       "too_many": "At most 20 schedules are allowed.",
       "interrupted": "The app was closed during the scan."
+    },
+    "notification": {
+      "failed": "The system notification could not be shown."
     }
   },
   "myNetwork": {
@@ -670,7 +694,7 @@
       "hours": "Interval (hours)",
       "weekday": "Day",
       "time": "Time",
-      "runsWhileOpen": "A missed scan (computer was off) runs once after the app starts. Running in the background from the tray comes in the next step.",
+      "runsWhileOpen": "A missed scan (computer was off) runs once after the app starts. Running in the background from the tray comes in the next step. Notifications are set up in Settings.",
       "cancel": "Cancel",
       "save": "Save"
     },
