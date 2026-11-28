@@ -347,6 +347,7 @@ fn cve_finding(svc: &PortService, cpes: &[String], records: &[CveRecord]) -> Opt
         port: Some(svc.port),
         protocol: Some(svc.protocol.clone()),
         evidence,
+        notes: Vec::new(),
         cve_ids: records.iter().map(|r| r.id.clone()).collect(),
         kev: !kev.is_empty(),
         status: FindingStatus::New,

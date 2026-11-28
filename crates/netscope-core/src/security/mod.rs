@@ -9,6 +9,7 @@ pub mod cve;
 pub mod model;
 pub mod rules;
 pub mod score;
+pub mod ssh;
 
 pub use api::{SecurityError, VulnRefreshEvent};
 pub use model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};

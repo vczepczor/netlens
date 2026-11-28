@@ -481,7 +481,13 @@
       "cpe": "Product identifier (CPE)",
       "cveCount": "Number of known CVEs",
       "cvssMax": "Highest CVSS score",
-      "kev": "Actively exploited (KEV)"
+      "kev": "Actively exploited (KEV)",
+      "cveTotal": "All CVEs for this version",
+      "sshKex": "Weak key exchange",
+      "sshHostKey": "Weak host key",
+      "sshCipher": "Weak ciphers",
+      "sshMac": "Weak MACs",
+      "sshCompression": "Compression before sign-in"
     },
     "vuln": {
       "title": "Vulnerability data",

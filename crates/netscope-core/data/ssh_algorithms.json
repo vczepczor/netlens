@@ -1,0 +1,158 @@
+{
+  "_comment": "Weak SSH algorithms, written for NetScope from public guidance (RFC 8732, RFC 9142, RFC 8758, OpenSSH release notes). Not derived from ssh-audit's code. 'pattern' supports '*' wildcards; the first matching rule of a category wins, so put specific patterns before general ones. Categories: kex, hostKey, cipher, mac, compression.",
+  "rules": [
+    {
+      "category": "kex",
+      "pattern": "diffie-hellman-group1-sha1",
+      "severity": "high",
+      "reason": {
+        "cs": "1024bitová skupina Diffie-Hellman s SHA-1 – dnes považovaná za prolomitelnou (útok Logjam).",
+        "en": "1024-bit Diffie-Hellman group with SHA-1 – considered breakable today (Logjam attack)."
+      }
+    },
+    {
+      "category": "kex",
+      "pattern": "diffie-hellman-group14-sha1",
+      "severity": "medium",
+      "reason": {
+        "cs": "Výměna klíčů s hashem SHA-1, který už není bezpečný (RFC 9142 ji nedoporučuje).",
+        "en": "Key exchange with the SHA-1 hash, which is no longer secure (discouraged by RFC 9142)."
+      }
+    },
+    {
+      "category": "kex",
+      "pattern": "diffie-hellman-group-exchange-sha1",
+      "severity": "medium",
+      "reason": {
+        "cs": "Výměna klíčů s hashem SHA-1, který už není bezpečný.",
+        "en": "Key exchange with the SHA-1 hash, which is no longer secure."
+      }
+    },
+    {
+      "category": "kex",
+      "pattern": "gss-*-sha1-*",
+      "severity": "medium",
+      "reason": {
+        "cs": "GSSAPI výměna klíčů s hashem SHA-1.",
+        "en": "GSSAPI key exchange with the SHA-1 hash."
+      }
+    },
+    {
+      "category": "hostKey",
+      "pattern": "ssh-dss",
+      "severity": "high",
+      "reason": {
+        "cs": "Klíč DSA (1024 bitů) s podpisem SHA-1 – OpenSSH ho od verze 7.0 ve výchozím stavu odmítá a ve verzi 10 ho odstranilo.",
+        "en": "DSA key (1024 bits) with SHA-1 signatures – disabled by default since OpenSSH 7.0 and removed in OpenSSH 10."
+      }
+    },
+    {
+      "category": "hostKey",
+      "pattern": "ssh-rsa",
+      "severity": "medium",
+      "reason": {
+        "cs": "Podpis RSA s hashem SHA-1 (moderní varianty jsou rsa-sha2-256 a rsa-sha2-512).",
+        "en": "RSA signature with the SHA-1 hash (modern variants are rsa-sha2-256 and rsa-sha2-512)."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "none",
+      "severity": "high",
+      "reason": {
+        "cs": "Žádné šifrování – provoz je čitelný.",
+        "en": "No encryption – traffic is readable."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "arcfour*",
+      "severity": "high",
+      "reason": {
+        "cs": "Šifra RC4 je prolomená (RFC 8758 její použití zakazuje).",
+        "en": "The RC4 cipher is broken (RFC 8758 deprecates it)."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "3des-cbc",
+      "severity": "high",
+      "reason": {
+        "cs": "3DES má jen 64bitový blok (útok SWEET32) a je velmi pomalý.",
+        "en": "3DES has a 64-bit block (SWEET32 attack) and is very slow."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "des*",
+      "severity": "high",
+      "reason": {
+        "cs": "Šifra DES má 56bitový klíč, který lze snadno prolomit.",
+        "en": "The DES cipher has a 56-bit key that is easy to break."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "blowfish-cbc",
+      "severity": "high",
+      "reason": {
+        "cs": "Blowfish má jen 64bitový blok (útok SWEET32).",
+        "en": "Blowfish has a 64-bit block (SWEET32 attack)."
+      }
+    },
+    {
+      "category": "cipher",
+      "pattern": "*-cbc",
+      "severity": "low",
+      "reason": {
+        "cs": "Režim CBC je v SSH náchylný na útoky typu „plaintext recovery“; bezpečnější jsou režimy CTR, GCM nebo ChaCha20-Poly1305.",
+        "en": "CBC mode in SSH is prone to plaintext-recovery attacks; CTR, GCM or ChaCha20-Poly1305 are safer."
+      }
+    },
+    {
+      "category": "mac",
+      "pattern": "none",
+      "severity": "high",
+      "reason": {
+        "cs": "Žádná kontrola integrity – data lze cestou měnit.",
+        "en": "No integrity protection – data can be altered in transit."
+      }
+    },
+    {
+      "category": "mac",
+      "pattern": "hmac-md5*",
+      "severity": "medium",
+      "reason": {
+        "cs": "MAC založený na MD5, který je prolomený.",
+        "en": "MAC based on MD5, which is broken."
+      }
+    },
+    {
+      "category": "mac",
+      "pattern": "*-96",
+      "severity": "medium",
+      "reason": {
+        "cs": "Zkrácený 96bitový MAC poskytuje slabší ochranu integrity.",
+        "en": "Truncated 96-bit MAC gives weaker integrity protection."
+      }
+    },
+    {
+      "category": "mac",
+      "pattern": "hmac-sha1",
+      "severity": "low",
+      "reason": {
+        "cs": "MAC s SHA-1 je zatím bezpečný, ale zastaralý; lepší jsou hmac-sha2-256/512 (ideálně varianty -etm).",
+        "en": "SHA-1 MAC is still safe but outdated; hmac-sha2-256/512 (ideally the -etm variants) are better."
+      }
+    },
+    {
+      "category": "compression",
+      "pattern": "zlib",
+      "severity": "info",
+      "reason": {
+        "cs": "Komprese už před přihlášením zvětšuje prostor pro útok na neověřeného uživatele (bezpečnější je zlib@openssh.com).",
+        "en": "Compression before authentication enlarges the attack surface for unauthenticated users (zlib@openssh.com is safer)."
+      }
+    }
+  ]
+}

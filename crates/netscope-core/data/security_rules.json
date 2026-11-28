@@ -913,6 +913,27 @@
       ]
     },
     {
+      "id": "ssh-weak-algorithms",
+      "severity": "high",
+      "confidence": "high",
+      "title": {
+        "cs": "Slabé SSH algoritmy",
+        "en": "Weak SSH algorithms"
+      },
+      "description": {
+        "cs": "SSH server nabízí zastaralé algoritmy pro výměnu klíčů, ověření serveru, šifrování nebo kontrolu integrity. Je to přímo pozorované z nabídky serveru (paket KEXINIT), nejde o odhad podle verze. Útočník, který může odposlouchávat nebo měnit provoz, může slabší algoritmus vynutit a spojení oslabit.",
+        "en": "The SSH server offers outdated algorithms for key exchange, server authentication, encryption or integrity protection. This is observed directly from the server's offer (the KEXINIT packet), not guessed from a version. An attacker who can intercept or modify traffic may force a weak algorithm and weaken the connection."
+      },
+      "remediation": {
+        "cs": "Aktualizujte firmware nebo SSH server na nejnovější verzi. Pokud to zařízení umožňuje, vypněte slabé algoritmy (ponechte např. curve25519-sha256, ssh-ed25519 nebo rsa-sha2-256/512, chacha20-poly1305 nebo aes-gcm/aes-ctr a hmac-sha2-*-etm). Omezte přístup k SSH jen z důvěryhodných adres nebo přes VPN. Pokud SSH nepotřebujete, vypněte ho.",
+        "en": "Update the firmware or SSH server to the latest version. If the device allows it, disable weak algorithms (keep e.g. curve25519-sha256, ssh-ed25519 or rsa-sha2-256/512, chacha20-poly1305 or aes-gcm/aes-ctr and hmac-sha2-*-etm). Restrict SSH access to trusted addresses or a VPN. If you do not need SSH, turn it off."
+      },
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc9142",
+        "https://www.openssh.com/legacy.html"
+      ]
+    },
+    {
       "id": "outdated-software-cve",
       "severity": "high",
       "confidence": "medium",

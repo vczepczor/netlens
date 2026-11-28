@@ -481,7 +481,13 @@
       "cpe": "Identifikátor produktu (CPE)",
       "cveCount": "Počet známých CVE",
       "cvssMax": "Nejvyšší skóre CVSS",
-      "kev": "Aktivně zneužívané (KEV)"
+      "kev": "Aktivně zneužívané (KEV)",
+      "cveTotal": "Všechna CVE pro tuto verzi",
+      "sshKex": "Slabá výměna klíčů",
+      "sshHostKey": "Slabý klíč serveru",
+      "sshCipher": "Slabé šifry",
+      "sshMac": "Slabé MAC",
+      "sshCompression": "Komprese před přihlášením"
     },
     "vuln": {
       "title": "Data o zranitelnostech",

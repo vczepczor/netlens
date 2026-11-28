@@ -1,0 +1,15 @@
+{
+  "_comment": "Does the SSH identification match the server's behaviour? Each rule applies to a product (and optional version range) and lists algorithms the genuine implementation offers by default. If the server offers none of them, the banner probably does not match the real implementation. Placeholders: {banner}, {kex}, {hostKey}.",
+  "rules": [
+    {
+      "id": "openssh-curve25519",
+      "product": "OpenSSH",
+      "minVersion": "6.5",
+      "requireAnyKex": ["curve25519-sha256", "curve25519-sha256@libssh.org"],
+      "explanation": {
+        "cs": "Hlavička tvrdí „{banner}“, ale pravé OpenSSH od verze 6.5 ve výchozím nastavení nabízí výměnu klíčů curve25519. Tento server nabízí jen: {kex}. Pravděpodobně jde o jinou (vestavěnou) SSH implementaci, která se za OpenSSH jen vydává, a zranitelnosti OpenSSH se jí proto nemusí týkat.",
+        "en": "The banner claims \"{banner}\", but genuine OpenSSH 6.5 and later offers curve25519 key exchange by default. This server offers only: {kex}. It is probably a different (embedded) SSH implementation that only presents itself as OpenSSH, so OpenSSH vulnerabilities may not apply to it."
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::rules::LocalizedText;
 use crate::portscan::Confidence;
 
 /// How serious a finding is. Ordered from least to most severe.
@@ -110,6 +111,13 @@ pub enum EvidenceKey {
     CvssMax,
     /// CVEs listed in the CISA KEV catalog.
     Kev,
+    /// Relevant CVEs / all CVEs found for the version.
+    CveTotal,
+    SshKex,
+    SshHostKey,
+    SshCipher,
+    SshMac,
+    SshCompression,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).
@@ -144,6 +152,10 @@ pub struct Finding {
     pub port: Option<u16>,
     pub protocol: Option<String>,
     pub evidence: Vec<Evidence>,
+    /// Explanations in both languages (e.g. why the confidence is low, why an
+    /// algorithm is weak).
+    #[serde(default)]
+    pub notes: Vec<LocalizedText>,
     /// Related CVE identifiers (filled by the CVE matcher).
     pub cve_ids: Vec<String>,
     /// At least one related CVE is in the CISA KEV catalog.

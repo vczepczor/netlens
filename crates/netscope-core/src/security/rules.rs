@@ -20,7 +20,7 @@ static RULES_JSON: &str = include_str!("../../data/security_rules.json");
 const DAY_MS: f64 = 86_400_000.0;
 /// Rules without a `when` condition: their findings are produced by code
 /// (texts and remediation still come from the JSON file).
-pub const ENGINE_RULES: &[&str] = &[super::cve::CVE_RULE_ID];
+pub const ENGINE_RULES: &[&str] = &[super::cve::CVE_RULE_ID, super::ssh::WEAK_ALGORITHMS_RULE_ID];
 /// Longest banner excerpt kept as evidence.
 const MAX_EVIDENCE_LEN: usize = 200;
 
@@ -542,6 +542,7 @@ impl RuleSet {
                     port: Some(svc.port),
                     protocol: Some(svc.protocol.clone()),
                     evidence,
+                    notes: Vec::new(),
                     cve_ids: Vec::new(),
                     kev: false,
                     status: FindingStatus::New,
@@ -576,7 +577,10 @@ fn sort_ip(ip: &str) -> (u32, &str) {
 
 /// Evaluate the embedded rules.
 pub fn evaluate(services: &[PortService], ctx: &EvalContext) -> Vec<Finding> {
-    SECURITY_RULES.evaluate(services, ctx)
+    let mut findings = SECURITY_RULES.evaluate(services, ctx);
+    findings.extend(super::ssh::weak_algorithm_findings(services));
+    sort_findings(&mut findings);
+    findings
 }
 
 #[cfg(test)]

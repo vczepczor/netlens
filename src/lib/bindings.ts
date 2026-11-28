@@ -219,7 +219,9 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  Highest CVSS score and its CVE. */
 "cvssMax" | 
 /**  CVEs listed in the CISA KEV catalog. */
-"kev";
+"kev" | 
+/**  Relevant CVEs / all CVEs found for the version. */
+"cveTotal" | "sshKex" | "sshHostKey" | "sshCipher" | "sshMac" | "sshCompression";
 
 /**  One security finding on a host (and usually a port). */
 export type Finding = {
@@ -234,6 +236,11 @@ export type Finding = {
 	port: number | null,
 	protocol: string | null,
 	evidence: Evidence[],
+	/**
+	 *  Explanations in both languages (e.g. why the confidence is low, why an
+	 *  algorithm is weak).
+	 */
+	notes?: LocalizedText[],
 	/**  Related CVE identifiers (filled by the CVE matcher). */
 	cveIds: string[],
 	/**  At least one related CVE is in the CISA KEV catalog. */

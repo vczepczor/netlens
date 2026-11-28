@@ -148,6 +148,7 @@ mod tests {
             port: Some(23),
             protocol: Some("tcp".into()),
             evidence: vec![Evidence::new(EvidenceKey::Port, "23/tcp")],
+            notes: Vec::new(),
             cve_ids: vec![],
             kev: false,
             status: FindingStatus::New,

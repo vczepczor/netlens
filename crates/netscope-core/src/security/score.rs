@@ -195,6 +195,7 @@ mod tests {
             port: Some(1),
             protocol: Some("tcp".into()),
             evidence: vec![],
+            notes: Vec::new(),
             cve_ids: vec![],
             kev: false,
             status: FindingStatus::New,

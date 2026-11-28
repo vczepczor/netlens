@@ -11,14 +11,14 @@ use sqlx::Row;
 
 use super::services::{confidence_str, parse_confidence};
 use super::{Store, StoreError, now_ms};
-use crate::security::{Evidence, Finding, FindingStatus, Severity, sort_findings};
+use crate::security::{Evidence, Finding, FindingStatus, LocalizedText, Severity, sort_findings};
 
 /// Static SQL only: sqlx rejects runtime-built strings (injection safety).
 macro_rules! select_findings {
     ($tail:literal) => {
         concat!(
             "SELECT f.id, f.rule_id, f.ip, f.port, f.protocol, f.severity, f.confidence,
-                f.evidence_json, f.cve_json, f.kev, f.status, f.first_seen_ms, f.last_seen_ms
+                f.evidence_json, f.notes_json, f.cve_json, f.kev, f.status, f.first_seen_ms, f.last_seen_ms
              FROM findings f ",
             $tail
         )
@@ -32,11 +32,12 @@ const SCAN_SQL: &str =
     select_findings!("JOIN scan_findings sf ON sf.finding_id = f.id WHERE sf.scan_id = ?");
 
 const UPSERT_SQL: &str = "INSERT INTO findings (rule_id, host_id, ip, port, protocol, severity,
-        confidence, evidence_json, cve_json, kev, status, first_seen_ms, last_seen_ms, status_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)
+        confidence, evidence_json, notes_json, cve_json, kev, status, first_seen_ms, last_seen_ms,
+        status_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)
      ON CONFLICT(rule_id, host_id, port, protocol) DO UPDATE SET
         ip = excluded.ip, severity = excluded.severity, confidence = excluded.confidence,
-        evidence_json = excluded.evidence_json, cve_json = excluded.cve_json, kev = excluded.kev,
+        evidence_json = excluded.evidence_json, notes_json = excluded.notes_json, cve_json = excluded.cve_json, kev = excluded.kev,
         last_seen_ms = excluded.last_seen_ms,
         status = CASE WHEN findings.status = 'resolved' THEN 'new' ELSE findings.status END,
         status_ms = CASE WHEN findings.status = 'resolved' THEN excluded.status_ms
@@ -59,6 +60,10 @@ fn row_to_finding(row: &sqlx::sqlite::SqliteRow) -> Finding {
     let protocol: String = row.get("protocol");
     let evidence: Vec<Evidence> =
         serde_json::from_str(row.get::<&str, _>("evidence_json")).unwrap_or_default();
+    let notes: Vec<LocalizedText> = row
+        .get::<Option<&str>, _>("notes_json")
+        .and_then(|j| serde_json::from_str(j).ok())
+        .unwrap_or_default();
     let cve_ids: Vec<String> =
         serde_json::from_str(row.get::<&str, _>("cve_json")).unwrap_or_default();
     Finding {
@@ -70,6 +75,7 @@ fn row_to_finding(row: &sqlx::sqlite::SqliteRow) -> Finding {
         port: u16::try_from(port).ok(),
         protocol: (!protocol.is_empty()).then_some(protocol),
         evidence,
+        notes,
         cve_ids,
         kev: row.get::<i64, _>("kev") != 0,
         status: FindingStatus::from_code(row.get::<&str, _>("status")),
@@ -120,6 +126,7 @@ impl Store {
         let mut seen = HashSet::new();
         for (finding, host_id) in findings.iter().zip(host_ids) {
             let evidence = serde_json::to_string(&finding.evidence).unwrap_or_else(|_| "[]".into());
+            let notes = serde_json::to_string(&finding.notes).unwrap_or_else(|_| "[]".into());
             let cves = serde_json::to_string(&finding.cve_ids).unwrap_or_else(|_| "[]".into());
             let id: i64 = sqlx::query_scalar(UPSERT_SQL)
                 .bind(&finding.rule_id)
@@ -130,6 +137,7 @@ impl Store {
                 .bind(finding.severity.code())
                 .bind(confidence_str(finding.confidence))
                 .bind(evidence)
+                .bind(notes)
                 .bind(cves)
                 .bind(i64::from(finding.kev))
                 .bind(now)
@@ -221,6 +229,7 @@ mod tests {
             port: Some(port),
             protocol: Some("tcp".into()),
             evidence: vec![Evidence::new(EvidenceKey::Port, format!("{port}/tcp"))],
+            notes: Vec::new(),
             cve_ids: vec!["CVE-2024-0001".into()],
             kev: true,
             status: FindingStatus::New,
