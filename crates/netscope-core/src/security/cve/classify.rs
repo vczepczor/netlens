@@ -153,11 +153,12 @@ impl CveRecord {
         self.component != Component::Client && !self.disputed && !self.distribution_only
     }
 
-    /// Exploitable over the network without signing in.
+    /// Exploitable over the network without signing in. Without a CVSS
+    /// vector we do not know – it is not treated as local.
     pub fn remote_unauthenticated(&self) -> bool {
         matches!(
             self.attack_vector,
-            Some(AttackVector::Network | AttackVector::Adjacent)
+            None | Some(AttackVector::Network | AttackVector::Adjacent)
         ) && matches!(self.privileges_required, Some(Privileges::None) | None)
     }
 }

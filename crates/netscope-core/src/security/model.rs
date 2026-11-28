@@ -30,6 +30,16 @@ impl Severity {
         }
     }
 
+    /// One level less severe (`Info` stays `Info`).
+    pub fn lower(self) -> Self {
+        match self {
+            Severity::Critical => Severity::High,
+            Severity::High => Severity::Medium,
+            Severity::Medium => Severity::Low,
+            Severity::Low | Severity::Info => Severity::Info,
+        }
+    }
+
     /// Inverse of [`Severity::code`]; unknown text → `Info`.
     pub fn from_code(code: &str) -> Self {
         match code {

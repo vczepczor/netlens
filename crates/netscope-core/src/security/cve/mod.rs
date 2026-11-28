@@ -25,7 +25,8 @@ use tokio_util::sync::CancellationToken;
 pub use model::{CveRecord, KevEntry, VulnDataStatus};
 
 use super::model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
-use super::rules::SECURITY_RULES;
+use super::rules::{LocalizedText, SECURITY_RULES};
+use super::ssh::{FingerprintMismatch, fingerprint_mismatch};
 use crate::portscan::{Confidence, PortService};
 use crate::store::{Store, StoreError, now_ms};
 use cpe::CPE_MAP;
@@ -285,7 +286,8 @@ pub async fn lookup(
             continue;
         }
         let records = store.cve_records(&ids).await?;
-        if let Some(finding) = cve_finding(svc, cpes, &records) {
+        let mismatch = fingerprint_mismatch(svc);
+        if let Some(finding) = cve_finding(svc, cpes, &records, mismatch.as_ref()) {
             findings.push(finding);
         }
     }
@@ -296,25 +298,99 @@ pub async fn lookup(
     })
 }
 
-/// One finding summarizing the CVEs of a service (records sorted by score).
-fn cve_finding(svc: &PortService, cpes: &[String], records: &[CveRecord]) -> Option<Finding> {
-    let top = records.first()?;
-    let mut severity = records
-        .iter()
-        .filter_map(|r| r.severity)
-        .max()
-        .unwrap_or(Severity::Medium);
-    let kev: Vec<&str> = records
-        .iter()
-        .filter(|r| r.kev)
-        .map(|r| r.id.as_str())
-        .collect();
-    if !kev.is_empty() {
-        severity = severity.max(Severity::High);
+/// Highest severity a CVE finding may have at a given confidence: a version
+/// guess cannot be "critical".
+fn severity_cap(confidence: Confidence) -> Severity {
+    match confidence {
+        Confidence::Low => Severity::Low,
+        Confidence::Medium => Severity::High,
+        Confidence::High => Severity::Critical,
     }
+}
+
+fn note(cs: String, en: String) -> LocalizedText {
+    LocalizedText { cs, en }
+}
+
+/// `9.8 v3.1 (CVE-…)`
+fn score_text(r: &CveRecord) -> Option<String> {
+    let score = r.cvss_score?;
+    Some(match r.cvss_version.as_deref() {
+        Some(v) => format!("{score:.1} v{v} ({})", r.id),
+        None => format!("{score:.1} ({})", r.id),
+    })
+}
+
+/// One finding summarizing the CVEs of a server (records sorted by score).
+///
+/// Only CVEs relevant for a server count: not client-only, not disputed,
+/// not limited to unofficial packages. Remote unauthenticated ones decide
+/// the severity; local or authenticated ones count one level lower. The
+/// severity is capped by the confidence (a banner mismatch makes it low).
+fn cve_finding(
+    svc: &PortService,
+    cpes: &[String],
+    records: &[CveRecord],
+    mismatch: Option<&FingerprintMismatch>,
+) -> Option<Finding> {
+    if records.is_empty() {
+        return None;
+    }
+    let relevant: Vec<&CveRecord> = records.iter().filter(|r| r.relevant_for_server()).collect();
+    let client_only = records
+        .iter()
+        .filter(|r| r.component == classify::Component::Client)
+        .count();
+    let questionable = records
+        .iter()
+        .filter(|r| {
+            r.component != classify::Component::Client && (r.disputed || r.distribution_only)
+        })
+        .count();
+    let reduced = relevant
+        .iter()
+        .filter(|r| !r.remote_unauthenticated())
+        .count();
+
     let rule_confidence = SECURITY_RULES
         .get(CVE_RULE_ID)
         .map_or(Confidence::Medium, |r| r.confidence);
+    let confidence = if mismatch.is_some() {
+        Confidence::Low
+    } else {
+        rule_confidence.min(svc.service.confidence)
+    };
+
+    let remote_max = relevant
+        .iter()
+        .filter(|r| r.remote_unauthenticated())
+        .filter_map(|r| r.severity)
+        .max();
+    let other_max = relevant
+        .iter()
+        .filter(|r| !r.remote_unauthenticated())
+        .filter_map(|r| r.severity)
+        .max()
+        .map(Severity::lower);
+    let kev: Vec<&str> = if confidence == Confidence::Low {
+        Vec::new()
+    } else {
+        relevant
+            .iter()
+            .filter(|r| r.kev)
+            .map(|r| r.id.as_str())
+            .collect()
+    };
+    let mut severity = match (remote_max, other_max) {
+        (None, None) if relevant.is_empty() => Severity::Info,
+        (None, None) => Severity::Medium,
+        (a, b) => a.max(b).unwrap_or(Severity::Medium),
+    };
+    if !kev.is_empty() {
+        severity = severity.max(Severity::High);
+    }
+    let uncapped = severity;
+    severity = severity.min(severity_cap(confidence));
 
     let product = [
         svc.service.product.as_deref(),
@@ -327,30 +403,78 @@ fn cve_finding(svc: &PortService, cpes: &[String], records: &[CveRecord]) -> Opt
     let mut evidence = vec![
         Evidence::new(EvidenceKey::Product, product),
         Evidence::new(EvidenceKey::Cpe, cpes.join(", ")),
-        Evidence::new(EvidenceKey::CveCount, records.len().to_string()),
+        Evidence::new(EvidenceKey::CveCount, relevant.len().to_string()),
+        Evidence::new(EvidenceKey::CveTotal, records.len().to_string()),
     ];
-    if let Some(score) = top.cvss_score {
-        evidence.push(Evidence::new(
-            EvidenceKey::CvssMax,
-            format!("{score:.1} ({})", top.id),
-        ));
+    if let Some(text) = relevant.first().and_then(|r| score_text(r)) {
+        evidence.push(Evidence::new(EvidenceKey::CvssMax, text));
     }
     if !kev.is_empty() {
         let shown: Vec<&str> = kev.iter().copied().take(EVIDENCE_IDS).collect();
         evidence.push(Evidence::new(EvidenceKey::Kev, shown.join(", ")));
     }
 
+    let mut notes = Vec::new();
+    if let Some(m) = mismatch {
+        notes.push(m.explanation.clone());
+    }
+    if relevant.is_empty() {
+        notes.push(note(
+            "Žádné z nalezených CVE se netýká SSH serveru – jde o chyby klientských programů nebo o sporná hlášení.".into(),
+            "None of the CVEs found affects the SSH server – they are flaws of client programs or disputed reports.".into(),
+        ));
+    }
+    if client_only > 0 {
+        notes.push(note(
+            format!("CVE, která se týkají jen klientských programů (ssh, scp, sftp, ssh-agent…), se do závažnosti nepočítají: {client_only}."),
+            format!("CVEs that affect only client programs (ssh, scp, sftp, ssh-agent…) do not count towards the severity: {client_only}."),
+        ));
+    }
+    if questionable > 0 {
+        notes.push(note(
+            format!("Sporná CVE (výrobce je neuznává) nebo CVE jen pro neoficiální balíčky se nepočítají: {questionable}."),
+            format!("Disputed CVEs (not accepted by the vendor) or CVEs of unofficial packages only do not count: {questionable}."),
+        ));
+    }
+    if reduced > 0 {
+        notes.push(note(
+            format!("CVE, která vyžadují lokální přístup nebo přihlášení, mají o stupeň nižší váhu: {reduced}."),
+            format!("CVEs that need local access or a signed-in user weigh one level less: {reduced}."),
+        ));
+    }
+    if severity < uncapped {
+        notes.push(match confidence {
+            Confidence::Low => note(
+                "Závažnost je omezena na Nízkou, protože jistota identifikace verze je nízká.".into(),
+                "The severity is capped at Low because the version identification has low confidence.".into(),
+            ),
+            _ => note(
+                "Závažnost je omezena na Vysokou: verze z hlavičky nemusí odpovídat skutečnosti (např. opravy v distribuci).".into(),
+                "The severity is capped at High: the banner version may not reflect reality (e.g. distribution backports).".into(),
+            ),
+        });
+    }
+
+    // Relevant CVEs first (by score), then the others.
+    let mut cve_ids: Vec<String> = relevant.iter().map(|r| r.id.clone()).collect();
+    cve_ids.extend(
+        records
+            .iter()
+            .filter(|r| !r.relevant_for_server())
+            .map(|r| r.id.clone()),
+    );
+
     Some(Finding {
         id: None,
         rule_id: CVE_RULE_ID.to_owned(),
         severity,
-        confidence: rule_confidence.min(svc.service.confidence),
+        confidence,
         host_ip: svc.ip.clone(),
         port: Some(svc.port),
         protocol: Some(svc.protocol.clone()),
         evidence,
-        notes: Vec::new(),
-        cve_ids: records.iter().map(|r| r.id.clone()).collect(),
+        notes,
+        cve_ids,
         kev: !kev.is_empty(),
         status: FindingStatus::New,
         first_seen_ms: None,
@@ -472,9 +596,10 @@ mod tests {
 
         let f = &outcome.findings[0];
         assert_eq!(f.rule_id, CVE_RULE_ID);
-        assert_eq!(f.cve_ids, ["CVE-2023-38408", "CVE-2007-2768"]);
-        assert_eq!(f.severity, Severity::Critical);
-        assert!(f.kev);
+        // CVE-2023-38408 is an ssh-agent (client) flaw: listed last, not counted.
+        assert_eq!(f.cve_ids, ["CVE-2007-2768", "CVE-2023-38408"]);
+        assert_eq!(f.severity, Severity::Medium);
+        assert!(!f.kev, "the KEV CVE affects only the client");
         assert_eq!(
             f.confidence,
             Confidence::Medium,
@@ -487,9 +612,13 @@ mod tests {
                 .map(|e| e.value.as_str())
         };
         assert_eq!(value(EvidenceKey::Product), Some("OpenSSH 8.2p1"));
-        assert_eq!(value(EvidenceKey::CveCount), Some("2"));
-        assert_eq!(value(EvidenceKey::CvssMax), Some("9.8 (CVE-2023-38408)"));
-        assert_eq!(value(EvidenceKey::Kev), Some("CVE-2023-38408"));
+        assert_eq!(value(EvidenceKey::CveCount), Some("1"));
+        assert_eq!(value(EvidenceKey::CveTotal), Some("2"));
+        assert_eq!(
+            value(EvidenceKey::CvssMax),
+            Some("4.3 v2.0 (CVE-2007-2768)")
+        );
+        assert_eq!(value(EvidenceKey::Kev), None);
 
         let status = store.vuln_data_status().await.unwrap();
         assert_eq!(status.kev_entries, 2);
@@ -504,6 +633,94 @@ mod tests {
         assert_eq!(again.fetched, 0);
         assert_eq!(hits.load(Ordering::SeqCst), before, "no network requests");
         assert_eq!(again.findings, outcome.findings);
+    }
+
+    /// KEV catalog with one client-only and one server CVE.
+    const KEV_SSH: &str = r#"{"catalogVersion":"test","vulnerabilities":[
+        {"cveID":"CVE-2023-38408","knownRansomwareCampaignUse":"Unknown"},
+        {"cveID":"CVE-2026-123158","knownRansomwareCampaignUse":"Unknown"}]}"#;
+
+    /// Real NVD records of 11 OpenSSH CVEs, served for any OpenSSH version.
+    fn ssh_route(path: &str) -> (u16, String) {
+        if path.starts_with("/kev") {
+            (200, KEV_SSH.to_owned())
+        } else if path.contains("openbsd:openssh") {
+            (200, include_str!("fixtures/openssh_cves.json").to_owned())
+        } else {
+            (404, String::new())
+        }
+    }
+
+    fn ssh_fixture(fixture: (&str, crate::portscan::KexInit)) -> PortService {
+        let (banner, kex) = fixture;
+        let ident = crate::portscan::ssh::parse_ident(banner).unwrap();
+        let version = ident.software.split_once('_').unwrap().1.to_owned();
+        let mut svc = ssh("192.168.33.1", &version, Confidence::High);
+        svc.ssh = Some(crate::portscan::SshInfo {
+            ident,
+            kex_init: Some(kex),
+        });
+        svc
+    }
+
+    async fn cve_finding_for(svc: PortService) -> Finding {
+        let store = Store::in_memory().await.unwrap();
+        let (addr, _) = http_server(ssh_route).await;
+        let cancel = CancellationToken::new();
+        let outcome = lookup(&[svc], &store, &config(addr), false, &cancel, |_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(outcome.findings.len(), 1);
+        outcome.findings.into_iter().next().unwrap()
+    }
+
+    fn evidence(f: &Finding, key: EvidenceKey) -> Option<&str> {
+        f.evidence
+            .iter()
+            .find(|e| e.key == key)
+            .map(|e| e.value.as_str())
+    }
+
+    #[tokio::test]
+    async fn fixture_a_fake_banner_gives_a_low_confidence_low_finding() {
+        let f = cve_finding_for(ssh_fixture(crate::portscan::ssh::tests::fixture_a())).await;
+        assert_eq!(
+            f.confidence,
+            Confidence::Low,
+            "banner does not match behaviour"
+        );
+        assert!(f.severity <= Severity::Low, "{:?}", f.severity);
+        assert!(!f.kev, "no KEV in the header at low confidence");
+        assert_eq!(evidence(&f, EvidenceKey::Kev), None);
+        assert_eq!(evidence(&f, EvidenceKey::CveCount), Some("4"));
+        assert_eq!(evidence(&f, EvidenceKey::CveTotal), Some("11"));
+        assert!(
+            f.notes[0].cs.contains("curve25519"),
+            "mismatch explained first"
+        );
+        assert!(
+            f.notes
+                .iter()
+                .any(|n| n.cs.contains("klientských programů"))
+        );
+        assert!(f.notes.iter().any(|n| n.cs.contains("omezena na Nízkou")));
+        // Client-only CVEs are listed, but after the relevant ones.
+        let pos = |id: &str| f.cve_ids.iter().position(|c| c == id).unwrap();
+        assert!(pos("CVE-2015-5600") < pos("CVE-2023-38408"));
+    }
+
+    #[tokio::test]
+    async fn fixture_b_genuine_openssh_counts_only_server_cves() {
+        let f = cve_finding_for(ssh_fixture(crate::portscan::ssh::tests::fixture_b())).await;
+        assert_eq!(f.confidence, Confidence::Medium);
+        assert_eq!(f.severity, Severity::High, "medium confidence caps at High");
+        assert!(f.kev, "CVE-2026-123158 is a relevant server CVE in KEV");
+        assert_eq!(evidence(&f, EvidenceKey::Kev), Some("CVE-2026-123158"));
+        assert!(
+            evidence(&f, EvidenceKey::CvssMax).is_some_and(|v| v.contains(" v3.")),
+            "score always with its CVSS version"
+        );
+        assert!(!f.notes.iter().any(|n| n.cs.contains("curve25519")));
     }
 
     #[tokio::test]
