@@ -101,7 +101,8 @@ Known limitations / follow-ups:
       tree (port, service, product, banner, HTTP, TLS, certificate checks,
       `allOf`/`anyOf`/`not`), texts and remediation in cs/en, evidence per
       finding, confidence capped by how the service was identified;
-      29 rules
+      29 condition rules + 2 engine rules (`outdated-software-cve`,
+      `ssh-weak-algorithms`, produced by code)
 - [x] Legacy TLS probe (own ClientHello, reads only ServerHello/Certificate):
       SSL 3.0 / TLS 1.0 / TLS 1.1 and weak suites (NULL, EXPORT, RC4, DES,
       3DES); also inspects certificates of TLS-1.0-only devices
@@ -134,7 +135,8 @@ Known limitations / follow-ups:
 - [ ] Opt-in, clearly marked invasive checks (anonymous FTP, SNMP `public`)
 - [ ] CVE matching is approximate for forks/backports (e.g. OpenSSH for
       Windows is matched as OpenBSD OpenSSH; distro backports) – findings stay
-      at most medium confidence
+      at most medium confidence; fake SSH banners are now detected (see the
+      SSH follow-up below)
 - [ ] The manual CVE update re-checks only the services of the last port scan
 - [ ] The NVD API key is stored in plain text in `settings.json` (OS keychain
       would be nicer)
@@ -153,6 +155,27 @@ Known limitations / follow-ups:
       relevant CVEs and not at low confidence; CVSS v3 preferred, version shown
 - [x] UI: relevant vs. collapsed client-only / disputed CVEs, KEV caveat, notes
 - [x] macOS CI: generic trust error on self-signed certificates → unknown issuer
+- [x] Verified live on 192.168.33.1:22: "Weak SSH algorithms" (High, high
+      confidence) is the main finding; the CVE finding dropped from Critical
+      to Low with low confidence (36 of 57 CVEs relevant, 16 client-only,
+      5 disputed, no KEV)
+
+Known limitations / follow-ups:
+
+- [ ] The CVE component (server/client) is a heuristic on the NVD
+      description; unclear CVEs count as relevant (`unknown`)
+- [ ] The fingerprint table has one rule so far (OpenSSH ≥ 6.5 without
+      curve25519); Dropbear and other implementations have none yet
+- [ ] Findings from scans made before this change are recomputed only when
+      the device is scanned again
+
+### Build maintenance (2026-11-28)
+
+- [x] `src-tauri` library builds as `rlib` only: the template's `staticlib`/
+      `cdylib` (iOS/Android) wrote a >1 GB static library on every debug
+      build and had grown `target/` to ~96 GB
+- [ ] `tauri-plugin-mcp-bridge` (debug only) still builds a ~0.5 GB static
+      library – it is its own crate setting; `cargo clean` from time to time
 
 ## M5 – History and alerts
 
