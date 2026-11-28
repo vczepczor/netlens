@@ -10,6 +10,7 @@ use thiserror::Error;
 
 use crate::diag::DiagError;
 use crate::history::HistoryError;
+use crate::report::ReportError;
 use crate::scheduler::SchedulerError;
 use crate::scope::ScopeError;
 use crate::security::SecurityError;
@@ -30,6 +31,8 @@ pub enum CoreError {
     History(#[from] HistoryError),
     #[error(transparent)]
     Scheduler(#[from] SchedulerError),
+    #[error(transparent)]
+    Report(#[from] ReportError),
 }
 
 impl CoreError {
@@ -42,6 +45,7 @@ impl CoreError {
             CoreError::Security(err) => err.code(),
             CoreError::History(err) => err.code(),
             CoreError::Scheduler(err) => err.code(),
+            CoreError::Report(err) => err.code(),
         }
     }
 }

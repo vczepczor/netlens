@@ -255,6 +255,28 @@ impl Store {
         Ok(row.as_ref().map(row_to_scan))
     }
 
+    /// Most recent completed scan of the given kind.
+    pub async fn last_completed_scan(&self, kind: &str) -> Result<Option<ScanRecord>, StoreError> {
+        let row = sqlx::query(
+            "SELECT id, kind, target, status, started_ms, finished_ms FROM scans
+             WHERE kind = ? AND status = 'completed' ORDER BY started_ms DESC, id DESC LIMIT 1",
+        )
+        .bind(kind)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.as_ref().map(row_to_scan))
+    }
+
+    /// Privilege mode a scan ran with (`standard` | `extended`).
+    pub async fn scan_privilege_mode(&self, scan_id: u32) -> Result<Option<String>, StoreError> {
+        Ok(
+            sqlx::query_scalar("SELECT privilege_mode FROM scans WHERE id = ?")
+                .bind(i64::from(scan_id))
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     /// Hosts seen by a scan, sorted by IP, with names, services and history.
     pub async fn scan_hosts(&self, scan_id: u32) -> Result<Vec<Host>, StoreError> {
         let rows = sqlx::query(
@@ -266,7 +288,33 @@ impl Store {
         .bind(i64::from(scan_id))
         .fetch_all(&self.pool)
         .await?;
+        self.rows_to_hosts(rows).await
+    }
 
+    /// Devices with open ports in a port scan (as known from discovery:
+    /// MAC, vendor, names), sorted by IP. Latency and sources stay empty –
+    /// a port scan does not measure them.
+    pub async fn port_scan_hosts(&self, scan_id: u32) -> Result<Vec<Host>, StoreError> {
+        let rows = sqlx::query(
+            "SELECT DISTINCT h.id, ss.ip, h.mac, h.vendor, h.random_mac, h.first_seen_ms,
+                    h.last_seen_ms, NULL AS latency_ms, '' AS sources
+             FROM scan_services ss
+             JOIN services s ON s.id = ss.service_id
+             JOIN hosts h ON h.id = s.host_id
+             WHERE ss.scan_id = ?",
+        )
+        .bind(i64::from(scan_id))
+        .fetch_all(&self.pool)
+        .await?;
+        self.rows_to_hosts(rows).await
+    }
+
+    /// Rows with the columns `id, ip, mac, vendor, random_mac, first_seen_ms,
+    /// last_seen_ms, latency_ms, sources` to hosts with names and services.
+    async fn rows_to_hosts(
+        &self,
+        rows: Vec<sqlx::sqlite::SqliteRow>,
+    ) -> Result<Vec<Host>, StoreError> {
         let mut hosts = Vec::with_capacity(rows.len());
         for row in rows {
             let host_id: i64 = row.get("id");

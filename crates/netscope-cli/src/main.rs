@@ -11,6 +11,7 @@ use netscope_core::discovery::{
 use netscope_core::ops::OperationRegistry;
 use netscope_core::platform;
 use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
+use netscope_core::report::{self, CsvDataset, ReportLanguage, ReportOptions};
 use netscope_core::scheduler::{
     self, Schedule, ScheduleKind, ScheduleRule, ScheduleRun, ScheduleSettings, ScheduleSink,
     Scheduler, SchedulerContext,
@@ -41,6 +42,36 @@ enum Command {
         /// Include resolved findings.
         #[arg(long)]
         all: bool,
+    },
+    /// Export a report of a stored scan (default: the latest completed port scan).
+    Report {
+        #[arg(long)]
+        db: std::path::PathBuf,
+        /// Scan id from the history (see the app's History screen).
+        scan: Option<u32>,
+        #[arg(long, value_enum, default_value_t = FormatArg::Json)]
+        format: FormatArg,
+        /// Table for CSV exports.
+        #[arg(long, value_enum, default_value_t = DatasetArg::Findings)]
+        dataset: DatasetArg,
+        /// Report language.
+        #[arg(long, value_enum, default_value_t = LangArg::En)]
+        lang: LangArg,
+        /// Write to this file instead of standard output.
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+        /// Leave out the changes since the previous scan.
+        #[arg(long)]
+        no_diff: bool,
+        /// Also list ignored and resolved findings.
+        #[arg(long)]
+        all_findings: bool,
+        /// Leave out raw service greetings (banners).
+        #[arg(long)]
+        no_banners: bool,
+        /// Keep only the vendor part of MAC addresses.
+        #[arg(long)]
+        redact_mac: bool,
     },
     /// Refresh vulnerability data (CISA KEV + NVD for the last port scan).
     /// An NVD API key can be given in the NVD_API_KEY environment variable.
@@ -143,6 +174,25 @@ enum Command {
         #[arg(long)]
         offline: bool,
     },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum FormatArg {
+    Json,
+    Csv,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DatasetArg {
+    Devices,
+    Services,
+    Findings,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum LangArg {
+    Cs,
+    En,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -429,6 +479,36 @@ async fn main() -> anyhow::Result<()> {
             run_discover(target, options, confirm_public, db, &cancel).await?;
         }
         Command::Findings { db, all } => run_findings(&db, all).await?,
+        Command::Report {
+            db,
+            scan,
+            format,
+            dataset,
+            lang,
+            out,
+            no_diff,
+            all_findings,
+            no_banners,
+            redact_mac,
+        } => {
+            let options = ReportOptions {
+                scan_id: scan,
+                language: match lang {
+                    LangArg::Cs => ReportLanguage::Cs,
+                    LangArg::En => ReportLanguage::En,
+                },
+                include_diff: !no_diff,
+                include_inactive_findings: all_findings,
+                include_banners: !no_banners,
+                redact_mac,
+            };
+            let dataset = match dataset {
+                DatasetArg::Devices => CsvDataset::Devices,
+                DatasetArg::Services => CsvDataset::Services,
+                DatasetArg::Findings => CsvDataset::Findings,
+            };
+            run_report(&db, &options, format, dataset, out.as_deref()).await?;
+        }
         Command::Schedule { action } => run_schedule_action(action, &cancel).await?,
         Command::CveUpdate { db } => {
             let cve = CveConfig {
@@ -743,6 +823,35 @@ async fn run_findings(db: &std::path::Path, all: bool) -> anyhow::Result<()> {
     }
     println!();
     print_findings(&store.findings(all).await?);
+    Ok(())
+}
+
+async fn run_report(
+    db: &std::path::Path,
+    options: &ReportOptions,
+    format: FormatArg,
+    dataset: CsvDataset,
+    out: Option<&std::path::Path>,
+) -> anyhow::Result<()> {
+    let store = Store::open(db).await?;
+    let report = report::build(&store, options).await?;
+    let content = match format {
+        FormatArg::Json => report::render_json(&report)?,
+        FormatArg::Csv => report::csv::render(&report, dataset),
+    };
+    match out {
+        Some(path) => {
+            std::fs::write(path, content)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+            eprintln!(
+                "Report of scan {} ({}) written to {}",
+                report.scan.record.id,
+                report.scan.record.kind,
+                path.display()
+            );
+        }
+        None => print!("{content}"),
+    }
     Ok(())
 }
 

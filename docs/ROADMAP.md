@@ -263,7 +263,26 @@ Known limitations / follow-ups:
 
 ## M6 – Reports
 
-- [ ] HTML (template), PDF (print HTML), JSON, CSV export
+Plan: (1) report model, JSON and CSV, (2) HTML template, (3) Tauri commands
+and Reports screen, (4) PDF via printing the HTML – one commit each.
+
+- [x] Step 1 – report model, JSON and CSV: `report::build` assembles one
+      `Report` from a stored scan (default: latest completed port scan) –
+      devices (names, MAC, vendor from discovery), open ports with the
+      identification *this* scan saw (service snapshots), findings with rule
+      texts in cs/en, risk summary, optional changes since the previous scan;
+      options: include ignored/resolved findings, leave out banners (also the
+      SSH comment and banner evidence), redact MACs to the vendor part;
+      reads the database only, never the network; JSON with `format` +
+      `schemaVersion`; CSV per table (devices / services / findings) with
+      UTF-8 BOM, `;` + decimal comma for Czech, `,` for English, CRLF,
+      control characters removed and formula injection (`= + - @`)
+      neutralised; labels in `data/report_texts.json` (test: every enum
+      value has a label); CLI `report`; verified on the real database
+      (scan 11, 192.168.33.1: 3 findings, diff against scan 9)
+- [ ] Step 2 – HTML report (minijinja template, print styles)
+- [ ] Step 3 – Tauri commands (save dialog from Rust) and Reports screen
+- [ ] Step 4 – PDF (print the HTML in a separate window)
 
 ## M7 – Extended mode
 
