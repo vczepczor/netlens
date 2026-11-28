@@ -523,12 +523,13 @@ pub async fn tls_info(
     let trust_problem = if flight.certificates.is_empty() {
         None
     } else {
-        tls::verify_chain(
+        let verdict = tls::verify_chain(
             flight.certificates.clone(),
             server_name.map(str::to_owned),
             addr.ip(),
         )
-        .await
+        .await;
+        tls::normalize_trust(verdict, certificate.as_ref())
     };
     Some(TlsInfo {
         version: version_name(hello.version),

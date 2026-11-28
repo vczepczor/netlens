@@ -158,6 +158,21 @@ impl ServerCertVerifier for InspectingVerifier {
     }
 }
 
+/// Operating systems word "not trusted" differently: macOS reports a
+/// self-signed certificate as a generic error, Windows as an unknown issuer.
+/// A self-signed certificate with a generic verdict is an unknown issuer.
+pub fn normalize_trust(
+    problem: Option<TrustProblem>,
+    certificate: Option<&CertificateInfo>,
+) -> Option<TrustProblem> {
+    match problem {
+        Some(TrustProblem::Other) if certificate.is_some_and(|c| c.self_signed) => {
+            Some(TrustProblem::UnknownIssuer)
+        }
+        other => other,
+    }
+}
+
 /// The OS certificate store's verdict on a chain we obtained without rustls
 /// (legacy handshake): `None` = trusted.
 pub async fn verify_chain(
@@ -315,7 +330,10 @@ pub async fn handshake(
         .unwrap_or_default();
     let chain = conn.peer_certificates().unwrap_or_default();
     let certificate = chain.first().and_then(|der| parse_certificate(der));
-    let trust_problem = verifier.verdict.lock().ok().and_then(|v| *v);
+    let trust_problem = normalize_trust(
+        verifier.verdict.lock().ok().and_then(|v| *v),
+        certificate.as_ref(),
+    );
 
     let info = TlsInfo {
         version,
@@ -413,6 +431,29 @@ pub(crate) mod tests {
                 .await
                 .is_none()
         );
+    }
+
+    #[test]
+    fn generic_verdict_on_self_signed_means_unknown_issuer() {
+        let der = rcgen::CertificateParams::new(vec!["x.test".to_string()])
+            .unwrap()
+            .self_signed(&KeyPair::generate().unwrap())
+            .unwrap();
+        let cert = parse_certificate(der.der()).unwrap();
+        assert!(cert.self_signed);
+        assert_eq!(
+            normalize_trust(Some(TrustProblem::Other), Some(&cert)),
+            Some(TrustProblem::UnknownIssuer)
+        );
+        assert_eq!(
+            normalize_trust(Some(TrustProblem::Expired), Some(&cert)),
+            Some(TrustProblem::Expired)
+        );
+        assert_eq!(
+            normalize_trust(Some(TrustProblem::Other), None),
+            Some(TrustProblem::Other)
+        );
+        assert_eq!(normalize_trust(None, Some(&cert)), None);
     }
 
     #[test]
