@@ -16,6 +16,7 @@ use super::probe::{self, ProbeConfig};
 use crate::diag::duration_ms;
 use crate::scope::diagnostic::check_range;
 use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
+use crate::security::cve::{self, CveConfig};
 use crate::security::{self, EvalContext, Finding, Severity};
 use crate::store::{ScanCoverage, ScanStatus, Store};
 use crate::{CoreError, ErrorPayload};
@@ -73,6 +74,8 @@ pub enum PortScanPhase {
     Saving,
     /// Security rules are applied to the results.
     Evaluating,
+    /// Known vulnerabilities (CVE) are looked up for identified versions.
+    Vulnerabilities,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -146,11 +149,14 @@ pub async fn select_hosts(
 }
 
 /// Validate (scope guard + limits), audit a confirmed public scan, then scan.
+/// With `cve`, identified software versions are matched against known
+/// vulnerabilities (NVD + KEV, offline cache).
 pub async fn scan_ports(
     target_text: &str,
     options: &PortScanOptions,
     public_confirmed: bool,
     store: &Store,
+    cve: Option<&CveConfig>,
     cancel: &CancellationToken,
     mut emit: impl FnMut(PortScanEvent) + Send,
 ) -> Result<PortScanSummary, CoreError> {
@@ -208,10 +214,39 @@ pub async fn scan_ports(
                 done: 0,
                 total: 1,
             });
-            let findings = evaluate_and_save(
-                scan_id, &hosts, &ports, &services, options, cancelled, store,
-            )
-            .await?;
+            let mut evaluated = security::evaluate(&services, &EvalContext::now());
+            // CVE lookup needs identified versions; it never fails the scan.
+            let mut cve_complete = false;
+            if let Some(config) = cve
+                && options.identify
+            {
+                let outcome =
+                    cve::lookup(&services, store, config, false, cancel, |done, total| {
+                        emit(PortScanEvent::Progress {
+                            phase: PortScanPhase::Vulnerabilities,
+                            done,
+                            total,
+                        });
+                    })
+                    .await?;
+                evaluated.extend(outcome.findings);
+                security::sort_findings(&mut evaluated);
+                cve_complete = outcome.complete;
+            }
+            let host_list: Vec<String> = hosts.iter().map(ToString::to_string).collect();
+            // Only a finished scan that identified services may mark missing
+            // findings resolved; CVE findings only if every product was checked.
+            let keep_rules: &[&str] = if cve_complete {
+                &[]
+            } else {
+                &[cve::CVE_RULE_ID]
+            };
+            let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
+                hosts: &host_list,
+                ports: &ports,
+                keep_rules,
+            });
+            let findings = store.save_findings(scan_id, &evaluated, coverage).await?;
             let open: Vec<&Finding> = findings.iter().filter(|f| f.status.is_open()).collect();
             emit(PortScanEvent::Findings {
                 scan_id,
@@ -241,26 +276,6 @@ pub async fn scan_ports(
             Err(err)
         }
     }
-}
-
-/// Apply the security rules and store the findings. Only a finished scan
-/// that identified services may mark missing findings as resolved.
-async fn evaluate_and_save(
-    scan_id: u32,
-    hosts: &[Ipv4Addr],
-    ports: &[u16],
-    services: &[PortService],
-    options: &PortScanOptions,
-    cancelled: bool,
-    store: &Store,
-) -> Result<Vec<Finding>, CoreError> {
-    let evaluated = security::evaluate(services, &EvalContext::now());
-    let host_list: Vec<String> = hosts.iter().map(ToString::to_string).collect();
-    let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
-        hosts: &host_list,
-        ports,
-    });
-    Ok(store.save_findings(scan_id, &evaluated, coverage).await?)
 }
 
 async fn run_phases(
@@ -403,6 +418,7 @@ mod tests {
             &options(port.to_string()),
             false,
             &store,
+            None,
             &CancellationToken::new(),
             |e| events.push(e),
         )
@@ -467,7 +483,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let opts = options(port.to_string());
 
-        let summary = scan_ports("127.0.0.1", &opts, false, &store, &cancel, |_| {})
+        let summary = scan_ports("127.0.0.1", &opts, false, &store, None, &cancel, |_| {})
             .await
             .unwrap();
         let telnet: Vec<_> = summary
@@ -486,7 +502,7 @@ mod tests {
         // The service goes away; a complete re-scan of that port resolves it.
         server.abort();
         let _ = server.await;
-        let rescan = scan_ports("127.0.0.1", &opts, false, &store, &cancel, |_| {})
+        let rescan = scan_ports("127.0.0.1", &opts, false, &store, None, &cancel, |_| {})
             .await
             .unwrap();
         assert!(rescan.services.is_empty());
@@ -509,7 +525,7 @@ mod tests {
             known_hosts_only: false,
             ..Default::default()
         };
-        let err = scan_ports("10.0.0.0/24", &big, false, &store, &cancel, |_| {})
+        let err = scan_ports("10.0.0.0/24", &big, false, &store, None, &cancel, |_| {})
             .await
             .unwrap_err();
         assert_eq!(err.code(), "scope.too_many_probes");
@@ -519,6 +535,7 @@ mod tests {
             &PortScanOptions::default(),
             false,
             &store,
+            None,
             &cancel,
             |_| {},
         )
@@ -531,6 +548,7 @@ mod tests {
             &options("0".into()),
             false,
             &store,
+            None,
             &cancel,
             |_| {},
         )
@@ -587,6 +605,7 @@ mod tests {
             &options("1-1000".into()),
             false,
             &store,
+            None,
             &cancel,
             |_| {},
         )

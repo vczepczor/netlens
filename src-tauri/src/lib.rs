@@ -2,6 +2,7 @@
 //! `netscope-core`. Keep this layer thin.
 
 mod commands;
+mod settings;
 mod state;
 
 use tauri_specta::{Builder, collect_commands};

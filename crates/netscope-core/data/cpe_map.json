@@ -1,0 +1,32 @@
+{
+  "_comment": "Maps product names produced by service_probes.json to CPE 2.3 vendor:product pairs used for NVD CVE lookups. Every pair was checked against the NVD CPE dictionary (2026-11-28). A product may map to several pairs when NVD lists it under more than one vendor.",
+  "products": {
+    "OpenSSH": ["openbsd:openssh"],
+    "Dropbear": ["dropbear_ssh_project:dropbear_ssh"],
+    "vsftpd": ["vsftpd_project:vsftpd"],
+    "ProFTPD": ["proftpd:proftpd"],
+    "Pure-FTPd": ["pureftpd:pure-ftpd"],
+    "FileZilla Server": ["filezilla-project:filezilla_server"],
+    "Exim": ["exim:exim"],
+    "Postfix": ["postfix:postfix"],
+    "Dovecot": ["dovecot:dovecot"],
+    "MariaDB": ["mariadb:mariadb"],
+    "MySQL": ["oracle:mysql"],
+    "nginx": ["f5:nginx", "nginx:nginx"],
+    "Apache httpd": ["apache:http_server"],
+    "Microsoft IIS": ["microsoft:internet_information_services"],
+    "lighttpd": ["lighttpd:lighttpd"],
+    "OpenResty": ["openresty:openresty"],
+    "Jetty": ["eclipse:jetty"],
+    "Werkzeug (Python)": ["palletsprojects:werkzeug"],
+    "Boa": ["boa:boa"],
+    "mini_httpd": ["acme:mini_httpd"],
+    "MiniUPnPd": ["miniupnp_project:miniupnpd"],
+    "CUPS": ["openprinting:cups", "apple:cups"]
+  },
+  "unmapped": {
+    "VNC (RFB protocol)": "The version is the RFB protocol version, not a product version.",
+    "Microsoft HTTPAPI (http.sys)": "The version is the HTTP API version (always 2.0), not a Windows build.",
+    "AirPlay (AirTunes)": "Apple does not publish AirPlay versions as CPEs that match the banner."
+  }
+}

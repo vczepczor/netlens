@@ -46,6 +46,10 @@ regex = "1"
 roxmltree = "0.21"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
+# HTTPS client for NVD / CISA KEV. rustls without a bundled provider: we
+# install `ring` ourselves (aws-lc-rs carries the OpenSSL license).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "gzip", "system-proxy", "http2", "charset"] }
+
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 

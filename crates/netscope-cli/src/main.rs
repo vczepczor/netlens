@@ -9,8 +9,9 @@ use netscope_core::discovery::{
     self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, NetworkSources,
 };
 use netscope_core::platform;
-use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions};
+use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
 use netscope_core::scope::ScanTarget;
+use netscope_core::security::cve::CveConfig;
 use netscope_core::store::Store;
 use tokio_util::sync::CancellationToken;
 
@@ -111,6 +112,10 @@ enum Command {
         /// Connections started per second (1–1000).
         #[arg(long, default_value_t = 300)]
         rate: u32,
+        /// Do not contact NVD / CISA; match CVEs from the local cache only.
+        /// An NVD API key can be given in the NVD_API_KEY environment variable.
+        #[arg(long)]
+        offline: bool,
     },
 }
 
@@ -242,6 +247,7 @@ async fn main() -> anyhow::Result<()> {
             confirm_public,
             db,
             rate,
+            offline,
         } => {
             let profile = match (ports, profile) {
                 (Some(ports), _) => PortProfile::Custom { ports },
@@ -255,7 +261,12 @@ async fn main() -> anyhow::Result<()> {
                 rate_per_second: rate,
                 ..Default::default()
             };
-            run_ports(&target, options, confirm_public, db, &cancel).await?;
+            let cve = CveConfig {
+                online: !offline,
+                api_key: std::env::var("NVD_API_KEY").ok(),
+                ..Default::default()
+            };
+            run_ports(&target, options, confirm_public, db, &cve, &cancel).await?;
         }
     }
     Ok(())
@@ -363,6 +374,7 @@ async fn run_ports(
     options: PortScanOptions,
     confirm_public: bool,
     db: Option<std::path::PathBuf>,
+    cve: &CveConfig,
     cancel: &CancellationToken,
 ) -> anyhow::Result<()> {
     let store = match db {
@@ -374,6 +386,7 @@ async fn run_ports(
         &options,
         confirm_public,
         &store,
+        Some(cve),
         cancel,
         |event| match event {
             PortScanEvent::Started {
@@ -383,6 +396,13 @@ async fn run_ports(
                 ..
             } => {
                 println!("Scanning {target}: {hosts} host(s) x {ports} port(s)…");
+            }
+            PortScanEvent::Progress {
+                phase: PortScanPhase::Vulnerabilities,
+                done,
+                total,
+            } if done < total => {
+                eprintln!("Checking known vulnerabilities ({}/{total})…", done + 1);
             }
             PortScanEvent::Finished {
                 open_ports,
@@ -474,6 +494,9 @@ async fn run_ports(
             f.confidence,
             f.status.code(),
         );
+        for e in &f.evidence {
+            println!("{:<12} {:?}: {}", "", e.key, truncate(&e.value, 90));
+        }
     }
     Ok(())
 }

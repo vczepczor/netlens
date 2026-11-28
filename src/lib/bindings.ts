@@ -32,7 +32,8 @@ export const commands = {
 	lastDiscovery: (options?: InvokeOptions) => __TAURI_INVOKE<DiscoveryResult | null>("last_discovery", undefined, options),
 	/**
 	 *  Start a TCP port scan. Returns the operation id; events arrive on
-	 *  `on_event`. Scope errors are returned directly.
+	 *  `on_event`. Scope errors are returned directly. Known vulnerabilities
+	 *  are looked up afterwards according to the CVE settings.
 	 */
 	startPortScan: (target: string, options: PortScanOptions, confirmPublic: boolean, onEvent: Channel<PortScanEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_port_scan", { target, options, confirmPublic, onEvent }, _options),
 	/**  The most recent port scan saved in the database, if any. */
@@ -308,7 +309,9 @@ export type PortScanOptions = {
 
 export type PortScanPhase = "connect" | "identify" | "saving" | 
 /**  Security rules are applied to the results. */
-"evaluating";
+"evaluating" | 
+/**  Known vulnerabilities (CVE) are looked up for identified versions. */
+"vulnerabilities";
 
 /**  The last saved port scan with its open ports. */
 export type PortScanResult = {

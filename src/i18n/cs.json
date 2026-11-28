@@ -287,7 +287,8 @@
       "connect": "Zkouším porty",
       "identify": "Rozpoznávám služby",
       "saving": "Ukládám",
-      "evaluating": "Kontroluji bezpečnost"
+      "evaluating": "Kontroluji bezpečnost",
+      "vulnerabilities": "Hledám známé zranitelnosti (CVE)"
     },
     "progress": "{{done}} / {{total}}",
     "started": "{{hosts}} zařízení × {{ports}} portů",

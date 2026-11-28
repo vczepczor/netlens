@@ -287,7 +287,8 @@
       "connect": "Trying ports",
       "identify": "Identifying services",
       "saving": "Saving",
-      "evaluating": "Checking security"
+      "evaluating": "Checking security",
+      "vulnerabilities": "Looking up known vulnerabilities (CVE)"
     },
     "progress": "{{done}} / {{total}}",
     "started": "{{hosts}} devices × {{ports}} ports",

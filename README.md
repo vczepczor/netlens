@@ -104,6 +104,25 @@ times out but the device works, try the TCP method.
 - **Linux:** unprivileged ICMP depends on `net.ipv4.ping_group_range`; when it is not
   allowed, NetScope falls back to TCP ping.
 
+## Vulnerability data
+
+After a port scan, NetScope matches identified software versions against known
+vulnerabilities. Only a CPE name (vendor, product, version – e.g.
+`cpe:2.3:a:openbsd:openssh:9.5`) is sent; nothing about your network ever leaves
+the computer. Answers are cached locally (SQLite), so matching also works offline.
+Online lookups can be turned off in the settings (CLI: `--offline`).
+
+- **NVD** – CVE records from the [NVD CVE API 2.0](https://nvd.nist.gov/developers).
+  *This product uses the NVD API but is not endorsed or certified by the NVD.*
+  An optional free [NVD API key](https://nvd.nist.gov/developers/request-an-api-key)
+  raises the rate limit (CLI: `NVD_API_KEY` environment variable).
+- **CISA KEV** – the [Known Exploited Vulnerabilities catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+  (CC0 1.0) marks vulnerabilities that are actively exploited.
+
+Versions read from banners can be misleading: Linux distributions often backport
+fixes without changing the version number. CVE findings therefore have at most
+*medium* confidence.
+
 ## License
 
 Licensed under either of

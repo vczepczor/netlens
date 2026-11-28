@@ -110,7 +110,12 @@ Known limitations / follow-ups:
       every port scan; identity rule+host+port keeps confirmed/ignored across
       re-scans; a complete re-scan marks vanished findings resolved
       (reappearing ones become new again)
-- [ ] NVD + CISA KEV with offline cache
+- [x] NVD CVE API 2.0 + CISA KEV with offline cache (`reqwest`, rustls/ring):
+      product → CPE (`data/cpe_map.json`, checked against the NVD CPE
+      dictionary), one query per unique CPE, NVD rate limits respected,
+      7-day cache, KEV refreshed daily; automatic after each port scan
+      (setting `cveOnlineLookup`, optional `nvdApiKey`), never fails the scan;
+      one `outdated-software-cve` finding per service, at most medium confidence
 - [ ] Risk score, Tauri commands, CLI `findings`
 - [ ] Findings screen with remediation
 

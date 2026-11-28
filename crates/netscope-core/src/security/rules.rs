@@ -18,6 +18,9 @@ use crate::portscan::{CertificateInfo, Confidence, PortService, TrustProblem};
 static RULES_JSON: &str = include_str!("../../data/security_rules.json");
 
 const DAY_MS: f64 = 86_400_000.0;
+/// Rules without a `when` condition: their findings are produced by code
+/// (texts and remediation still come from the JSON file).
+pub const ENGINE_RULES: &[&str] = &[super::cve::CVE_RULE_ID];
 /// Longest banner excerpt kept as evidence.
 const MAX_EVIDENCE_LEN: usize = 200;
 
@@ -90,7 +93,8 @@ struct RawRule {
     id: String,
     severity: Severity,
     confidence: Confidence,
-    when: RawCondition,
+    #[serde(default)]
+    when: Option<RawCondition>,
     title: LocalizedText,
     description: LocalizedText,
     remediation: LocalizedText,
@@ -420,7 +424,8 @@ impl EvalContext {
 #[derive(Debug)]
 struct CompiledRule {
     meta: SecurityRule,
-    when: Condition,
+    /// `None` for engine rules.
+    when: Option<Condition>,
 }
 
 /// The compiled rule set.
@@ -468,7 +473,13 @@ impl RuleSet {
             if let Some(bad) = r.references.iter().find(|u| !u.starts_with("https://")) {
                 return Err(format!("rule {}: reference must be https: {bad}", r.id));
             }
-            let when = Condition::compile(r.when).map_err(|e| format!("rule {}: {e}", r.id))?;
+            let when = match r.when {
+                Some(raw) => {
+                    Some(Condition::compile(raw).map_err(|e| format!("rule {}: {e}", r.id))?)
+                }
+                None if ENGINE_RULES.contains(&r.id.as_str()) => None,
+                None => return Err(format!("rule {} needs a when condition", r.id)),
+            };
             rules.push(CompiledRule {
                 meta: SecurityRule {
                     id: r.id,
@@ -508,7 +519,7 @@ impl RuleSet {
         let mut findings = Vec::new();
         for svc in services {
             for rule in &self.rules {
-                let Some(m) = rule.when.eval(svc, ctx) else {
+                let Some(m) = rule.when.as_ref().and_then(|w| w.eval(svc, ctx)) else {
                     continue;
                 };
                 let confidence = if m.identity {
@@ -648,6 +659,12 @@ mod tests {
         let set = RuleSet::from_json(RULES_JSON).expect("security_rules.json must be valid");
         assert!(set.len() >= 20, "expected the initial rule set");
         assert!(set.get("telnet-open").is_some());
+        for engine in ENGINE_RULES {
+            assert!(
+                set.get(engine).is_some(),
+                "engine rule {engine} needs texts"
+            );
+        }
         for rule in set.catalog() {
             assert!(!rule.references.is_empty(), "{} needs a reference", rule.id);
         }
@@ -660,6 +677,7 @@ mod tests {
             rule_json("x", r#"{"unknownCondition":[1]}"#),
             rule_json("x", r#"{"banner":"("}"#),
             rule_json("x", r#"{"anyOf":[]}"#),
+            rule_json("x", "null"),
             rule_json("x", r#"{"port":[1]}"#).replace(r#""cs":"T""#, r#""cs":"  ""#),
             rule_json("x", r#"{"port":[1]}"#).replace(r#""remediation""#, r#""remedy""#),
         ];

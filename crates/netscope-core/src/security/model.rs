@@ -103,6 +103,13 @@ pub enum EvidenceKey {
     CertSignature,
     TrustProblem,
     Smb,
+    /// CPE name(s) used for the CVE lookup.
+    Cpe,
+    CveCount,
+    /// Highest CVSS score and its CVE.
+    CvssMax,
+    /// CVEs listed in the CISA KEV catalog.
+    Kev,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

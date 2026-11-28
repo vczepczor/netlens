@@ -33,6 +33,7 @@ x509-parser = { workspace = true }
 ring = { workspace = true }
 regex = { workspace = true }
 roxmltree = { workspace = true }
+reqwest = { workspace = true }
 
 # Socket options tokio does not expose (multicast interface, ICMP sockets).
 socket2 = { workspace = true }

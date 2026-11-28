@@ -7,9 +7,10 @@ use netscope_core::store::{ScanRecord, Store};
 use netscope_core::{CoreError, ErrorPayload};
 use serde::Serialize;
 use specta::Type;
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, State};
 
+use crate::settings;
 use crate::state::AppState;
 
 /// The last saved port scan with its open ports.
@@ -21,10 +22,12 @@ pub struct PortScanResult {
 }
 
 /// Start a TCP port scan. Returns the operation id; events arrive on
-/// `on_event`. Scope errors are returned directly.
+/// `on_event`. Scope errors are returned directly. Known vulnerabilities
+/// are looked up afterwards according to the CVE settings.
 #[tauri::command]
 #[specta::specta]
 pub async fn start_port_scan(
+    app: AppHandle,
     state: State<'_, AppState>,
     store: State<'_, Store>,
     target: String,
@@ -36,6 +39,7 @@ pub async fn start_port_scan(
     options.validate()?;
     ScopeGuard::new().check_scan(&parsed, confirm_public)?;
 
+    let cve = settings::cve_config(&app);
     let op = state.ops.start()?;
     let id = op.id();
     let store = store.inner().clone();
@@ -46,8 +50,16 @@ pub async fn start_port_scan(
                 token.cancel();
             }
         };
-        if let Err(err) =
-            scan_ports(&target, &options, confirm_public, &store, op.token(), emit).await
+        if let Err(err) = scan_ports(
+            &target,
+            &options,
+            confirm_public,
+            &store,
+            Some(&cve),
+            op.token(),
+            emit,
+        )
+        .await
         {
             let _ = on_event.send(PortScanEvent::Failed { error: err.into() });
         }

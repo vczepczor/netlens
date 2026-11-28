@@ -49,6 +49,9 @@ const UPSERT_SQL: &str = "INSERT INTO findings (rule_id, host_id, ip, port, prot
 pub struct ScanCoverage<'a> {
     pub hosts: &'a [String],
     pub ports: &'a [u16],
+    /// Rules whose findings stay open even if not seen (the check could not
+    /// run completely, e.g. CVE lookup offline).
+    pub keep_rules: &'a [&'a str],
 }
 
 fn row_to_finding(row: &sqlx::sqlite::SqliteRow) -> Finding {
@@ -146,14 +149,15 @@ impl Store {
             let hosts: HashSet<&str> = coverage.hosts.iter().map(String::as_str).collect();
             let ports: HashSet<i64> = coverage.ports.iter().map(|p| i64::from(*p)).collect();
             let open = sqlx::query(
-                "SELECT id, ip, port FROM findings WHERE status IN ('new', 'confirmed')",
+                "SELECT id, ip, port, rule_id FROM findings WHERE status IN ('new', 'confirmed')",
             )
             .fetch_all(&mut *tx)
             .await?;
             for row in open {
                 let id: i64 = row.get("id");
                 let covered = hosts.contains(row.get::<&str, _>("ip"))
-                    && ports.contains(&row.get::<i64, _>("port"));
+                    && ports.contains(&row.get::<i64, _>("port"))
+                    && !coverage.keep_rules.contains(&row.get::<&str, _>("rule_id"));
                 if covered && !seen.contains(&id) {
                     sqlx::query(
                         "UPDATE findings SET status = 'resolved', status_ms = ? WHERE id = ?",
@@ -233,7 +237,11 @@ mod tests {
     }
 
     fn covers<'a>(hosts: &'a [String], ports: &'a [u16]) -> Option<ScanCoverage<'a>> {
-        Some(ScanCoverage { hosts, ports })
+        Some(ScanCoverage {
+            hosts,
+            ports,
+            keep_rules: &[],
+        })
     }
 
     #[tokio::test]

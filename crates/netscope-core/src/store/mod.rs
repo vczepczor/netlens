@@ -15,6 +15,7 @@ use thiserror::Error;
 
 use crate::discovery::{DiscoverySource, Host, HostService};
 
+pub mod cve;
 mod findings;
 mod services;
 

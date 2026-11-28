@@ -1,5 +1,5 @@
 {
-  "_comment": "NetScope security rules. Written for NetScope; checks are passive (they only look at what the port scan observed). 'when' is a typed condition tree: port, service, product, banner, http, httpStatus, httpTitle, tls, certExpired, certSelfSigned, certExpiresWithinDays, trustProblem, certRsaBitsBelow, certSignature, legacyTls, weakCipher (NULL/EXPORT/RC4/DES/3DES), smbV1, allOf, anyOf, not. 'confidence' is the highest confidence a finding can have; it drops when the service was only guessed from the port number.",
+  "_comment": "NetScope security rules. Written for NetScope; checks are passive (they only look at what the port scan observed). 'when' is a typed condition tree: port, service, product, banner, http, httpStatus, httpTitle, tls, certExpired, certSelfSigned, certExpiresWithinDays, trustProblem, certRsaBitsBelow, certSignature, legacyTls, weakCipher (NULL/EXPORT/RC4/DES/3DES), smbV1, allOf, anyOf, not. Rules without 'when' are engine rules whose findings are produced by code (outdated-software-cve: CVE matching). 'confidence' is the highest confidence a finding can have; it drops when the service was only guessed from the port number.",
   "rules": [
     {
       "id": "telnet-open",
@@ -910,6 +910,27 @@
       },
       "references": [
         "https://en.wikipedia.org/wiki/SHA-1"
+      ]
+    },
+    {
+      "id": "outdated-software-cve",
+      "severity": "high",
+      "confidence": "medium",
+      "title": {
+        "cs": "Software se známými zranitelnostmi (CVE)",
+        "en": "Software with known vulnerabilities (CVE)"
+      },
+      "description": {
+        "cs": "Podle verze, kterou služba sama hlásí, existují pro tento software veřejně známé zranitelnosti (záznamy CVE v databázi NVD). Zranitelnosti označené KEV podle CISA útočníci aktivně zneužívají. Pozor: Linuxové distribuce často opravují chyby bez změny čísla verze, proto jde o možný, ne jistý problém.",
+        "en": "Based on the version the service reports, this software has publicly known vulnerabilities (CVE entries in the NVD). Vulnerabilities marked KEV are actively exploited according to CISA. Note: Linux distributions often fix bugs without changing the version number, so this is a possible, not a certain problem."
+      },
+      "remediation": {
+        "cs": "Aktualizujte software nebo firmware zařízení na nejnovější verzi od výrobce. Pokud verzi spravuje Linuxová distribuce, ověřte v jejích bezpečnostních hlášeních, zda jsou uvedená CVE už opravena. Zranitelnosti s označením KEV řešte přednostně.",
+        "en": "Update the software or device firmware to the latest vendor release. If a Linux distribution manages the package, check its security advisories to see whether the listed CVEs are already fixed. Handle KEV-marked vulnerabilities first."
+      },
+      "references": [
+        "https://nvd.nist.gov/",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
       ]
     }
   ]
