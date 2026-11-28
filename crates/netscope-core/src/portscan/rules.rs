@@ -323,6 +323,11 @@ mod tests {
                 .as_deref(),
             Some("10.0")
         );
+        let airplay = id(RuleSource::HttpServer, "AirTunes/377.40.00").unwrap();
+        assert_eq!(
+            (airplay.name.as_deref(), airplay.version.as_deref()),
+            (Some("airplay"), Some("377.40.00"))
+        );
         let upnp = id(RuleSource::HttpServer, "Linux/5.4 UPnP/1.0 MiniUPnPd/2.2").unwrap();
         assert_eq!(upnp.product.as_deref(), Some("MiniUPnPd"));
     }

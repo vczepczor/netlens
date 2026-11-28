@@ -1,0 +1,490 @@
+//! Port scan orchestrator: scope check → audit → choose hosts → TCP connect
+//! scan → identify open ports → save. Streams progress events.
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::Duration;
+
+use futures::stream::{self, StreamExt};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tokio_util::sync::CancellationToken;
+
+use super::connect::{self, ConnectOptions, PortState};
+use super::model::PortService;
+use super::ports::PortProfile;
+use super::probe::{self, ProbeConfig};
+use crate::diag::duration_ms;
+use crate::scope::diagnostic::check_range;
+use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
+use crate::store::{ScanStatus, Store};
+use crate::{CoreError, ErrorPayload};
+
+pub const PORT_SCAN_KIND: &str = "ports";
+
+/// Open ports identified in parallel.
+const IDENTIFY_CONCURRENCY: usize = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PortScanOptions {
+    pub profile: PortProfile,
+    /// Only scan addresses found by the last device discovery (if any of
+    /// them lie in the range); otherwise every address of the range.
+    pub known_hosts_only: bool,
+    /// Read banners, try HTTP and TLS on open ports.
+    pub identify: bool,
+    pub concurrency: u32,
+    pub rate_per_second: u32,
+    pub timeout_ms: u32,
+}
+
+impl Default for PortScanOptions {
+    fn default() -> Self {
+        Self {
+            profile: PortProfile::Common,
+            known_hosts_only: true,
+            identify: true,
+            concurrency: limits::DEFAULT_PORT_CONCURRENCY,
+            rate_per_second: limits::DEFAULT_PORT_RATE_PER_SECOND,
+            timeout_ms: limits::DEFAULT_PORT_TIMEOUT_MS,
+        }
+    }
+}
+
+impl PortScanOptions {
+    pub fn validate(&self) -> Result<Vec<u16>, ScopeError> {
+        check_range("concurrency", self.concurrency, &limits::PORT_CONCURRENCY)?;
+        check_range(
+            "ratePerSecond",
+            self.rate_per_second,
+            &limits::PORT_RATE_PER_SECOND,
+        )?;
+        check_range("timeoutMs", self.timeout_ms, &limits::PORT_TIMEOUT_MS)?;
+        self.profile.ports()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PortScanPhase {
+    Connect,
+    Identify,
+    Saving,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PortScanEvent {
+    #[serde(rename_all = "camelCase")]
+    Started {
+        scan_id: u32,
+        target: String,
+        hosts: u32,
+        ports: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Progress {
+        phase: PortScanPhase,
+        done: u32,
+        total: u32,
+    },
+    /// An open port was found or identified (replace by ip+port).
+    #[serde(rename_all = "camelCase")]
+    Port { service: Box<PortService> },
+    #[serde(rename_all = "camelCase")]
+    Finished {
+        scan_id: u32,
+        open_ports: u32,
+        cancelled: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    Failed { error: ErrorPayload },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PortScanSummary {
+    pub scan_id: u32,
+    pub services: Vec<PortService>,
+    pub cancelled: bool,
+}
+
+/// Addresses to scan: known hosts inside the range when requested and
+/// available, otherwise the whole range.
+pub async fn select_hosts(
+    target: &ScanTarget,
+    known_hosts_only: bool,
+    store: &Store,
+) -> Result<Vec<Ipv4Addr>, CoreError> {
+    if known_hosts_only {
+        let mut known: Vec<Ipv4Addr> = store
+            .last_discovery_ips()
+            .await?
+            .iter()
+            .filter_map(|ip| ip.parse().ok())
+            .filter(|ip: &Ipv4Addr| target.contains(IpAddr::V4(*ip)))
+            .collect();
+        if !known.is_empty() {
+            known.sort();
+            known.dedup();
+            return Ok(known);
+        }
+    }
+    Ok(target.addresses().collect())
+}
+
+/// Validate (scope guard + limits), audit a confirmed public scan, then scan.
+pub async fn scan_ports(
+    target_text: &str,
+    options: &PortScanOptions,
+    public_confirmed: bool,
+    store: &Store,
+    cancel: &CancellationToken,
+    mut emit: impl FnMut(PortScanEvent) + Send,
+) -> Result<PortScanSummary, CoreError> {
+    let target = ScanTarget::parse(target_text)?;
+    let ports = options.validate()?;
+    let decision = ScopeGuard::new().check_scan(&target, public_confirmed)?;
+
+    let hosts = select_hosts(&target, options.known_hosts_only, store).await?;
+    let probes = hosts.len() as u64 * ports.len() as u64;
+    if probes > limits::MAX_PORT_PROBES {
+        return Err(ScopeError::TooManyProbes {
+            probes,
+            max: limits::MAX_PORT_PROBES,
+        }
+        .into());
+    }
+    if decision == ScopeDecision::PublicConfirmed {
+        store
+            .audit(
+                "confirm_public_port_scan",
+                &target.to_string(),
+                Some("user confirmed authorization to scan public addresses"),
+            )
+            .await?;
+    }
+
+    let options_json = serde_json::to_string(options).unwrap_or_default();
+    let scan_id = store
+        .begin_scan(
+            PORT_SCAN_KIND,
+            &target.to_string(),
+            "standard",
+            &options_json,
+        )
+        .await?;
+    emit(PortScanEvent::Started {
+        scan_id,
+        target: target.to_string(),
+        hosts: u32::try_from(hosts.len()).unwrap_or(u32::MAX),
+        ports: u32::try_from(ports.len()).unwrap_or(u32::MAX),
+    });
+
+    match run_phases(&hosts, &ports, options, cancel, &mut emit).await {
+        Ok((services, cancelled)) => {
+            emit(PortScanEvent::Progress {
+                phase: PortScanPhase::Saving,
+                done: 0,
+                total: u32::try_from(services.len()).unwrap_or(u32::MAX),
+            });
+            for service in &services {
+                store.save_service(scan_id, service).await?;
+            }
+            let status = if cancelled {
+                ScanStatus::Cancelled
+            } else {
+                ScanStatus::Completed
+            };
+            store.finish_scan(scan_id, status).await?;
+            emit(PortScanEvent::Finished {
+                scan_id,
+                open_ports: u32::try_from(services.len()).unwrap_or(u32::MAX),
+                cancelled,
+            });
+            Ok(PortScanSummary {
+                scan_id,
+                services,
+                cancelled,
+            })
+        }
+        Err(err) => {
+            let _ = store.finish_scan(scan_id, ScanStatus::Failed).await;
+            Err(err)
+        }
+    }
+}
+
+async fn run_phases(
+    hosts: &[Ipv4Addr],
+    ports: &[u16],
+    options: &PortScanOptions,
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<(Vec<PortService>, bool), CoreError> {
+    let total = u32::try_from(hosts.len() * ports.len()).unwrap_or(u32::MAX);
+    // Port-major order spreads the load over hosts instead of hammering one.
+    // Built from an index over owned copies: nested borrowing closures here
+    // would make the future fail the `Send` check (higher-ranked lifetimes).
+    let (owned_hosts, owned_ports) = (hosts.to_vec(), ports.to_vec());
+    let targets = (0..owned_hosts.len() * owned_ports.len()).map(move |i| {
+        let ip = owned_hosts[i % owned_hosts.len()];
+        let port = owned_ports[i / owned_hosts.len()];
+        SocketAddr::new(IpAddr::V4(ip), port)
+    });
+    let connect_opts = ConnectOptions {
+        concurrency: options.concurrency,
+        rate_per_second: options.rate_per_second,
+        timeout: Duration::from_millis(u64::from(options.timeout_ms)),
+    };
+
+    let mut services: Vec<PortService> = Vec::new();
+    let progress_every = (total / 200).max(1);
+    let cancelled = connect::connect_scan(targets, connect_opts, cancel, |result, done| {
+        if result.state == PortState::Open {
+            let service = PortService::open(
+                &result.addr.ip().to_string(),
+                result.addr.port(),
+                duration_ms(result.rtt),
+            );
+            emit(PortScanEvent::Port {
+                service: Box::new(service.clone()),
+            });
+            services.push(service);
+        }
+        let done = u32::try_from(done).unwrap_or(u32::MAX);
+        if done % progress_every == 0 || done == total {
+            emit(PortScanEvent::Progress {
+                phase: PortScanPhase::Connect,
+                done,
+                total,
+            });
+        }
+    })
+    .await?;
+
+    let mut cancelled = cancelled;
+    if options.identify && !cancelled && !services.is_empty() {
+        let total = u32::try_from(services.len()).unwrap_or(u32::MAX);
+        emit(PortScanEvent::Progress {
+            phase: PortScanPhase::Identify,
+            done: 0,
+            total,
+        });
+        let config = ProbeConfig::default();
+        let inputs: Vec<(usize, SocketAddr)> = services
+            .iter()
+            .enumerate()
+            .filter_map(|(index, s)| Some((index, SocketAddr::new(s.ip.parse().ok()?, s.port))))
+            .collect();
+        let mut pending = stream::iter(inputs)
+            .map(|(index, addr)| {
+                let config = config.clone();
+                async move { (index, probe::probe(addr, &config).await) }
+            })
+            .buffer_unordered(IDENTIFY_CONCURRENCY);
+        let mut done = 0;
+        loop {
+            let next = tokio::select! {
+                biased;
+                () = cancel.cancelled() => { cancelled = true; break; }
+                next = pending.next() => next,
+            };
+            let Some((index, result)) = next else { break };
+            if let Some(service) = services.get_mut(index) {
+                service.apply(result);
+                emit(PortScanEvent::Port {
+                    service: Box::new(service.clone()),
+                });
+            }
+            done += 1;
+            emit(PortScanEvent::Progress {
+                phase: PortScanPhase::Identify,
+                done,
+                total,
+            });
+        }
+    }
+
+    services.sort_by_key(|s| {
+        (
+            s.ip.parse::<Ipv4Addr>().map(u32::from).unwrap_or(u32::MAX),
+            s.port,
+        )
+    });
+    Ok((services, cancelled || cancel.is_cancelled()))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::portscan::rules::Confidence;
+
+    async fn ssh_server() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let _ = s.write_all(b"SSH-2.0-OpenSSH_9.6p1\r\n").await;
+            }
+        });
+        port
+    }
+
+    fn options(ports: String) -> PortScanOptions {
+        PortScanOptions {
+            profile: PortProfile::Custom { ports },
+            known_hosts_only: false,
+            identify: true,
+            concurrency: 32,
+            rate_per_second: 1_000,
+            timeout_ms: 1_000,
+        }
+    }
+
+    #[tokio::test]
+    async fn scans_identifies_and_saves() {
+        let store = Store::in_memory().await.unwrap();
+        let port = ssh_server().await;
+        let mut events = Vec::new();
+        let summary = scan_ports(
+            "127.0.0.1",
+            &options(port.to_string()),
+            false,
+            &store,
+            &CancellationToken::new(),
+            |e| events.push(e),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.services.len(), 1);
+        let ssh = &summary.services[0];
+        assert_eq!(ssh.port, port);
+        assert_eq!(ssh.service.product.as_deref(), Some("OpenSSH"));
+        assert_eq!(ssh.service.confidence, Confidence::High);
+        assert!(matches!(
+            events.first(),
+            Some(PortScanEvent::Started {
+                hosts: 1,
+                ports: 1,
+                ..
+            })
+        ));
+        assert!(matches!(
+            events.last(),
+            Some(PortScanEvent::Finished {
+                open_ports: 1,
+                cancelled: false,
+                ..
+            })
+        ));
+
+        let saved = store.scan_services(summary.scan_id).await.unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].service.version.as_deref(), Some("9.6p1"));
+        let last = store.last_scan(PORT_SCAN_KIND).await.unwrap().unwrap();
+        assert_eq!(last.status, ScanStatus::Completed);
+    }
+
+    #[tokio::test]
+    async fn rejects_too_many_probes_and_public_ranges() {
+        let store = Store::in_memory().await.unwrap();
+        let cancel = CancellationToken::new();
+        let big = PortScanOptions {
+            profile: PortProfile::Custom {
+                ports: "1-65535".into(),
+            },
+            known_hosts_only: false,
+            ..Default::default()
+        };
+        let err = scan_ports("10.0.0.0/24", &big, false, &store, &cancel, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "scope.too_many_probes");
+
+        let err = scan_ports(
+            "8.8.8.8",
+            &PortScanOptions::default(),
+            false,
+            &store,
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "scope.requires_confirmation");
+
+        let err = scan_ports(
+            "127.0.0.1",
+            &options("0".into()),
+            false,
+            &store,
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "scope.invalid_ports");
+        assert!(store.last_scan(PORT_SCAN_KIND).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn known_hosts_only_uses_last_discovery() {
+        let store = Store::in_memory().await.unwrap();
+        let target = ScanTarget::parse("192.168.1.0/24").unwrap();
+        // No discovery yet: the whole range.
+        assert_eq!(
+            select_hosts(&target, true, &store).await.unwrap().len(),
+            254
+        );
+
+        let d = store
+            .begin_scan("discovery", "192.168.1.0/24", "standard", "{}")
+            .await
+            .unwrap();
+        for last in [1, 20] {
+            store
+                .save_host(
+                    d,
+                    &crate::discovery::Host::new(Ipv4Addr::new(192, 168, 1, last)),
+                )
+                .await
+                .unwrap();
+        }
+        let hosts = select_hosts(&target, true, &store).await.unwrap();
+        assert_eq!(
+            hosts,
+            vec![
+                Ipv4Addr::new(192, 168, 1, 1),
+                Ipv4Addr::new(192, 168, 1, 20)
+            ]
+        );
+        assert_eq!(
+            select_hosts(&target, false, &store).await.unwrap().len(),
+            254
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelled_scan_is_saved_as_cancelled() {
+        let store = Store::in_memory().await.unwrap();
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let summary = scan_ports(
+            "127.0.0.1",
+            &options("1-1000".into()),
+            false,
+            &store,
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert!(summary.cancelled);
+        let last = store.last_scan(PORT_SCAN_KIND).await.unwrap().unwrap();
+        assert_eq!(last.status, ScanStatus::Cancelled);
+    }
+}

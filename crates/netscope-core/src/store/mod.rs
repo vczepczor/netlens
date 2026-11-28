@@ -15,6 +15,8 @@ use thiserror::Error;
 
 use crate::discovery::{DiscoverySource, Host, HostService};
 
+mod services;
+
 #[derive(Debug, Error)]
 pub enum StoreError {
     #[error("database error: {0}")]

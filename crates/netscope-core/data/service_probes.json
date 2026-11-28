@@ -72,6 +72,7 @@
     { "id": "miniupnpd", "source": "httpServer", "pattern": "MiniUPnPd/([\\d.]+)", "service": "upnp", "product": "MiniUPnPd", "version": "$1" },
     { "id": "upnp", "source": "httpServer", "pattern": "UPnP/([\\d.]+)", "service": "upnp", "version": "$1" },
     { "id": "cupsd", "source": "httpServer", "pattern": "^CUPS/([\\d.]+)", "service": "ipp", "product": "CUPS", "version": "$1" },
-    { "id": "plex", "source": "httpServer", "pattern": "Plex", "service": "http", "product": "Plex Media Server" }
+    { "id": "plex", "source": "httpServer", "pattern": "Plex", "service": "http", "product": "Plex Media Server" },
+    { "id": "airtunes", "source": "httpServer", "pattern": "^AirTunes/([\\d.]+)", "service": "airplay", "product": "AirPlay (AirTunes)", "version": "$1" }
   ]
 }

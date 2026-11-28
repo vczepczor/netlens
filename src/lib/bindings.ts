@@ -30,6 +30,15 @@ export const commands = {
 	startDiscovery: (target: string, options: DiscoveryOptions, confirmPublic: boolean, onEvent: Channel<DiscoveryEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_discovery", { target, options, confirmPublic, onEvent }, _options),
 	/**  The most recent discovery saved in the database, if any. */
 	lastDiscovery: (options?: InvokeOptions) => __TAURI_INVOKE<DiscoveryResult | null>("last_discovery", undefined, options),
+	/**
+	 *  Start a TCP port scan. Returns the operation id; events arrive on
+	 *  `on_event`. Scope errors are returned directly.
+	 */
+	startPortScan: (target: string, options: PortScanOptions, confirmPublic: boolean, onEvent: Channel<PortScanEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_port_scan", { target, options, confirmPublic, onEvent }, _options),
+	/**  The most recent port scan saved in the database, if any. */
+	lastPortScan: (options?: InvokeOptions) => __TAURI_INVOKE<PortScanResult | null>("last_port_scan", undefined, options),
+	/**  All known services of the host at `ip` (from every port scan). */
+	hostServices: (ip: string, options?: InvokeOptions) => __TAURI_INVOKE<PortService[]>("host_services", { ip }, options),
 };
 
 /* Types */
@@ -42,6 +51,34 @@ export type AppInfo = {
 	/**  Current privilege mode. */
 	privilegeMode: PrivilegeMode,
 };
+
+export type CertificateInfo = {
+	subject: string,
+	commonName: string | null,
+	issuer: string,
+	/**  DNS names and IP addresses from the Subject Alternative Name extension. */
+	subjectAltNames: string[],
+	notBeforeMs: number | null,
+	notAfterMs: number | null,
+	/**  Days until expiry (negative = already expired). */
+	daysLeft: number,
+	expired: boolean,
+	selfSigned: boolean,
+	signatureAlgorithm: string,
+	/**  e.g. "RSA 2048" or "EC 256". */
+	publicKey: string,
+	serial: string,
+	sha256Fingerprint: string,
+};
+
+/**  How sure we are about the identified service. */
+export type Confidence = 
+/**  Guessed from the port number only. */
+"low" | 
+/**  The protocol answered, but no product version was read. */
+"medium" | 
+/**  Product and version read from the service's own banner/header. */
+"high";
 
 export type DiscoveryEvent = { type: "started"; scanId: number; target: string; total: number } | { type: "progress"; phase: DiscoveryPhase; done: number; total: number } | 
 /**  A host was found or its information changed (replace by `ip`). */
@@ -168,6 +205,12 @@ export type HostService = {
 	detail: string | null,
 };
 
+export type HttpInfo = {
+	status: number,
+	server: string | null,
+	title: string | null,
+};
+
 /**  An IP address with its prefix length (e.g. `192.168.1.10/24`). */
 export type IpWithPrefix = {
 	address: string,
@@ -233,6 +276,57 @@ export type PingOptions = {
 	method: PingMethod,
 };
 
+export type PortProfile = 
+/**  ~150 well-known services. */
+{ kind: "common" } | 
+/**  Ports 1–1024 plus the common list (~1 150 ports). */
+{ kind: "extended" } | 
+/**  User list such as `22,80,443,8000-8100`. */
+{ kind: "custom"; ports: string };
+
+export type PortScanEvent = { type: "started"; scanId: number; target: string; hosts: number; ports: number } | { type: "progress"; phase: PortScanPhase; done: number; total: number } | 
+/**  An open port was found or identified (replace by ip+port). */
+{ type: "port"; service: PortService } | { type: "finished"; scanId: number; openPorts: number; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
+
+export type PortScanOptions = {
+	profile: PortProfile,
+	/**
+	 *  Only scan addresses found by the last device discovery (if any of
+	 *  them lie in the range); otherwise every address of the range.
+	 */
+	knownHostsOnly: boolean,
+	/**  Read banners, try HTTP and TLS on open ports. */
+	identify: boolean,
+	concurrency: number,
+	ratePerSecond: number,
+	timeoutMs: number,
+};
+
+export type PortScanPhase = "connect" | "identify" | "saving";
+
+/**  The last saved port scan with its open ports. */
+export type PortScanResult = {
+	scan: ScanRecord,
+	services: PortService[],
+};
+
+/**  One open TCP port and what runs on it. */
+export type PortService = {
+	ip: string,
+	port: number,
+	/**  Always `tcp` for now. */
+	protocol: string,
+	/**  Connect time when the port was found open. */
+	rttMs: number | null,
+	service: ServiceInfo,
+	banner: string | null,
+	http: HttpInfo | null,
+	tls: TlsInfo | null,
+	/**  Unix time in ms; filled in when loaded from the database. */
+	firstSeenMs: number | null,
+	lastSeenMs: number | null,
+};
+
 /**
  *  Privilege level the engine runs with.
  * 
@@ -256,6 +350,16 @@ export type ScanRecord = {
 
 export type ScanStatus = "running" | "completed" | "cancelled" | "failed";
 
+export type ServiceInfo = {
+	/**  Short service name, e.g. `ssh`, `http`, `smb`. */
+	name: string | null,
+	product: string | null,
+	version: string | null,
+	confidence: Confidence,
+	/**  Rule that matched (for transparency), if any. */
+	rule: string | null,
+};
+
 export type SuggestedTarget = {
 	/**  CIDR, e.g. `192.168.1.0/24`. */
 	cidr: string,
@@ -265,6 +369,16 @@ export type SuggestedTarget = {
 	isDefault: boolean,
 	/**  The range is private/local (no confirmation needed). */
 	isLocal: boolean,
+};
+
+export type TlsInfo = {
+	/**  "TLS 1.3" / "TLS 1.2". */
+	version: string,
+	cipherSuite: string,
+	chainLength: number,
+	certificate: CertificateInfo | null,
+	/**  `None` = trusted by the operating system. */
+	trustProblem: TrustProblem | null,
 };
 
 export type TraceEvent = { type: "started"; target: string; address: string; maxHops: number } | { type: "hop"; hop: TraceHop } | { type: "finished"; reached: boolean; cancelled: boolean } | 
@@ -290,3 +404,10 @@ export type TracerouteOptions = {
 	/**  Look up hostnames (PTR) of the hops. */
 	resolveHostnames: boolean,
 };
+
+/**  Why the OS does not trust the certificate. */
+export type TrustProblem = 
+/**  Not issued by a trusted CA (typical for self-signed device certificates). */
+"unknownIssuer" | "expired" | "notYetValid" | 
+/**  Valid, but not for the name/IP we connected to. */
+"nameMismatch" | "revoked" | "other";

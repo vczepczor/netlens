@@ -4,3 +4,4 @@
 pub mod app;
 pub mod diag;
 pub mod discovery;
+pub mod portscan;

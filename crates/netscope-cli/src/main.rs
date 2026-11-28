@@ -9,6 +9,7 @@ use netscope_core::discovery::{
     self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, NetworkSources,
 };
 use netscope_core::platform;
+use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions};
 use netscope_core::scope::ScanTarget;
 use netscope_core::store::Store;
 use tokio_util::sync::CancellationToken;
@@ -88,6 +89,35 @@ enum Command {
         #[arg(long, default_value_t = 200)]
         rate: u32,
     },
+    /// Scan TCP ports and identify services (CIDR, range or single IP).
+    Ports {
+        target: String,
+        #[arg(long, value_enum, default_value_t = ProfileArg::Common)]
+        profile: ProfileArg,
+        /// Custom port list, e.g. 22,80,8000-8100 (overrides --profile).
+        #[arg(long)]
+        ports: Option<String>,
+        /// Scan every address of the range, not only hosts from the last discovery.
+        #[arg(long)]
+        all_hosts: bool,
+        /// Only find open ports; skip banners/HTTP/TLS.
+        #[arg(long)]
+        no_identify: bool,
+        #[arg(long)]
+        confirm_public: bool,
+        /// SQLite database (needed for --all-hosts=false to know discovered hosts).
+        #[arg(long)]
+        db: Option<std::path::PathBuf>,
+        /// Connections started per second (1–1000).
+        #[arg(long, default_value_t = 300)]
+        rate: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ProfileArg {
+    Common,
+    Extended,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -119,8 +149,12 @@ impl From<RecordArg> for DnsRecordType {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new(
+                    // An untrusted certificate is a finding, not an error.
+                    "warn,rustls_platform_verifier=off",
+                )
+            }),
         )
         .init();
 
@@ -198,6 +232,30 @@ async fn main() -> anyhow::Result<()> {
                 ..Default::default()
             };
             run_discover(target, options, confirm_public, db, &cancel).await?;
+        }
+        Command::Ports {
+            target,
+            profile,
+            ports,
+            all_hosts,
+            no_identify,
+            confirm_public,
+            db,
+            rate,
+        } => {
+            let profile = match (ports, profile) {
+                (Some(ports), _) => PortProfile::Custom { ports },
+                (None, ProfileArg::Common) => PortProfile::Common,
+                (None, ProfileArg::Extended) => PortProfile::Extended,
+            };
+            let options = PortScanOptions {
+                profile,
+                known_hosts_only: !all_hosts,
+                identify: !no_identify,
+                rate_per_second: rate,
+                ..Default::default()
+            };
+            run_ports(&target, options, confirm_public, db, &cancel).await?;
         }
     }
     Ok(())
@@ -297,6 +355,91 @@ async fn run_discover(
         }
     }
     println!("(* = randomized/private MAC)");
+    Ok(())
+}
+
+async fn run_ports(
+    target: &str,
+    options: PortScanOptions,
+    confirm_public: bool,
+    db: Option<std::path::PathBuf>,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    let store = match db {
+        Some(path) => Store::open(&path).await?,
+        None => Store::in_memory().await?,
+    };
+    let summary = netscope_core::portscan::scan_ports(
+        target,
+        &options,
+        confirm_public,
+        &store,
+        cancel,
+        |event| match event {
+            PortScanEvent::Started {
+                target,
+                hosts,
+                ports,
+                ..
+            } => {
+                println!("Scanning {target}: {hosts} host(s) x {ports} port(s)…");
+            }
+            PortScanEvent::Finished {
+                open_ports,
+                cancelled,
+                ..
+            } => {
+                println!(
+                    "{open_ports} open port(s){}",
+                    if cancelled { " (cancelled)" } else { "" }
+                );
+            }
+            _ => {}
+        },
+    )
+    .await?;
+
+    let (h_ip, h_port, h_service, h_product, h_conf) =
+        ("IP", "PORT", "SERVICE", "PRODUCT / VERSION", "CONFIDENCE");
+    println!("{h_ip:<16} {h_port:<6} {h_service:<14} {h_product:<34} {h_conf}");
+    for s in &summary.services {
+        let product = [s.service.product.as_deref(), s.service.version.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!(
+            "{:<16} {:<6} {:<14} {:<34} {:?}",
+            s.ip,
+            s.port,
+            s.service.name.as_deref().unwrap_or("?"),
+            truncate(if product.is_empty() { "-" } else { &product }, 33),
+            s.service.confidence
+        );
+        if let Some(http) = &s.http
+            && let Some(title) = &http.title
+        {
+            println!("{:<23} title: {title}", "");
+        }
+        if let Some(tls) = &s.tls {
+            let cert = tls.certificate.as_ref();
+            println!(
+                "{:<23} {} | {} | expires in {} days{}{}",
+                "",
+                tls.version,
+                cert.and_then(|c| c.common_name.as_deref()).unwrap_or("?"),
+                cert.map_or(0, |c| c.days_left),
+                if cert.is_some_and(|c| c.self_signed) {
+                    " | self-signed"
+                } else {
+                    ""
+                },
+                tls.trust_problem
+                    .map(|p| format!(" | not trusted: {p:?}"))
+                    .unwrap_or_default(),
+            );
+        }
+    }
     Ok(())
 }
 
