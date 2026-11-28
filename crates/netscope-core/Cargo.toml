@@ -35,6 +35,7 @@ regex = { workspace = true }
 roxmltree = { workspace = true }
 reqwest = { workspace = true }
 jiff = { workspace = true }
+minijinja = { workspace = true }
 
 # Socket options tokio does not expose (multicast interface, ICMP sockets).
 socket2 = { workspace = true }

@@ -280,9 +280,27 @@ and Reports screen, (4) PDF via printing the HTML – one commit each.
       neutralised; labels in `data/report_texts.json` (test: every enum
       value has a label); CLI `report`; verified on the real database
       (scan 11, 192.168.33.1: 3 findings, diff against scan 9)
-- [ ] Step 2 – HTML report (minijinja template, print styles)
+- [x] Step 2 – HTML report: `templates/report.html` rendered with
+      `minijinja` 3.1 (Apache-2.0, `serde` feature); one self-contained file
+      – inline CSS, no scripts, no external resources, own CSP
+      `default-src 'none'`; HTML escaping always on (tests: hostile banner,
+      HTTP title and evidence stay text), `SemiStrict` undefined handling so
+      a misspelt label fails the tests; sections: scan details, risk summary
+      with the riskiest devices, findings (severity, KEV, confidence, status,
+      evidence, notes, CVEs, remediation, references), devices, open ports
+      with TLS/certificate, changes since the previous scan, notes
+      (confidence, redaction, legal); Czech dates and decimal commas; A4
+      print styles (`@page`, repeated table headers, no split findings);
+      CLI `report --format html`; checked in headless Chrome on the real
+      database (scan 11: 5 A4 pages when printed)
 - [ ] Step 3 – Tauri commands (save dialog from Rust) and Reports screen
 - [ ] Step 4 – PDF (print the HTML in a separate window)
+
+Known limitations / follow-ups:
+
+- [ ] Finding notes are generated at scan time and may quote the SSH
+      identification line even when banners are left out (product and
+      version are shown in the report anyway)
 
 ## M7 – Extended mode
 

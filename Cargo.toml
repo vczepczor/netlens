@@ -55,6 +55,11 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 # is unmaintained (RUSTSEC-2026-0543). License: Unlicense OR MIT (we use MIT).
 jiff = "1"
 
+# HTML report template (M6) with automatic HTML escaping – banners and
+# certificate fields come from scanned devices and must never become markup.
+# License: Apache-2.0. `serde` passes the report structure to the template.
+minijinja = { version = "3.1", features = ["serde"] }
+
 
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }

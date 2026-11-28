@@ -1,9 +1,10 @@
 //! Report export (M6): one [`Report`] built from the database, rendered as
-//! JSON or CSV (HTML and PDF follow). Building a report only reads the
-//! database – it never touches the network.
+//! JSON, CSV or HTML (PDF = the HTML printed by the desktop app). Building
+//! a report only reads the database – it never touches the network.
 
 pub mod build;
 pub mod csv;
+pub mod html;
 pub mod model;
 pub mod texts;
 
@@ -23,8 +24,8 @@ pub enum ReportError {
     NoScan,
     #[error("scan {0} is still running")]
     Running(u32),
-    #[error("report could not be serialized: {0}")]
-    Serialize(String),
+    #[error("report could not be rendered: {0}")]
+    Render(String),
 }
 
 impl ReportError {
@@ -33,14 +34,14 @@ impl ReportError {
             ReportError::NotFound(_) => "report.not_found",
             ReportError::NoScan => "report.no_scan",
             ReportError::Running(_) => "report.scan_running",
-            ReportError::Serialize(_) => "report.render",
+            ReportError::Render(_) => "report.render",
         }
     }
 }
 
 /// The report as pretty-printed JSON (UTF-8, no byte order mark).
 pub fn render_json(report: &Report) -> Result<String, ReportError> {
-    serde_json::to_string_pretty(report).map_err(|e| ReportError::Serialize(e.to_string()))
+    serde_json::to_string_pretty(report).map_err(|e| ReportError::Render(e.to_string()))
 }
 
 #[cfg(test)]

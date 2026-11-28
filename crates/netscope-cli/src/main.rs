@@ -180,6 +180,7 @@ enum Command {
 enum FormatArg {
     Json,
     Csv,
+    Html,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -838,6 +839,7 @@ async fn run_report(
     let content = match format {
         FormatArg::Json => report::render_json(&report)?,
         FormatArg::Csv => report::csv::render(&report, dataset),
+        FormatArg::Html => report::html::render(&report)?,
     };
     match out {
         Some(path) => {

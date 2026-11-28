@@ -1,0 +1,369 @@
+<!doctype html>
+{#- NetScope HTML report (minijinja). Everything is HTML-escaped
+    automatically: banners, page titles and certificate fields come from
+    scanned devices. No scripts, no external resources – the same file is
+    printed to PDF. Labels: `t[...]` from data/report_texts.json. -#}
+{%- set ports_scan = report.scan.kind == "ports" -%}
+{%- set r = report -%}
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="{{ r.generator }}">
+<title>{{ t["html.titlePorts"] if ports_scan else t["html.titleDiscovery"] }} – {{ r.scan.target }}</title>
+<style>
+  :root {
+    --ink: #1c2430; --muted: #5b6676; --line: #dde2e8; --soft: #f4f6f9;
+    --accent: #0f5c8c;
+    --critical: #8e1020; --high: #c2410c; --medium: #a16207; --low: #1d5fa8; --info: #5b6676;
+    --ok: #1f7a4d;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0 auto; max-width: 1040px; padding: 32px 40px 48px;
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink); background: #fff;
+  }
+  h1 { font-size: 26px; line-height: 1.2; margin: 4px 0 2px; letter-spacing: -0.01em; }
+  h2 {
+    font-size: 18px; margin: 36px 0 12px; padding-bottom: 6px;
+    border-bottom: 2px solid var(--ink); break-after: avoid;
+  }
+  h3 { font-size: 15px; margin: 18px 0 8px; break-after: avoid; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .mono, code { font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 12px; }
+  code { overflow-wrap: anywhere; }
+
+  header.report { border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+  .brand { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 24px; margin-top: 14px; }
+  .meta div { font-size: 13px; }
+  .meta span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .warning { margin-top: 12px; padding: 8px 12px; border-left: 4px solid var(--medium); background: #fdf6e7; }
+
+  .summary { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+  .score { border: 1px solid var(--line); border-radius: 8px; padding: 16px; text-align: center; }
+  .score .value { font-size: 48px; font-weight: 700; line-height: 1; }
+  .score .level { margin-top: 6px; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .tile b { display: block; font-size: 22px; line-height: 1.2; }
+  .tile span { font-size: 12px; color: var(--muted); }
+  .facts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+
+  .sev { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
+  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); } .sev-info { background: var(--info); }
+  .txt-critical { color: var(--critical); } .txt-high { color: var(--high); } .txt-medium { color: var(--medium); }
+  .txt-low { color: var(--low); } .txt-none, .txt-info { color: var(--ok); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .tag.kev { border-color: var(--critical); color: var(--critical); font-weight: 600; }
+
+  .finding { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 6px; padding: 12px 16px; margin: 12px 0; break-inside: avoid; }
+  .finding.bar-critical { border-left-color: var(--critical); } .finding.bar-high { border-left-color: var(--high); }
+  .finding.bar-medium { border-left-color: var(--medium); } .finding.bar-low { border-left-color: var(--low); }
+  .finding.bar-info { border-left-color: var(--info); }
+  .finding h3 { margin: 6px 0 4px; }
+  .finding .where { font-size: 13px; color: var(--muted); }
+  .finding .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 10px; }
+  .finding dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 4px 0; font-size: 13px; }
+  .finding dt { color: var(--muted); }
+  .finding dd { margin: 0; overflow-wrap: anywhere; }
+  .remediation { margin-top: 10px; padding: 8px 12px; background: var(--soft); border-radius: 4px; }
+  .refs { margin: 4px 0 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { display: table-header-group; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--ink); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; overflow-wrap: anywhere; }
+  tr { break-inside: avoid; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .sub { display: block; font-size: 12px; color: var(--muted); }
+  .banner { display: block; margin-top: 3px; color: var(--muted); max-height: 4.5em; overflow: hidden; }
+
+  ul.changes { margin: 4px 0 0; padding-left: 20px; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  footer ul { margin: 6px 0; padding-left: 18px; }
+
+  @page { size: A4; margin: 14mm 12mm; }
+  @media print {
+    body { max-width: none; padding: 0; font-size: 12px; }
+    h2 { margin-top: 24px; }
+    .finding, .tile, .score { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+
+{#- ---------- helpers ---------- #}
+{%- macro sev(s) -%}<span class="sev sev-{{ s }}">{{ t["severity." ~ s] }}</span>{%- endmacro -%}
+{%- macro host_label(ip, name) -%}<span class="mono">{{ ip }}</span>{% if name %}<span class="sub">{{ name }}</span>{% endif %}{%- endmacro -%}
+{%- macro service_label(s) -%}{{ [s.name, s.product, s.version] | select | join(" ") or "—" }}{%- endmacro -%}
+
+<header class="report">
+  <div class="brand">NetScope</div>
+  <h1>{{ t["html.titlePorts"] if ports_scan else t["html.titleDiscovery"] }}</h1>
+  <div class="muted">{{ r.scan.target }}</div>
+  <div class="meta">
+    <div><span>{{ t["html.scanKind"] }}</span>{{ t["scanKind." ~ r.scan.kind] }} ({{ t["html.scanId"] }} {{ r.scan.id }})</div>
+    <div><span>{{ t["html.started"] }}</span>{{ r.scan.startedMs | datetime }}</div>
+    <div><span>{{ t["html.duration"] }}</span>{{ duration or "—" }}</div>
+    <div><span>{{ t["html.scanStatus"] }}</span>{{ t["scanStatus." ~ r.scan.status] }}</div>
+    <div><span>{{ t["html.privilegeMode"] }}</span>{{ t["privilegeMode." ~ r.scan.privilegeMode] }}</div>
+    <div><span>{{ t["html.generated"] }}</span>{{ r.generatedMs | datetime }}</div>
+  </div>
+  {%- if r.scan.status != "completed" %}
+  <p class="warning">{{ t["scanStatus." ~ r.scan.status] }}</p>
+  {%- endif %}
+</header>
+
+{#- ---------- summary (port scans) ---------- #}
+{%- if r.summary %}
+{%- set s = r.summary %}
+<section>
+  <h2>{{ t["html.summary"] }}</h2>
+  <div class="summary">
+    <div class="score">
+      <div class="small muted">{{ t["html.riskScore"] }}</div>
+      <div class="value txt-{{ s.level }}">{{ s.score }}</div>
+      <div class="small muted">{{ t["html.riskOf"] }}</div>
+      <div class="level txt-{{ s.level }}">{{ t["riskLevel." ~ s.level] }}</div>
+    </div>
+    <div>
+      <div class="tiles">
+        {%- for level in ["critical", "high", "medium", "low", "info"] %}
+        <div class="tile"><b class="txt-{{ level }}">{{ s.counts[level] }}</b><span>{{ t["severity." ~ level] }}</span></div>
+        {%- endfor %}
+      </div>
+      <div class="facts">
+        <span>{{ t["html.openFindings"] }}: <b>{{ s.open }}</b></span>
+        <span>{{ t["html.kevFindings"] }}: <b>{{ s.kev }}</b></span>
+        <span>{{ t["html.ignored"] }}: <b>{{ s.ignored }}</b></span>
+        <span>{{ t["html.resolved"] }}: <b>{{ s.resolved }}</b></span>
+        <span>{{ t["html.devicesCount"] }}: <b>{{ r.hosts | length }}</b></span>
+        <span>{{ t["html.openPortsCount"] }}: <b>{{ r.services | length }}</b></span>
+      </div>
+      {%- if s.open == 0 %}
+      <p>{{ t["html.noOpenFindings"] }}</p>
+      {%- endif %}
+      <p class="small muted">{{ t["html.riskExplain"] }}</p>
+    </div>
+  </div>
+  {%- if s.hosts %}
+  <h3>{{ t["html.riskiestDevices"] }}</h3>
+  <table>
+    <thead><tr>
+      <th>{{ t["html.device"] }}</th><th class="num">{{ t["col.riskScore"] }}</th><th>{{ t["col.riskLevel"] }}</th>
+      {%- for level in ["critical", "high", "medium", "low"] %}<th class="num">{{ t["severity." ~ level] }}</th>{% endfor %}
+    </tr></thead>
+    <tbody>
+    {%- for h in s.hosts[:10] %}
+      <tr>
+        <td>{{ host_label(h.ip, host_names[h.ip]) }}</td>
+        <td class="num"><b>{{ h.score }}</b></td>
+        <td class="txt-{{ h.level }}">{{ t["riskLevel." ~ h.level] }}</td>
+        {%- for level in ["critical", "high", "medium", "low"] %}<td class="num">{{ h.counts[level] or "" }}</td>{% endfor %}
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{#- ---------- findings ---------- #}
+{%- if ports_scan %}
+<section>
+  <h2>{{ t["html.findings"] }} ({{ r.findings | length }})</h2>
+  {%- if not r.options.includeInactiveFindings %}
+  <p class="small muted">{{ t["html.inactiveHidden"] }}</p>
+  {%- endif %}
+  {%- for f in r.findings %}
+  <article class="finding bar-{{ f.severity }}">
+    <div>
+      {{ sev(f.severity) }}
+      {%- if f.kev %} <span class="tag kev">{{ t["html.kevBadge"] }}</span>{% endif %}
+      <span class="tag">{{ t["html.confidenceLabel"] }}: {{ t["confidence." ~ f.confidence] }}</span>
+      <span class="tag">{{ t["html.statusLabel"] }}: {{ t["status." ~ f.status] }}</span>
+    </div>
+    <h3>{{ f.title }}</h3>
+    <div class="where"><span class="mono">{{ f.hostIp }}{% if f.port %}:{{ f.port }}{% endif %}</span>{% if host_names[f.hostIp] %} · {{ host_names[f.hostIp] }}{% endif %}</div>
+    {%- if f.description %}
+    <p>{{ f.description }}</p>
+    {%- endif %}
+    {%- if f.evidence %}
+    <div class="label">{{ t["html.evidence"] }}</div>
+    <dl>
+      {%- for e in f.evidence %}
+      <dt>{{ t["evidence." ~ e.key] }}</dt><dd>{{ e.value }}</dd>
+      {%- endfor %}
+    </dl>
+    {%- endif %}
+    {%- if f.noteTexts %}
+    <div class="label">{{ t["html.notes"] }}</div>
+    {%- for n in f.noteTexts %}<p class="small">{{ n }}</p>{% endfor %}
+    {%- endif %}
+    {%- if f.cveIds %}
+    <div class="label">{{ t["html.cves"] }} ({{ f.cveIds | length }})</div>
+    <p class="mono small">{{ f.cveIds[:24] | join(", ") }}{% if f.cveIds | length > 24 %} {{ t["html.moreCves"] | replace("{n}", (f.cveIds | length - 24) | string) }}{% endif %}</p>
+    {%- endif %}
+    {%- if f.remediation %}
+    <div class="remediation"><b>{{ t["html.remediation"] }}:</b> {{ f.remediation }}</div>
+    {%- endif %}
+    {%- if f.references %}
+    <div class="label">{{ t["html.references"] }}</div>
+    <ul class="refs">
+      {%- for link in f.references %}<li><a href="{{ link }}" rel="noreferrer">{{ link }}</a></li>{% endfor %}
+    </ul>
+    {%- endif %}
+  </article>
+  {%- else %}
+  <p>{{ t["html.findingsNone"] }}</p>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{#- ---------- devices ---------- #}
+<section>
+  <h2>{{ t["html.devices"] }} ({{ r.hosts | length }})</h2>
+  {%- if r.hosts %}
+  <table>
+    <thead><tr>
+      <th>{{ t["col.ip"] }}</th><th>{{ t["col.mac"] }}</th><th>{{ t["col.vendor"] }}</th>
+      {%- if ports_scan %}
+      <th>{{ t["col.openPorts"] }}</th><th class="num">{{ t["col.riskScore"] }}</th>
+      {%- else %}
+      <th>{{ t["col.sources"] }}</th><th class="num">{{ t["col.latencyMs"] }}</th>
+      {%- endif %}
+    </tr></thead>
+    <tbody>
+    {%- for h in r.hosts %}
+      <tr>
+        <td>{{ host_label(h.ip, h.name) }}</td>
+        <td class="mono">{{ h.mac or "—" }}{% if h.randomMac %}<span class="sub">{{ t["col.randomMac"] }}</span>{% endif %}</td>
+        <td>{{ h.vendor or "—" }}</td>
+        {%- if ports_scan %}
+        <td class="mono">{{ h.openPorts | join(", ") }}</td>
+        <td class="num">{% if h.risk %}<span class="txt-{{ h.risk.level }}"><b>{{ h.risk.score }}</b></span>{% else %}0{% endif %}</td>
+        {%- else %}
+        <td>{% for src in h.sources %}{{ t["source." ~ src] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        <td class="num">{{ h.latencyMs | num }}</td>
+        {%- endif %}
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p>{{ t["html.devicesNone"] }}</p>
+  {%- endif %}
+</section>
+
+{#- ---------- services (port scans) ---------- #}
+{%- if ports_scan %}
+<section>
+  <h2>{{ t["html.services"] }} ({{ r.services | length }})</h2>
+  {%- if r.services %}
+  <table>
+    <thead><tr>
+      <th>{{ t["html.device"] }}</th><th class="num">{{ t["col.port"] }}</th><th>{{ t["col.service"] }}</th>
+      <th>{{ t["col.confidence"] }}</th><th>{{ t["html.tls"] }}</th>
+    </tr></thead>
+    <tbody>
+    {%- for s in r.services %}
+      <tr>
+        <td>{{ host_label(s.ip, host_names[s.ip]) }}</td>
+        <td class="num mono">{{ s.port }}/{{ s.protocol }}</td>
+        <td>
+          {{ service_label(s.service) }}
+          {%- if s.http %}<span class="sub">HTTP {{ s.http.status }}{% if s.http.title %} · {{ s.http.title }}{% endif %}</span>{% endif %}
+          {%- if s.banner %}<code class="banner">{{ s.banner }}</code>{% endif %}
+        </td>
+        <td>{{ t["confidence." ~ s.service.confidence] }}</td>
+        <td>
+          {%- if s.tls %}
+          {{ s.tls.version }}{% if s.tls.legacyVersions %} <span class="txt-high">+ {{ s.tls.legacyVersions | join(", ") }}</span>{% endif %}
+          {%- if s.tls.certificate %}
+          <span class="sub">{{ s.tls.certificate.commonName or s.tls.certificate.subject }} · {{ t["html.validUntil"] }} {{ s.tls.certificate.notAfterMs | datetime }}</span>
+          {%- endif %}
+          <span class="sub {% if s.tls.trustProblem %}txt-high{% else %}txt-none{% endif %}">{{ t["trust." ~ s.tls.trustProblem] if s.tls.trustProblem else t["trust.ok"] }}</span>
+          {%- else %}—{% endif %}
+        </td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p>{{ t["html.servicesNone"] }}</p>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{#- ---------- changes ---------- #}
+{%- if r.diff %}
+{%- set d = r.diff %}
+<section>
+  <h2>{{ t["html.changes"] }}</h2>
+  {%- if not d.base %}
+  <p>{{ t["html.changesNoBase"] }}</p>
+  {%- else %}
+  <p class="muted">{{ t["html.changesBase"] | replace("{id}", d.base.id | string) | replace("{date}", d.base.startedMs | datetime) }}</p>
+  {%- if not d.removalsKnown %}
+  <p class="small muted">{{ t["html.changesPartial"] }}</p>
+  {%- endif %}
+  {%- set any = d.addedHosts or d.missingHosts or d.movedHosts or d.openedPorts or d.closedPorts or d.changedServices or d.newFindings or d.resolvedFindings %}
+  {%- if not any %}
+  <p>{{ t["html.changesNone"] }}</p>
+  {%- endif %}
+  {%- for key, items in [("html.addedHosts", d.addedHosts), ("html.missingHosts", d.missingHosts)] if items %}
+  <h3>{{ t[key] }} ({{ items | length }})</h3>
+  <ul class="changes">
+    {%- for h in items %}<li><span class="mono">{{ h.ip }}</span>{% if h.name %} · {{ h.name }}{% endif %}{% if h.vendor %} · {{ h.vendor }}{% endif %}{% if h.mac %} · <span class="mono">{{ h.mac }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {%- endfor %}
+  {%- if d.movedHosts %}
+  <h3>{{ t["html.movedHosts"] }} ({{ d.movedHosts | length }})</h3>
+  <ul class="changes">
+    {%- for m in d.movedHosts %}<li><span class="mono">{{ m.fromIp }} → {{ m.toIp }}</span>{% if m.name %} · {{ m.name }}{% endif %}{% if m.mac %} · <span class="mono">{{ m.mac }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {%- endif %}
+  {%- for key, items in [("html.openedPorts", d.openedPorts), ("html.closedPorts", d.closedPorts)] if items %}
+  <h3>{{ t[key] }} ({{ items | length }})</h3>
+  <ul class="changes">
+    {%- for p in items %}<li><span class="mono">{{ p.ip }}:{{ p.port }}/{{ p.protocol }}</span> · {{ service_label(p.service) }}</li>{% endfor %}
+  </ul>
+  {%- endfor %}
+  {%- if d.changedServices %}
+  <h3>{{ t["html.changedServices"] }} ({{ d.changedServices | length }})</h3>
+  <ul class="changes">
+    {%- for c in d.changedServices %}<li><span class="mono">{{ c.ip }}:{{ c.port }}/{{ c.protocol }}</span> · {{ service_label(c.before) }} → {{ service_label(c.after) }}</li>{% endfor %}
+  </ul>
+  {%- endif %}
+  {%- for key, items in [("html.newFindings", d.newFindings), ("html.resolvedFindings", d.resolvedFindings)] if items %}
+  <h3>{{ t[key] }} ({{ items | length }})</h3>
+  <ul class="changes">
+    {%- for f in items %}<li>{{ sev(f.severity) }} {{ rule_titles[f.ruleId] or f.ruleId }} · <span class="mono">{{ f.hostIp }}{% if f.port %}:{{ f.port }}{% endif %}</span></li>{% endfor %}
+  </ul>
+  {%- endfor %}
+  {%- endif %}
+</section>
+{%- endif %}
+
+<footer>
+  <b>{{ t["html.reportNotes"] }}</b>
+  <ul>
+    {%- if ports_scan %}<li>{{ t["html.noteConfidence"] }}</li>{% endif %}
+    {%- if r.options.redactMac %}<li>{{ t["html.noteRedacted"] }}</li>{% endif %}
+    {%- if ports_scan and not r.options.includeBanners %}<li>{{ t["html.noteBanners"] }}</li>{% endif %}
+    <li>{{ t["html.noteLegal"] }}</li>
+  </ul>
+  <p>{{ t["html.generatedBy"] | replace("{generator}", r.generator) }} · {{ r.generatedMs | datetime }}</p>
+</footer>
+</body>
+</html>
