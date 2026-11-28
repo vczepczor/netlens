@@ -210,7 +210,8 @@ pub async fn lookup(
                 had_error = true;
             }
         }
-        if client.is_some() && refresh_kev(store, config, force).await?.is_err() {
+        // A forced (manual) refresh downloads KEV itself beforehand.
+        if client.is_some() && refresh_kev(store, config, false).await?.is_err() {
             had_error = true;
         }
     }

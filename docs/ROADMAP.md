@@ -116,7 +116,10 @@ Known limitations / follow-ups:
       7-day cache, KEV refreshed daily; automatic after each port scan
       (setting `cveOnlineLookup`, optional `nvdApiKey`), never fails the scan;
       one `outdated-software-cve` finding per service, at most medium confidence
-- [ ] Risk score, Tauri commands, CLI `findings`
+- [x] Risk score 0–100 per host and network (weights + floor of the most
+      severe finding, KEV ×1.5, low confidence ×0.5); Tauri commands
+      (findings, status, summary, rule catalog, CVE details, data status,
+      cancellable manual refresh); CLI `findings` and `cve-update`
 - [ ] Findings screen with remediation
 
 ## M5 – History and alerts

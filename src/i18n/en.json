@@ -70,6 +70,11 @@
     },
     "store": {
       "database": "Database error. Results could not be saved or loaded."
+    },
+    "security": {
+      "finding_not_found": "The finding no longer exists. Refresh the list.",
+      "invalid_status": "This status cannot be set manually.",
+      "too_many_cves": "Too many vulnerabilities requested at once."
     }
   },
   "myNetwork": {

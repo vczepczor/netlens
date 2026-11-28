@@ -30,6 +30,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::portscan::start_port_scan,
             commands::portscan::last_port_scan,
             commands::portscan::host_services,
+            commands::security::list_findings,
+            commands::security::host_findings,
+            commands::security::set_finding_status,
+            commands::security::security_summary,
+            commands::security::security_rules,
+            commands::security::cve_details,
+            commands::security::vulnerability_data_status,
+            commands::security::start_vulnerability_refresh,
         ])
         .typ::<netscope_core::ErrorPayload>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).

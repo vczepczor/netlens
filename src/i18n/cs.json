@@ -70,6 +70,11 @@
     },
     "store": {
       "database": "Chyba databáze. Výsledky se nepodařilo uložit nebo načíst."
+    },
+    "security": {
+      "finding_not_found": "Nález už neexistuje. Obnovte seznam.",
+      "invalid_status": "Tento stav nelze nastavit ručně.",
+      "too_many_cves": "Najednou bylo vyžádáno příliš mnoho zranitelností."
     }
   },
   "myNetwork": {

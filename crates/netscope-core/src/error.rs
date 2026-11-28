@@ -10,6 +10,7 @@ use thiserror::Error;
 
 use crate::diag::DiagError;
 use crate::scope::ScopeError;
+use crate::security::SecurityError;
 use crate::store::StoreError;
 
 /// Top-level error returned by `netscope-core` APIs.
@@ -21,6 +22,8 @@ pub enum CoreError {
     Diag(#[from] DiagError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error(transparent)]
+    Security(#[from] SecurityError),
 }
 
 impl CoreError {
@@ -30,6 +33,7 @@ impl CoreError {
             CoreError::Scope(err) => err.code(),
             CoreError::Diag(err) => err.code(),
             CoreError::Store(err) => err.code(),
+            CoreError::Security(err) => err.code(),
         }
     }
 }

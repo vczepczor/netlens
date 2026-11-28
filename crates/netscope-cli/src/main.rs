@@ -12,6 +12,7 @@ use netscope_core::platform;
 use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
 use netscope_core::scope::ScanTarget;
 use netscope_core::security::cve::CveConfig;
+use netscope_core::security::{self, Finding, VulnRefreshEvent};
 use netscope_core::store::Store;
 use tokio_util::sync::CancellationToken;
 
@@ -27,6 +28,21 @@ struct Cli {
 enum Command {
     /// Print build information.
     Info,
+    /// Show stored security findings and the risk score.
+    Findings {
+        /// SQLite database written by earlier scans (`ports --db`).
+        #[arg(long)]
+        db: std::path::PathBuf,
+        /// Include resolved findings.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Refresh vulnerability data (CISA KEV + NVD for the last port scan).
+    /// An NVD API key can be given in the NVD_API_KEY environment variable.
+    CveUpdate {
+        #[arg(long)]
+        db: std::path::PathBuf,
+    },
     /// List network interfaces, gateways and DNS servers.
     Interfaces,
     /// Ping a single host (ICMP, falls back to TCP when ICMP is unavailable).
@@ -237,6 +253,14 @@ async fn main() -> anyhow::Result<()> {
                 ..Default::default()
             };
             run_discover(target, options, confirm_public, db, &cancel).await?;
+        }
+        Command::Findings { db, all } => run_findings(&db, all).await?,
+        Command::CveUpdate { db } => {
+            let cve = CveConfig {
+                api_key: std::env::var("NVD_API_KEY").ok(),
+                ..Default::default()
+            };
+            run_cve_update(&db, &cve, &cancel).await?;
         }
         Command::Ports {
             target,
@@ -478,10 +502,15 @@ async fn run_ports(
         }
     }
 
-    let rules = &netscope_core::security::SECURITY_RULES;
     println!();
-    println!("{} security finding(s)", summary.findings.len());
-    for f in &summary.findings {
+    print_findings(&summary.findings);
+    Ok(())
+}
+
+fn print_findings(findings: &[Finding]) {
+    let rules = &netscope_core::security::SECURITY_RULES;
+    println!("{} security finding(s)", findings.len());
+    for f in findings {
         let title = rules
             .get(&f.rule_id)
             .map_or(f.rule_id.as_str(), |r| &r.title.en);
@@ -498,6 +527,68 @@ async fn run_ports(
             println!("{:<12} {:?}: {}", "", e.key, truncate(&e.value, 90));
         }
     }
+}
+
+async fn run_findings(db: &std::path::Path, all: bool) -> anyhow::Result<()> {
+    let store = Store::open(db).await?;
+    let summary = security::api::summary(&store).await?;
+    println!(
+        "Risk score: {}/100 ({:?}) | open {} (critical {}, high {}, medium {}, low {}, info {}) | KEV {} | ignored {} | resolved {}",
+        summary.score,
+        summary.level,
+        summary.open,
+        summary.counts.critical,
+        summary.counts.high,
+        summary.counts.medium,
+        summary.counts.low,
+        summary.counts.info,
+        summary.kev,
+        summary.ignored,
+        summary.resolved,
+    );
+    for host in &summary.hosts {
+        println!("  {:<16} {:>3}/100 {:?}", host.ip, host.score, host.level);
+    }
+    println!();
+    print_findings(&store.findings(all).await?);
+    Ok(())
+}
+
+async fn run_cve_update(
+    db: &std::path::Path,
+    cve: &CveConfig,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    let store = Store::open(db).await?;
+    let findings =
+        security::api::refresh_vulnerability_data(&store, cve, cancel, |event| match event {
+            VulnRefreshEvent::Kev { ok } => {
+                println!(
+                    "CISA KEV catalog: {}",
+                    if ok { "updated" } else { "FAILED" }
+                );
+            }
+            VulnRefreshEvent::Progress { done, total } if done < total => {
+                eprintln!("Querying NVD ({}/{total})…", done + 1);
+            }
+            VulnRefreshEvent::Finished { fetched, error, .. } => {
+                println!("{fetched} product(s) queried online");
+                if let Some(code) = error {
+                    println!("Last error: {code} (cached data is used)");
+                }
+            }
+            _ => {}
+        })
+        .await?;
+    let status = store.vuln_data_status().await?;
+    println!(
+        "KEV {} entries (version {}), {} cached product(s)",
+        status.kev_entries,
+        status.kev_version.as_deref().unwrap_or("-"),
+        status.cached_products
+    );
+    println!();
+    print_findings(&findings);
     Ok(())
 }
 

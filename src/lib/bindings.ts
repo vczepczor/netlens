@@ -40,6 +40,26 @@ export const commands = {
 	lastPortScan: (options?: InvokeOptions) => __TAURI_INVOKE<PortScanResult | null>("last_port_scan", undefined, options),
 	/**  All known services of the host at `ip` (from every port scan). */
 	hostServices: (ip: string, options?: InvokeOptions) => __TAURI_INVOKE<PortService[]>("host_services", { ip }, options),
+	/**  All findings, most severe first; resolved ones only when asked. */
+	listFindings: (includeResolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Finding[]>("list_findings", { includeResolved }, options),
+	/**  Unresolved findings of one device. */
+	hostFindings: (ip: string, options?: InvokeOptions) => __TAURI_INVOKE<Finding[]>("host_findings", { ip }, options),
+	/**  Mark a finding as new, confirmed or ignored. */
+	setFindingStatus: (id: number, status: FindingStatus, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_finding_status", { id, status }, options),
+	/**  Risk score and counts. */
+	securitySummary: (options?: InvokeOptions) => __TAURI_INVOKE<SecuritySummary>("security_summary", undefined, options),
+	/**  Texts, remediation and references of every rule (cs + en). */
+	securityRules: (options?: InvokeOptions) => __TAURI_INVOKE<SecurityRule[]>("security_rules", undefined, options),
+	/**  CVE details (CVSS, KEV, description) for a finding. */
+	cveDetails: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<CveRecord[]>("cve_details", { ids }, options),
+	/**  How fresh the offline vulnerability data is. */
+	vulnerabilityDataStatus: (options?: InvokeOptions) => __TAURI_INVOKE<VulnDataStatus>("vulnerability_data_status", undefined, options),
+	/**
+	 *  Manually refresh KEV and the NVD answers for the last port scan
+	 *  (always online – the user asked for it). Returns the operation id
+	 *  (cancel with `cancel_operation`); progress arrives on `on_event`.
+	 */
+	startVulnerabilityRefresh: (onEvent: Channel<VulnRefreshEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_vulnerability_refresh", { onEvent }, options),
 };
 
 /* Types */
@@ -80,6 +100,26 @@ export type Confidence =
 "medium" | 
 /**  Product and version read from the service's own banner/header. */
 "high";
+
+/**  One CVE, reduced to what NetScope shows. */
+export type CveRecord = {
+	id: string,
+	/**  English description from NVD. */
+	description: string,
+	/**  Highest CVSS base score (v4.0, else v3.1/v3.0, else v2). */
+	cvssScore: number | null,
+	/**  e.g. "3.1". */
+	cvssVersion: string | null,
+	severity: Severity | null,
+	/**  `YYYY-MM-DD`. */
+	published: string | null,
+	/**  A few reference links (advisories, patches). */
+	references: string[],
+	/**  Actively exploited according to CISA KEV (catalog or NVD's own flag). */
+	kev?: boolean,
+	/**  KEV says it is known to be used in ransomware campaigns. */
+	ransomware?: boolean,
+};
 
 export type DiscoveryEvent = { type: "started"; scanId: number; target: string; total: number } | { type: "progress"; phase: DiscoveryPhase; done: number; total: number } | 
 /**  A host was found or its information changed (replace by `ip`). */
@@ -163,6 +203,58 @@ export type ErrorPayload = {
 	message: string,
 };
 
+/**  One observed fact that made a rule match (shown to the user as proof). */
+export type Evidence = {
+	key: EvidenceKey,
+	value: string,
+};
+
+/**
+ *  What kind of fact an [`Evidence`] item records; the frontend translates
+ *  it via `evidence.<key>`.
+ */
+export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatus" | "httpTitle" | "tls" | "tlsVersion" | "cipherSuite" | "certSubject" | "certIssuer" | "certNotAfter" | "certDaysLeft" | "certPublicKey" | "certSignature" | "trustProblem" | "smb" | 
+/**  CPE name(s) used for the CVE lookup. */
+"cpe" | "cveCount" | 
+/**  Highest CVSS score and its CVE. */
+"cvssMax" | 
+/**  CVEs listed in the CISA KEV catalog. */
+"kev";
+
+/**  One security finding on a host (and usually a port). */
+export type Finding = {
+	/**  Database id; `None` until saved. */
+	id: number | null,
+	/**  Rule from `data/security_rules.json` (texts and remediation live there). */
+	ruleId: string,
+	severity: Severity,
+	/**  How sure we are; never higher than what the evidence supports. */
+	confidence: Confidence,
+	hostIp: string,
+	port: number | null,
+	protocol: string | null,
+	evidence: Evidence[],
+	/**  Related CVE identifiers (filled by the CVE matcher). */
+	cveIds: string[],
+	/**  At least one related CVE is in the CISA KEV catalog. */
+	kev: boolean,
+	status: FindingStatus,
+	/**  Unix time in ms; filled in when loaded from the database. */
+	firstSeenMs: number | null,
+	lastSeenMs: number | null,
+};
+
+/**  What the user decided about a finding. */
+export type FindingStatus = 
+/**  Found and not reviewed yet. */
+"new" | 
+/**  The user confirmed it is a real problem. */
+"confirmed" | 
+/**  The user accepted the risk / considers it a false positive. */
+"ignored" | 
+/**  No longer seen by a later scan of the same host and port. */
+"resolved";
+
 /**  Default gateway of an interface. */
 export type Gateway = {
 	ipv4: string[],
@@ -195,6 +287,14 @@ export type Host = {
 export type HostName = {
 	name: string,
 	source: DiscoverySource,
+};
+
+export type HostRisk = {
+	ip: string,
+	score: number,
+	level: RiskLevel,
+	counts: SeverityCounts,
+	highest: Severity | null,
 };
 
 /**  A service advertised by the host (mDNS service type, SSDP device). */
@@ -234,6 +334,12 @@ export type LatencyStats = {
 	 *  (a simple jitter estimate, similar to RFC 3550).
 	 */
 	jitterMs: number | null,
+};
+
+/**  A text in both UI languages. */
+export type LocalizedText = {
+	cs: string,
+	en: string,
 };
 
 /**  One network interface as shown on the "My network" screen. */
@@ -349,6 +455,9 @@ export type PrivilegeMode = "standard" | "extended";
 /**  Probe method actually used for a run. */
 export type ProbeMethod = "icmp" | "tcp";
 
+/**  Score band shown to the user. */
+export type RiskLevel = "none" | "low" | "medium" | "high" | "critical";
+
 /**  A stored scan (without its hosts). */
 export type ScanRecord = {
 	id: number,
@@ -360,6 +469,33 @@ export type ScanRecord = {
 };
 
 export type ScanStatus = "running" | "completed" | "cancelled" | "failed";
+
+/**  Rule metadata shown to the user (the condition stays in the backend). */
+export type SecurityRule = {
+	id: string,
+	severity: Severity,
+	/**  Highest confidence a finding of this rule can have. */
+	confidence: Confidence,
+	title: LocalizedText,
+	description: LocalizedText,
+	remediation: LocalizedText,
+	references: string[],
+};
+
+export type SecuritySummary = {
+	/**  Network score = riskiest host. */
+	score: number,
+	level: RiskLevel,
+	/**  Open (new + confirmed) findings. */
+	counts: SeverityCounts,
+	open: number,
+	/**  Open findings with an actively exploited (KEV) CVE. */
+	kev: number,
+	ignored: number,
+	resolved: number,
+	/**  Hosts with open findings, riskiest first. */
+	hosts: HostRisk[],
+};
 
 export type ServiceInfo = {
 	/**  Short service name, e.g. `ssh`, `http`, `smb`. */
@@ -373,6 +509,15 @@ export type ServiceInfo = {
 
 /**  How serious a finding is. Ordered from least to most severe. */
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
+
+/**  Open findings per severity. */
+export type SeverityCounts = {
+	critical: number,
+	high: number,
+	medium: number,
+	low: number,
+	info: number,
+};
 
 export type SmbInfo = {
 	/**  The server accepted the SMB1 (`NT LM 0.12`) dialect. */
@@ -437,3 +582,31 @@ export type TrustProblem =
 "unknownIssuer" | "expired" | "notYetValid" | 
 /**  Valid, but not for the name/IP we connected to. */
 "nameMismatch" | "revoked" | "other";
+
+/**  How fresh the offline vulnerability data is (for the UI). */
+export type VulnDataStatus = {
+	kevEntries: number,
+	kevVersion: string | null,
+	kevUpdatedMs: number | null,
+	/**  Last successful NVD query. */
+	nvdUpdatedMs: number | null,
+	/**  Products (CPE names) with cached NVD answers. */
+	cachedProducts: number,
+	/**
+	 *  Error code of the last failed online update (`network`,
+	 *  `rateLimited`, `http`, `parse`), cleared by the next success.
+	 */
+	lastError: string | null,
+	lastErrorMs: number | null,
+};
+
+/**  Progress of a manual vulnerability data update. */
+export type VulnRefreshEvent = 
+/**  KEV catalog downloaded (or failed; see `Finished.error`). */
+{ type: "kev"; ok: boolean } | { type: "progress"; done: number; total: number } | { type: "finished"; 
+/**  Products queried online. */
+fetched: number; 
+/**  CVE findings now stored for the last port scan. */
+findings: number; 
+/**  Error code of the last failure (`network`, `rateLimited`, …). */
+error: string | null; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
