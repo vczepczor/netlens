@@ -14,7 +14,9 @@ publish = false
 # The `_lib` suffix is needed so the lib name is unique and doesn't conflict
 # with the bin name on Windows (see rust-lang/cargo#8519).
 name = "netscope_app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: `staticlib`/`cdylib` from the Tauri template are needed only
+# for iOS/Android and made every debug build write a >1 GB static library.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
