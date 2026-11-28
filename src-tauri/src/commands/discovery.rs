@@ -1,12 +1,10 @@
 //! Device discovery commands.
 
-use std::sync::Arc;
-
 use netscope_core::ErrorPayload;
 use netscope_core::diag::DiagError;
 use netscope_core::diag::interfaces::list_interfaces;
 use netscope_core::discovery::{
-    self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, Host, NetworkSources, SuggestedTarget,
+    self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, Host, SuggestedTarget,
 };
 use netscope_core::scope::{ScanTarget, ScopeGuard};
 use netscope_core::store::{ScanRecord, Store};
@@ -56,19 +54,15 @@ pub async fn start_discovery(
     options.validate()?;
     ScopeGuard::new().check_scan(&parsed, confirm_public)?;
 
-    let interfaces = interfaces().await?;
+    let ctx = DiscoveryContext::for_target(
+        state.prober.clone(),
+        state.neighbors.clone(),
+        store.inner().clone(),
+        &parsed,
+    )
+    .await?;
     let op = state.ops.start()?;
     let id = op.id();
-    let ctx = DiscoveryContext {
-        prober: state.prober.clone(),
-        neighbors: state.neighbors.clone(),
-        store: store.inner().clone(),
-        sources: Arc::new(NetworkSources::new(discovery::local_addresses_in(
-            &interfaces,
-            &parsed,
-        ))),
-        interfaces,
-    };
 
     tauri::async_runtime::spawn(async move {
         let token = op.token().clone();

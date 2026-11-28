@@ -200,7 +200,23 @@ Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
       previous completed scan of the same kind and target, or any chosen
       scan; command `scan_diff`; "Changes" tab in the scan detail
       (`?tab=changes`); verified live on 192.168.33.1
-- [ ] Step 3 – scheduled scans (private ranges only)
+- [x] Step 3 – scheduled scans: `chrono` (local time, DST-aware: a missing
+      time moves past the gap, a repeated time runs once); rules every N
+      hours (1–168) / daily / weekly at HH:MM; migration `0010` (`schedules`);
+      `scheduler::Scheduler` loop in core (30 s tick + wake, one scheduled
+      scan at a time, shares the operation limit with manual scans, missed
+      runs run once and the next run counts from now, interrupted runs are
+      marked failed on start); discovery, then a port scan of the devices
+      found (`known hosts only`, skipped when nothing was found), diffs
+      against the previous scan handed to a `ScheduleSink`; scope guard on
+      save **and** before every run – local ranges only
+      (`scheduler.public_target`); `DiscoveryContext::for_target` (used by
+      the discovery command and the scheduler); commands `list_schedules`, `save_schedule`,
+      `set_schedule_enabled`, `delete_schedule`, `run_schedule_now`; typed
+      `ScheduleRunEvent` (tauri-specta) refreshes open screens; CLI
+      `schedule list|add|run`; "Scheduled scans" card on the History screen
+      (form, enable, run now, last status/error, link to changes); verified
+      live (run now on 192.168.33.1: discovery 4 s + ports 6 s, no changes)
 - [ ] Step 4 – notifications after scheduled scans
 - [ ] Step 5 – tray, hide on close, autostart
 

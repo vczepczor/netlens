@@ -119,6 +119,30 @@ pub struct DiscoveryContext {
     pub sources: Arc<dyn NameSources>,
 }
 
+impl DiscoveryContext {
+    /// Context with this computer's interfaces and the real network name
+    /// sources, for scanning `target`.
+    pub async fn for_target(
+        prober: Arc<dyn IcmpProber>,
+        neighbors: Arc<dyn NeighborTable>,
+        store: Store,
+        target: &ScanTarget,
+    ) -> Result<Self, CoreError> {
+        // Reading interfaces calls blocking OS APIs.
+        let interfaces = tokio::task::spawn_blocking(crate::diag::interfaces::list_interfaces)
+            .await
+            .map_err(|e| DiagError::Io(e.to_string()))?;
+        let local = super::local_addresses_in(&interfaces, target);
+        Ok(Self {
+            prober,
+            neighbors,
+            store,
+            sources: Arc::new(super::NetworkSources::new(local)),
+            interfaces,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscoverySummary {
     pub scan_id: u32,

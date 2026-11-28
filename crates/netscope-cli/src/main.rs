@@ -8,8 +8,13 @@ use netscope_core::diag::{LatencyStats, Target};
 use netscope_core::discovery::{
     self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, NetworkSources,
 };
+use netscope_core::ops::OperationRegistry;
 use netscope_core::platform;
 use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
+use netscope_core::scheduler::{
+    self, Schedule, ScheduleKind, ScheduleRule, ScheduleRun, ScheduleSettings, ScheduleSink,
+    Scheduler, SchedulerContext,
+};
 use netscope_core::scope::ScanTarget;
 use netscope_core::security::cve::CveConfig;
 use netscope_core::security::{self, Finding, VulnRefreshEvent};
@@ -42,6 +47,11 @@ enum Command {
     CveUpdate {
         #[arg(long)]
         db: std::path::PathBuf,
+    },
+    /// Scheduled scans (stored in the database; the desktop app runs them).
+    Schedule {
+        #[command(subcommand)]
+        action: ScheduleAction,
     },
     /// List network interfaces, gateways and DNS servers.
     Interfaces,
@@ -166,6 +176,175 @@ impl From<RecordArg> for DnsRecordType {
     }
 }
 
+#[derive(Debug, Subcommand)]
+enum ScheduleAction {
+    /// List schedules with their next and last run.
+    List {
+        #[arg(long)]
+        db: std::path::PathBuf,
+    },
+    /// Add a schedule for a local range (public ranges are rejected).
+    Add {
+        #[arg(long)]
+        db: std::path::PathBuf,
+        name: String,
+        target: String,
+        /// Also scan the common ports of the devices found.
+        #[arg(long)]
+        ports: bool,
+        /// Run every N hours (1–168) …
+        #[arg(long, conflicts_with = "daily")]
+        every_hours: Option<u32>,
+        /// … or daily at HH:MM local time (default 02:00).
+        #[arg(long)]
+        daily: Option<String>,
+    },
+    /// Run a schedule now (even if disabled) and print what changed.
+    Run {
+        #[arg(long)]
+        db: std::path::PathBuf,
+        id: u32,
+    },
+}
+
+/// Prints scheduler progress to the terminal.
+struct PrintSink;
+
+impl ScheduleSink for PrintSink {
+    fn run_started(&self, schedule: &Schedule) {
+        println!(
+            "Running \"{}\" ({})…",
+            schedule.settings.name, schedule.settings.target
+        );
+    }
+
+    fn run_finished(&self, run: &ScheduleRun) {
+        println!("Status: {:?}", run.status);
+        if let Some(err) = &run.error {
+            println!("Error: {} ({})", err.code, err.message);
+        }
+        for diff in [&run.discovery_diff, &run.port_diff].into_iter().flatten() {
+            if diff.base.is_none() {
+                println!(
+                    "{}: first scan of this target, nothing to compare",
+                    diff.scan.kind
+                );
+                continue;
+            }
+            println!(
+                "{}: +{} devices, -{} devices, {} moved, +{} ports, -{} ports, {} changed services, +{} findings, -{} findings",
+                diff.scan.kind,
+                diff.added_hosts.len(),
+                diff.missing_hosts.len(),
+                diff.moved_hosts.len(),
+                diff.opened_ports.len(),
+                diff.closed_ports.len(),
+                diff.changed_services.len(),
+                diff.new_findings.len(),
+                diff.resolved_findings.len(),
+            );
+        }
+    }
+}
+
+fn parse_hh_mm(text: &str) -> anyhow::Result<(u8, u8)> {
+    let (h, m) = text.split_once(':').context("expected HH:MM, e.g. 02:00")?;
+    Ok((h.trim().parse()?, m.trim().parse()?))
+}
+
+async fn run_schedule_action(
+    action: ScheduleAction,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    match action {
+        ScheduleAction::List { db } => {
+            let store = Store::open(&db).await?;
+            let schedules = store.list_schedules().await?;
+            if schedules.is_empty() {
+                println!("No schedules.");
+            }
+            for s in schedules {
+                println!(
+                    "#{} {} – {} {:?} {:?} enabled={} next={:?} last={:?}",
+                    s.id,
+                    s.settings.name,
+                    s.settings.target,
+                    s.settings.kind,
+                    s.settings.rule,
+                    s.settings.enabled,
+                    s.next_run_ms.map(format_ms),
+                    s.last_status,
+                );
+            }
+        }
+        ScheduleAction::Add {
+            db,
+            name,
+            target,
+            ports,
+            every_hours,
+            daily,
+        } => {
+            let store = Store::open(&db).await?;
+            let rule = match (every_hours, daily) {
+                (Some(hours), _) => ScheduleRule::Interval { hours },
+                (None, Some(time)) => {
+                    let (hour, minute) = parse_hh_mm(&time)?;
+                    ScheduleRule::Daily { hour, minute }
+                }
+                (None, None) => ScheduleRule::Daily { hour: 2, minute: 0 },
+            };
+            let settings = ScheduleSettings {
+                name,
+                target,
+                kind: if ports {
+                    ScheduleKind::DiscoveryAndPorts
+                } else {
+                    ScheduleKind::Discovery
+                },
+                port_profile: PortProfile::Common,
+                rule,
+                enabled: true,
+            };
+            let saved = scheduler::save_schedule(&store, None, settings).await?;
+            println!(
+                "Added schedule #{} (next run {:?})",
+                saved.id,
+                saved.next_run_ms.map(format_ms)
+            );
+        }
+        ScheduleAction::Run { db, id } => {
+            let store = Store::open(&db).await?;
+            let ctx = SchedulerContext {
+                store,
+                prober: platform::default_prober(),
+                neighbors: platform::default_neighbor_table(),
+                ops: OperationRegistry::new(),
+                cve: std::sync::Arc::new(|| None),
+            };
+            let scheduler = Scheduler::new(ctx, std::sync::Arc::new(PrintSink));
+            let stopper = scheduler.clone();
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                cancel.cancelled().await;
+                stopper.shutdown();
+            });
+            scheduler.run_schedule(id, true).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Unix ms as local date and time.
+fn format_ms(ms: f64) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_millis_opt(ms as i64)
+        .single()
+        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "?".into())
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -255,6 +434,7 @@ async fn main() -> anyhow::Result<()> {
             run_discover(target, options, confirm_public, db, &cancel).await?;
         }
         Command::Findings { db, all } => run_findings(&db, all).await?,
+        Command::Schedule { action } => run_schedule_action(action, &cancel).await?,
         Command::CveUpdate { db } => {
             let cve = CveConfig {
                 api_key: std::env::var("NVD_API_KEY").ok(),

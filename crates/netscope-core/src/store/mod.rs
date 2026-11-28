@@ -18,6 +18,7 @@ use crate::discovery::{DiscoverySource, Host, HostService};
 pub mod cve;
 mod findings;
 mod history;
+mod schedules;
 mod services;
 
 pub use findings::ScanCoverage;

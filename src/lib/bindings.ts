@@ -5,6 +5,7 @@
 
 import { invoke as __TAURI_INVOKE, Channel } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
@@ -77,6 +78,24 @@ export const commands = {
 	 *  scan of the same kind and target – to scan `scan_id`.
 	 */
 	scanDiff: (scanId: number, baseScanId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ScanDiff>("scan_diff", { scanId, baseScanId }, options),
+	/**  All schedules, oldest first. */
+	listSchedules: (options?: InvokeOptions) => __TAURI_INVOKE<Schedule[]>("list_schedules", undefined, options),
+	/**  Create (`id = null`) or update a schedule. Public targets are rejected. */
+	saveSchedule: (id: number | null, settings: ScheduleSettings, options?: InvokeOptions) => __TAURI_INVOKE<Schedule>("save_schedule", { id, settings }, options),
+	/**  Turn a schedule on or off. */
+	setScheduleEnabled: (id: number, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Schedule>("set_schedule_enabled", { id, enabled }, options),
+	/**  Delete a schedule (its past scans stay in the history). */
+	deleteSchedule: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("delete_schedule", { id }, options),
+	/**
+	 *  Start a schedule now in the background (after any scheduled scan that
+	 *  is already running). Progress arrives as `ScheduleRunEvent`.
+	 */
+	runScheduleNow: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("run_schedule_now", { id }, options),
+};
+
+/** Events */
+export const events = {
+	scheduleRunEvent: makeEvent<ScheduleRunEvent, ScheduleRunEvent>("schedule-run-event"),
 };
 
 /* Types */
@@ -594,6 +613,61 @@ export type ScanSummary = {
 	findingCount: number,
 };
 
+/**  A stored schedule with its run state. */
+export type Schedule = {
+	id: number,
+	settings: ScheduleSettings,
+	/**  Unix ms of the next run; `None` when disabled. */
+	nextRunMs: number | null,
+	lastRunMs: number | null,
+	lastStatus: ScheduleRunStatus | null,
+	/**  Newest scan created by the last run. */
+	lastScanId: number | null,
+	lastError: ErrorPayload | null,
+};
+
+/**  What a schedule scans. */
+export type ScheduleKind = 
+/**  Device discovery only. */
+"discovery" | 
+/**  Device discovery, then a port scan of the devices found. */
+"discoveryAndPorts";
+
+/**  How often a schedule runs. */
+export type ScheduleRule = 
+/**  Every `hours` hours, counted from the previous run. */
+{ kind: "interval"; hours: number } | 
+/**  Every day at `hour:minute` local time. */
+{ kind: "daily"; hour: number; minute: number } | 
+/**  Every week on `weekday` (0 = Monday … 6 = Sunday) at `hour:minute`. */
+{ kind: "weekly"; weekday: number; hour: number; minute: number };
+
+/**
+ *  Sent to the frontend when a scheduled scan starts (`status = null`) or
+ *  finishes, so open screens can refresh.
+ */
+export type ScheduleRunEvent = {
+	scheduleId: number,
+	status: ScheduleRunStatus | null,
+	discoveryScanId: number | null,
+	portScanId: number | null,
+};
+
+/**  Outcome of the last run. */
+export type ScheduleRunStatus = "running" | "completed" | "cancelled" | "failed";
+
+/**  The user-editable part of a schedule. */
+export type ScheduleSettings = {
+	name: string,
+	/**  Range like `192.168.1.0/24` (local networks only). */
+	target: string,
+	kind: ScheduleKind,
+	/**  Ports for [`ScheduleKind::DiscoveryAndPorts`]. */
+	portProfile: PortProfile,
+	rule: ScheduleRule,
+	enabled: boolean,
+};
+
 /**  Rule metadata shown to the user (the condition stays in the backend). */
 export type SecurityRule = {
 	id: string,
@@ -780,3 +854,29 @@ fetched: number;
 findings: number; 
 /**  Error code of the last failure (`network`, `rateLimited`, …). */
 error: string | null; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
+
+/* Tauri Specta runtime */
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
+}

@@ -50,6 +50,10 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"]
 # install `ring` ourselves (aws-lc-rs carries the OpenSSL license).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "gzip", "system-proxy", "http2", "charset"] }
 
+# Local time for scheduled scans ("daily at 02:00", DST-aware). `clock` =
+# the OS time zone; already a transitive dependency.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 

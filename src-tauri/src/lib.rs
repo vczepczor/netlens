@@ -2,10 +2,14 @@
 //! `netscope-core`. Keep this layer thin.
 
 mod commands;
+mod scheduler_sink;
 mod settings;
 mod state;
 
-use tauri_specta::{Builder, collect_commands};
+use std::sync::Arc;
+
+use netscope_core::scheduler::{Scheduler, SchedulerContext};
+use tauri_specta::{Builder, collect_commands, collect_events};
 
 /// Where the generated TypeScript bindings live (relative to this crate).
 const BINDINGS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.ts");
@@ -42,7 +46,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::history::scan_detail,
             commands::history::delete_scan,
             commands::history::scan_diff,
+            commands::schedules::list_schedules,
+            commands::schedules::save_schedule,
+            commands::schedules::set_schedule_enabled,
+            commands::schedules::delete_schedule,
+            commands::schedules::run_schedule_now,
         ])
+        .events(collect_events![scheduler_sink::ScheduleRunEvent])
         .typ::<netscope_core::ErrorPayload>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).
         .disable_serde_phases()
@@ -109,6 +119,30 @@ pub fn run() -> Result<(), tauri::Error> {
                 Ok(n) => eprintln!("marked {n} interrupted scan(s) as failed"),
                 Err(err) => eprintln!("failed to mark interrupted scans: {err}"),
             }
+            match tauri::async_runtime::block_on(store.mark_interrupted_schedules()) {
+                Ok(0) => {}
+                Ok(n) => eprintln!("marked {n} interrupted scheduled run(s) as failed"),
+                Err(err) => eprintln!("failed to mark interrupted schedules: {err}"),
+            }
+
+            // Scheduled scans run in the background for the app's lifetime.
+            let scheduler = {
+                let state = app.state::<state::AppState>();
+                let handle = app.handle().clone();
+                let ctx = SchedulerContext {
+                    store: store.clone(),
+                    prober: state.prober.clone(),
+                    neighbors: state.neighbors.clone(),
+                    ops: state.ops.clone(),
+                    cve: Arc::new(move || Some(settings::cve_config(&handle))),
+                };
+                Scheduler::new(
+                    ctx,
+                    Arc::new(scheduler_sink::TauriScheduleSink::new(app.handle().clone())),
+                )
+            };
+            tauri::async_runtime::spawn(scheduler.clone().run());
+            app.manage(scheduler);
             app.manage(store);
 
             // The MCP bridge permission is granted at runtime and only in debug

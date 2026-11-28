@@ -91,6 +91,14 @@
     "history": {
       "not_found": "The scan is no longer in the history.",
       "kind_mismatch": "Only scans of the same type can be compared."
+    },
+    "scheduler": {
+      "invalid_name": "The schedule needs a name (at most 80 characters).",
+      "invalid_rule": "Invalid repetition (interval 1–168 hours, time 00:00–23:59).",
+      "public_target": "Only local networks can be scheduled. Scan public addresses manually with confirmation.",
+      "not_found": "The schedule no longer exists.",
+      "too_many": "At most 20 schedules are allowed.",
+      "interrupted": "The app was closed during the scan."
     }
   },
   "myNetwork": {
@@ -614,6 +622,63 @@
       "changedServices": "Changed services",
       "newFindings": "New findings",
       "resolvedFindings": "Resolved findings"
+    }
+  },
+  "schedules": {
+    "title": "Scheduled scans",
+    "subtitle": "NetScope scans your network regularly and points out changes. Scans run only while the app is running.",
+    "add": "New schedule",
+    "empty": "No schedules yet. How about a nightly check of your home network?",
+    "enabled": "Enabled",
+    "runNow": "Run now",
+    "edit": "Edit schedule",
+    "next": "Next run",
+    "last": "Last run",
+    "disabled": "disabled",
+    "showChanges": "Show changes",
+    "kind": {
+      "discovery": "Device discovery",
+      "discoveryAndPorts": "Devices + ports"
+    },
+    "rule": {
+      "interval": "Every N hours",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "intervalText": "every {{hours}} h",
+      "dailyText": "daily at {{time}}",
+      "weeklyText": "{{day}} at {{time}}"
+    },
+    "weekdays": {
+      "0": "Monday",
+      "1": "Tuesday",
+      "2": "Wednesday",
+      "3": "Thursday",
+      "4": "Friday",
+      "5": "Saturday",
+      "6": "Sunday"
+    },
+    "form": {
+      "newTitle": "New scheduled scan",
+      "editTitle": "Edit scheduled scan",
+      "localOnly": "Only local networks (192.168.x.x, 10.x.x.x, …) can be scheduled. Public addresses need your confirmation for every scan.",
+      "name": "Name",
+      "namePlaceholder": "e.g. Home network – nightly check",
+      "target": "Range",
+      "kind": "What to scan",
+      "ports": "Ports",
+      "repeat": "Repeat",
+      "hours": "Interval (hours)",
+      "weekday": "Day",
+      "time": "Time",
+      "runsWhileOpen": "A missed scan (computer was off) runs once after the app starts. Running in the background from the tray comes in the next step.",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "delete": {
+      "action": "Delete schedule",
+      "title": "Delete schedule?",
+      "description": "The schedule “{{name}}” will be deleted. Scans it already made stay in the history.",
+      "confirm": "Delete"
     }
   }
 }

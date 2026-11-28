@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DeleteScanDialog } from "@/features/history/DeleteScanDialog";
 import { ScanKindLabel } from "@/features/history/ScanKindLabel";
 import { ScanStatusBadge } from "@/features/history/ScanStatusBadge";
+import { ScheduledScans } from "@/features/history/ScheduledScans";
 import type { ScanRecord } from "@/lib/bindings";
 import { SCAN_KINDS, formatDateTime, scanDuration, useScanHistory, type ScanKind } from "@/lib/history";
 
@@ -30,6 +31,8 @@ export function HistoryPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t("history.title")}</h1>
         <p className="text-muted-foreground">{t("history.subtitle")}</p>
       </header>
+
+      <ScheduledScans />
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1.5">

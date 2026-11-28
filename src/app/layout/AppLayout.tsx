@@ -6,11 +6,13 @@ import { FirstRunNotice } from "@/app/layout/FirstRunNotice";
 import { PrivilegeBadge } from "@/app/layout/PrivilegeBadge";
 import { NAV_ITEMS } from "@/app/nav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useScheduleRunEvents } from "@/lib/schedules";
 import { cn } from "@/lib/utils";
 
 /** Main window shell: sidebar navigation, header and the active page. */
 export function AppLayout() {
   const { t } = useTranslation();
+  useScheduleRunEvents();
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">

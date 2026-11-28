@@ -91,6 +91,14 @@
     "history": {
       "not_found": "Sken už v historii není.",
       "kind_mismatch": "Porovnat lze jen skeny stejného typu."
+    },
+    "scheduler": {
+      "invalid_name": "Plán potřebuje název (nejvýš 80 znaků).",
+      "invalid_rule": "Neplatné opakování (interval 1–168 hodin, čas 00:00–23:59).",
+      "public_target": "Plánovat lze jen skeny lokálních sítí. Veřejné adresy skenuj ručně s potvrzením.",
+      "not_found": "Plán už neexistuje.",
+      "too_many": "Plánů může být nejvýš 20.",
+      "interrupted": "Aplikace byla během skenu ukončena."
     }
   },
   "myNetwork": {
@@ -614,6 +622,63 @@
       "changedServices": "Změněné služby",
       "newFindings": "Nové nálezy",
       "resolvedFindings": "Vyřešené nálezy"
+    }
+  },
+  "schedules": {
+    "title": "Plánované skeny",
+    "subtitle": "NetScope pravidelně prohledá síť a upozorní na změny. Skeny běží, jen když je aplikace spuštěná.",
+    "add": "Nový plán",
+    "empty": "Zatím žádný plán. Přidej třeba noční kontrolu domácí sítě.",
+    "enabled": "Zapnuto",
+    "runNow": "Spustit teď",
+    "edit": "Upravit plán",
+    "next": "Další běh",
+    "last": "Poslední běh",
+    "disabled": "vypnuto",
+    "showChanges": "Zobrazit změny",
+    "kind": {
+      "discovery": "Hledání zařízení",
+      "discoveryAndPorts": "Zařízení + porty"
+    },
+    "rule": {
+      "interval": "Každých N hodin",
+      "daily": "Denně",
+      "weekly": "Týdně",
+      "intervalText": "každých {{hours}} h",
+      "dailyText": "denně v {{time}}",
+      "weeklyText": "{{day}} v {{time}}"
+    },
+    "weekdays": {
+      "0": "pondělí",
+      "1": "úterý",
+      "2": "středa",
+      "3": "čtvrtek",
+      "4": "pátek",
+      "5": "sobota",
+      "6": "neděle"
+    },
+    "form": {
+      "newTitle": "Nový plánovaný sken",
+      "editTitle": "Upravit plánovaný sken",
+      "localOnly": "Plánovat lze jen skeny lokálních sítí (192.168.x.x, 10.x.x.x, …). Veřejné adresy vyžadují tvé potvrzení při každém skenu.",
+      "name": "Název",
+      "namePlaceholder": "např. Domácí síť – noční kontrola",
+      "target": "Rozsah",
+      "kind": "Co skenovat",
+      "ports": "Porty",
+      "repeat": "Opakování",
+      "hours": "Interval (hodiny)",
+      "weekday": "Den",
+      "time": "Čas",
+      "runsWhileOpen": "Zmeškaný sken (počítač byl vypnutý) se po spuštění aplikace doběhne jednou. Běh na pozadí v liště přijde v dalším kroku.",
+      "cancel": "Zrušit",
+      "save": "Uložit"
+    },
+    "delete": {
+      "action": "Smazat plán",
+      "title": "Smazat plán?",
+      "description": "Plán „{{name}}“ se smaže. Skeny, které už proběhly, zůstanou v historii.",
+      "confirm": "Smazat"
     }
   }
 }

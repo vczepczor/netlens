@@ -34,6 +34,7 @@ ring = { workspace = true }
 regex = { workspace = true }
 roxmltree = { workspace = true }
 reqwest = { workspace = true }
+chrono = { workspace = true }
 
 # Socket options tokio does not expose (multicast interface, ICMP sockets).
 socket2 = { workspace = true }
