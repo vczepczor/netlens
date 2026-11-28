@@ -73,6 +73,8 @@ export type AppInfo = {
 	privilegeMode: PrivilegeMode,
 };
 
+export type AttackVector = "network" | "adjacent" | "local" | "physical";
+
 export type CertificateInfo = {
 	subject: string,
 	commonName: string | null,
@@ -92,6 +94,12 @@ export type CertificateInfo = {
 	sha256Fingerprint: string,
 };
 
+export type Component = 
+/**  The network service itself (e.g. sshd). */
+"server" | 
+/**  Client tools only (ssh, scp, sftp client, ssh-agent, ssh-keygen…). */
+"client" | "both" | "unknown";
+
 /**  How sure we are about the identified service. */
 export type Confidence = 
 /**  Guessed from the port number only. */
@@ -106,10 +114,12 @@ export type CveRecord = {
 	id: string,
 	/**  English description from NVD. */
 	description: string,
-	/**  Highest CVSS base score (v4.0, else v3.1/v3.0, else v2). */
+	/**  CVSS base score: v3.1, else v3.0, else v4.0, else v2. */
 	cvssScore: number | null,
-	/**  e.g. "3.1". */
+	/**  e.g. "3.1" – always shown next to the score. */
 	cvssVersion: string | null,
+	/**  e.g. "CVSS:3.1/AV:N/AC:L/PR:N/…". */
+	cvssVector?: string | null,
 	severity: Severity | null,
 	/**  `YYYY-MM-DD`. */
 	published: string | null,
@@ -119,6 +129,14 @@ export type CveRecord = {
 	kev?: boolean,
 	/**  KEV says it is known to be used in ransomware campaigns. */
 	ransomware?: boolean,
+	/**  Derived by `classify::annotate`. */
+	component?: Component,
+	attackVector?: AttackVector | null,
+	privilegesRequired?: Privileges | null,
+	/**  The vendor disputes it (NVD tag or note in the description). */
+	disputed?: boolean,
+	/**  Affects only some (unofficial) distribution packages. */
+	distributionOnly?: boolean,
 };
 
 export type DiscoveryEvent = { type: "started"; scanId: number; target: string; total: number } | { type: "progress"; phase: DiscoveryPhase; done: number; total: number } | 
@@ -472,6 +490,8 @@ export type PortService = {
  *  `Extended` (admin/root, optionally Npcap on Windows) arrives in M7.
  */
 export type PrivilegeMode = "standard" | "extended";
+
+export type Privileges = "none" | "low" | "high";
 
 /**  Probe method actually used for a run. */
 export type ProbeMethod = "icmp" | "tcp";

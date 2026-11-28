@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::classify::{AttackVector, Component, Privileges};
 use crate::security::Severity;
 
 /// One CVE, reduced to what NetScope shows.
@@ -12,10 +13,13 @@ pub struct CveRecord {
     pub id: String,
     /// English description from NVD.
     pub description: String,
-    /// Highest CVSS base score (v4.0, else v3.1/v3.0, else v2).
+    /// CVSS base score: v3.1, else v3.0, else v4.0, else v2.
     pub cvss_score: Option<f64>,
-    /// e.g. "3.1".
+    /// e.g. "3.1" – always shown next to the score.
     pub cvss_version: Option<String>,
+    /// e.g. "CVSS:3.1/AV:N/AC:L/PR:N/…".
+    #[serde(default)]
+    pub cvss_vector: Option<String>,
     pub severity: Option<Severity>,
     /// `YYYY-MM-DD`.
     pub published: Option<String>,
@@ -27,6 +31,19 @@ pub struct CveRecord {
     /// KEV says it is known to be used in ransomware campaigns.
     #[serde(default)]
     pub ransomware: bool,
+    /// Derived by `classify::annotate`.
+    #[serde(default)]
+    pub component: Component,
+    #[serde(default)]
+    pub attack_vector: Option<AttackVector>,
+    #[serde(default)]
+    pub privileges_required: Option<Privileges>,
+    /// The vendor disputes it (NVD tag or note in the description).
+    #[serde(default)]
+    pub disputed: bool,
+    /// Affects only some (unofficial) distribution packages.
+    #[serde(default)]
+    pub distribution_only: bool,
 }
 
 /// One entry of the CISA Known Exploited Vulnerabilities catalog.

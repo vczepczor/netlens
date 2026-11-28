@@ -12,6 +12,7 @@ use serde::Deserialize;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use super::classify::{self, Component};
 use super::model::CveRecord;
 use super::{CveConfig, CveError};
 use crate::security::Severity;
@@ -51,6 +52,14 @@ struct Cve {
     #[serde(default)]
     references: Vec<Reference>,
     cisa_exploit_add: Option<String>,
+    #[serde(default)]
+    cve_tags: Vec<CveTag>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CveTag {
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,6 +101,7 @@ struct Metric {
 struct CvssData {
     version: Option<String>,
     base_score: Option<f64>,
+    vector_string: Option<String>,
     /// … v3/v4 inside `cvssData`.
     base_severity: Option<String>,
 }
@@ -127,11 +137,12 @@ impl Cve {
             .or_else(|| self.descriptions.first())
             .map(|d| d.value.clone())
             .unwrap_or_default();
-        // Newest CVSS version available; NVD's own ("Primary") score preferred.
+        // CVSS v3.x is what most advisories quote; v4.0 next, v2 last.
+        // NVD's own ("Primary") score preferred.
         let metric = [
-            &self.metrics.v40,
             &self.metrics.v31,
             &self.metrics.v30,
+            &self.metrics.v40,
             &self.metrics.v2,
         ]
         .into_iter()
@@ -150,11 +161,17 @@ impl Cve {
                 .and_then(severity)
                 .or_else(|| m.cvss_data.base_score.map(severity_from_score))
         });
-        CveRecord {
+        let disputed = self
+            .cve_tags
+            .iter()
+            .flat_map(|t| &t.tags)
+            .any(|t| t.eq_ignore_ascii_case("disputed"));
+        let mut record = CveRecord {
             id: self.id,
             description,
             cvss_score: score,
             cvss_version: metric.and_then(|m| m.cvss_data.version.clone()),
+            cvss_vector: metric.and_then(|m| m.cvss_data.vector_string.clone()),
             severity,
             published: self.published.and_then(|p| p.get(..10).map(str::to_owned)),
             references: self
@@ -166,7 +183,14 @@ impl Cve {
                 .collect(),
             kev: self.cisa_exploit_add.is_some(),
             ransomware: false,
-        }
+            component: Component::Unknown,
+            attack_vector: None,
+            privileges_required: None,
+            disputed,
+            distribution_only: false,
+        };
+        classify::annotate(&mut record);
+        record
     }
 }
 

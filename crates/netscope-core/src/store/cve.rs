@@ -4,7 +4,12 @@
 use sqlx::Row;
 
 use super::{Store, StoreError, now_ms};
+use crate::security::cve::classify;
 use crate::security::cve::{CveRecord, KevEntry, VulnDataStatus};
+
+/// Version of what a cached NVD answer contains. 2 = CVSS vectors stored.
+/// Older answers are refreshed when online and still used offline.
+pub const CVE_CACHE_FORMAT: i64 = 2;
 
 pub const META_KEV_VERSION: &str = "kev_version";
 pub const META_KEV_UPDATED: &str = "kev_updated_ms";
@@ -17,6 +22,8 @@ pub const META_LAST_ERROR_MS: &str = "last_error_ms";
 pub struct CachedQuery {
     pub cve_ids: Vec<String>,
     pub fetched_ms: i64,
+    /// See [`CVE_CACHE_FORMAT`].
+    pub format: i64,
 }
 
 impl Store {
@@ -54,13 +61,15 @@ impl Store {
 
     /// The cached NVD answer for `cpe`, if any (fresh or stale).
     pub async fn cve_query(&self, cpe: &str) -> Result<Option<CachedQuery>, StoreError> {
-        let row = sqlx::query("SELECT cve_ids_json, fetched_ms FROM cve_queries WHERE cpe = ?")
-            .bind(cpe)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row =
+            sqlx::query("SELECT cve_ids_json, fetched_ms, format FROM cve_queries WHERE cpe = ?")
+                .bind(cpe)
+                .fetch_optional(&self.pool)
+                .await?;
         Ok(row.map(|r| CachedQuery {
             cve_ids: serde_json::from_str(r.get::<&str, _>("cve_ids_json")).unwrap_or_default(),
             fetched_ms: r.get("fetched_ms"),
+            format: r.get("format"),
         }))
     }
 
@@ -84,11 +93,12 @@ impl Store {
         }
         let ids: Vec<&str> = records.iter().map(|r| r.id.as_str()).collect();
         sqlx::query(
-            "INSERT OR REPLACE INTO cve_queries (cpe, cve_ids_json, fetched_ms) VALUES (?, ?, ?)",
+            "INSERT OR REPLACE INTO cve_queries (cpe, cve_ids_json, fetched_ms, format) VALUES (?, ?, ?, ?)",
         )
         .bind(cpe)
         .bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()))
         .bind(now)
+        .bind(CVE_CACHE_FORMAT)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -117,6 +127,8 @@ impl Store {
                 let in_kev = row.get::<Option<String>, _>("kev_id").is_some();
                 record.kev = in_kev || row.get::<i64, _>("nvd_kev") != 0;
                 record.ransomware = row.get::<Option<i64>, _>("ransomware").unwrap_or(0) != 0;
+                // Older cache entries lack the derived fields.
+                classify::annotate(&mut record);
                 Some(record)
             })
             .collect())
@@ -200,6 +212,12 @@ mod tests {
             references: vec![],
             kev: false,
             ransomware: false,
+            cvss_vector: None,
+            component: Default::default(),
+            attack_vector: None,
+            privileges_required: None,
+            disputed: false,
+            distribution_only: false,
         }
     }
 

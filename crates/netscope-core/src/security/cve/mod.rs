@@ -9,6 +9,7 @@
 //! fixes without changing the version), so CVE findings are at most
 //! `medium` confidence.
 
+pub mod classify;
 pub mod cpe;
 pub mod kev;
 pub mod model;
@@ -222,9 +223,10 @@ pub async fn lookup(
     for (done, cpe) in unique.into_iter().enumerate() {
         progress(u32::try_from(done).unwrap_or(u32::MAX), total);
         let cached = store.cve_query(cpe).await?;
-        let fresh = cached
-            .as_ref()
-            .is_some_and(|c| now_ms() - c.fetched_ms < CACHE_TTL_MS);
+        let fresh = cached.as_ref().is_some_and(|c| {
+            now_ms() - c.fetched_ms < CACHE_TTL_MS
+                && c.format >= crate::store::cve::CVE_CACHE_FORMAT
+        });
         let mut ids = cached.map(|c| c.cve_ids);
         if (force || !fresh)
             && !online_failed
