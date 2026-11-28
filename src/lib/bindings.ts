@@ -108,6 +108,21 @@ export const commands = {
 	 *  is already running). Progress arrives as `ScheduleRunEvent`.
 	 */
 	runScheduleNow: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("run_schedule_now", { id }, options),
+	/**
+	 *  Build the report, ask where to save it and write it. `null` when the
+	 *  user cancels the dialog. `dataset` selects the table for CSV.
+	 */
+	exportReport: (options: ReportOptions, format: ReportFormat, dataset: CsvDataset, _options?: InvokeOptions) => __TAURI_INVOKE<SavedReport | null>("export_report", { options, format, dataset }, _options),
+	/**
+	 *  Open the last saved report with its default application (browser for
+	 *  HTML, spreadsheet for CSV). `false` if nothing was saved yet.
+	 */
+	openLastReport: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_last_report", undefined, options),
+	/**
+	 *  Show the last saved report in the system file manager. `false` if
+	 *  nothing was saved yet.
+	 */
+	revealLastReport: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("reveal_last_report", undefined, options),
 };
 
 /** Events */
@@ -174,6 +189,9 @@ export type Confidence =
 "medium" | 
 /**  Product and version read from the service's own banner/header. */
 "high";
+
+/**  Which table a CSV export contains (CSV holds a single table). */
+export type CsvDataset = "devices" | "services" | "findings";
 
 /**  One CVE, reduced to what NetScope shows. */
 export type CveRecord = {
@@ -584,8 +602,42 @@ export type Privileges = "none" | "low" | "high";
 /**  Probe method actually used for a run. */
 export type ProbeMethod = "icmp" | "tcp";
 
+/**
+ *  File formats a report can be saved as (PDF is printed from HTML by the
+ *  desktop app).
+ */
+export type ReportFormat = "html" | "json" | "csv";
+
+/**  Language of the texts in a report (labels, rule titles, remediation). */
+export type ReportLanguage = "cs" | "en";
+
+/**  What goes into a report. */
+export type ReportOptions = {
+	/**  Scan from the history; `None` = the latest completed port scan. */
+	scanId: number | null,
+	language: ReportLanguage,
+	/**  Add the changes since the previous comparable scan. */
+	includeDiff: boolean,
+	/**  Also list ignored and resolved findings (default: only open ones). */
+	includeInactiveFindings: boolean,
+	/**
+	 *  Include raw service greetings (banners). They may contain internal
+	 *  host names or software details the reader should not see.
+	 */
+	includeBanners: boolean,
+	/**  Keep only the vendor part of MAC addresses (`aa:bb:cc:xx:xx:xx`). */
+	redactMac: boolean,
+};
+
 /**  Score band shown to the user. */
 export type RiskLevel = "none" | "low" | "medium" | "high" | "critical";
+
+/**  A saved report. */
+export type SavedReport = {
+	fileName: string,
+	/**  Full path, shown to the user. */
+	path: string,
+};
 
 /**  A scan with everything it saw. */
 export type ScanDetail = {

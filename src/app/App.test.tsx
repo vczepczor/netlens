@@ -19,6 +19,7 @@ vi.mock("@/lib/bindings", () => ({
       privilegeMode: "standard",
     }),
     listInterfaces: vi.fn().mockResolvedValue([]),
+    listScans: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -74,10 +75,10 @@ describe("App", () => {
     expect(saveSetting).toHaveBeenCalledWith("language", "en");
   });
 
-  it("shows a placeholder with the milestone for unfinished screens", async () => {
+  it("shows the Reports screen with a hint when nothing was scanned yet", async () => {
     renderApp("/reports");
 
     expect(await screen.findByRole("heading", { name: "Reporty" })).toBeInTheDocument();
-    expect(screen.getByText("Tato část přijde v milníku M6.")).toBeInTheDocument();
+    expect(await screen.findByText("Zatím není z čeho vytvořit report")).toBeInTheDocument();
   });
 });

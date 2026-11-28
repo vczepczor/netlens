@@ -11,7 +11,7 @@ use netscope_core::discovery::{
 use netscope_core::ops::OperationRegistry;
 use netscope_core::platform;
 use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
-use netscope_core::report::{self, CsvDataset, ReportLanguage, ReportOptions};
+use netscope_core::report::{self, CsvDataset, ReportFormat, ReportLanguage, ReportOptions};
 use netscope_core::scheduler::{
     self, Schedule, ScheduleKind, ScheduleRule, ScheduleRun, ScheduleSettings, ScheduleSink,
     Scheduler, SchedulerContext,
@@ -836,11 +836,12 @@ async fn run_report(
 ) -> anyhow::Result<()> {
     let store = Store::open(db).await?;
     let report = report::build(&store, options).await?;
-    let content = match format {
-        FormatArg::Json => report::render_json(&report)?,
-        FormatArg::Csv => report::csv::render(&report, dataset),
-        FormatArg::Html => report::html::render(&report)?,
+    let format = match format {
+        FormatArg::Json => ReportFormat::Json,
+        FormatArg::Csv => ReportFormat::Csv,
+        FormatArg::Html => ReportFormat::Html,
     };
+    let content = report::render(&report, format, dataset)?;
     match out {
         Some(path) => {
             std::fs::write(path, content)

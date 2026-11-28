@@ -293,7 +293,22 @@ and Reports screen, (4) PDF via printing the HTML – one commit each.
       print styles (`@page`, repeated table headers, no split findings);
       CLI `report --format html`; checked in headless Chrome on the real
       database (scan 11: 5 A4 pages when printed)
-- [ ] Step 3 – Tauri commands (save dialog from Rust) and Reports screen
+- [x] Step 3 – Tauri commands and Reports screen: `export_report` builds
+      the report first (a missing/running scan fails before any dialog),
+      opens the save dialog from Rust (tauri-plugin-dialog, suggested name
+      `netscope-<target>-<date>[-<table>].<ext>`, title and filter in the
+      report language) on a blocking thread and writes the file there;
+      `open_last_report` / `reveal_last_report` act only on the file saved
+      last (no path from the webview, no new webview permissions);
+      `report::render`, `ReportFormat`, `file_name` shared with the CLI;
+      Reports screen (scan picker – newest completed port scan by default,
+      `?scan=` preselects; options; HTML / CSV with table / JSON; saved
+      confirmation with Open / Show in folder; privacy note) and an
+      "Export" button in the scan detail; error texts `errors.report.*`;
+      unused `ComingSoon` placeholder removed; verified in the running app
+      via Tauri MCP (screen, preselection, IPC error before the dialog);
+      the native save dialog cannot be driven by Tauri MCP – manual check
+      pending
 - [ ] Step 4 – PDF (print the HTML in a separate window)
 
 Known limitations / follow-ups:

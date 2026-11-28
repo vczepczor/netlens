@@ -22,14 +22,6 @@
     "extended": "Extended mode",
     "standardHint": "Running without administrator rights. Advanced techniques (SYN scan, raw ARP) will be available in extended mode."
   },
-  "comingSoon": {
-    "title": "Coming soon",
-    "description": "This section arrives in milestone {{milestone}}."
-  },
-  "pages": {
-    "findings": "Security findings and remediation advice.",
-    "reports": "Report export (HTML, PDF, JSON, CSV)."
-  },
   "settings": {
     "title": "Settings",
     "language": "Application language",
@@ -135,6 +127,14 @@
     },
     "autostart": {
       "failed": "Starting at sign-in could not be changed."
+    },
+    "report": {
+      "not_found": "This scan is no longer in the history.",
+      "no_scan": "There is no completed port scan to make a report from yet.",
+      "scan_running": "The scan is still running – the report can be made once it finishes.",
+      "render": "The report could not be created.",
+      "write": "The report could not be saved. Check that the folder is writable.",
+      "open": "The file could not be opened."
     }
   },
   "myNetwork": {
@@ -716,5 +716,61 @@
       "description": "The schedule “{{name}}” will be deleted. Scans it already made stay in the history.",
       "confirm": "Delete"
     }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Scan results as a file – to read, print or process further.",
+    "empty": "Nothing to report yet",
+    "emptyHint": "A report is made from a saved scan. Discover devices or scan ports first.",
+    "goScan": "Discover devices",
+    "exportScan": "Export",
+    "content": {
+      "title": "Report content",
+      "description": "Choose a scan from the history and what the report should contain.",
+      "scan": "Scan",
+      "scanOption": "no. {{id}} · {{kind}} · {{target}} · {{date}} · devices: {{devices}}, findings: {{findings}}",
+      "incomplete": "This scan did not complete – the report contains only what it found."
+    },
+    "options": {
+      "diff": "Changes since the previous scan",
+      "diffHint": "New and missing devices, opened and closed ports, new and resolved findings.",
+      "redactMac": "Shorten MAC addresses",
+      "redactMacHint": "Keeps only the vendor part (aa:bb:cc:xx:xx:xx) – useful for sharing outside your organisation.",
+      "inactive": "Include ignored and resolved findings",
+      "inactiveHint": "Without this option the report lists open findings only.",
+      "banners": "Include service greetings (banners)",
+      "bannersHint": "They may contain internal server names or software details."
+    },
+    "save": {
+      "title": "Save as",
+      "description": "A dialog opens where you choose where to save the file."
+    },
+    "format": {
+      "html": {
+        "name": "HTML",
+        "hint": "A readable report for the browser and for printing (also to PDF).",
+        "action": "Save HTML"
+      },
+      "csv": {
+        "name": "CSV",
+        "hint": "One table for Excel or another spreadsheet application.",
+        "action": "Save CSV",
+        "dataset": "Table in the CSV"
+      },
+      "json": {
+        "name": "JSON",
+        "hint": "All data for scripts and other tools.",
+        "action": "Save JSON"
+      }
+    },
+    "dataset": {
+      "findings": "Findings",
+      "services": "Ports and services",
+      "devices": "Devices"
+    },
+    "saved": "Report saved: {{file}}",
+    "open": "Open",
+    "reveal": "Show in folder",
+    "privacy": "A report describes your network (addresses, devices, weak spots). Share it only with people you trust."
   }
 }

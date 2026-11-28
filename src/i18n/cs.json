@@ -22,14 +22,6 @@
     "extended": "Rozšířený režim",
     "standardHint": "Běží bez práv správce. Pokročilé techniky (SYN scan, raw ARP) budou dostupné v rozšířeném režimu."
   },
-  "comingSoon": {
-    "title": "Připravujeme",
-    "description": "Tato část přijde v milníku {{milestone}}."
-  },
-  "pages": {
-    "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
-    "reports": "Export reportů (HTML, PDF, JSON, CSV)."
-  },
   "settings": {
     "title": "Nastavení",
     "language": "Jazyk aplikace",
@@ -135,6 +127,14 @@
     },
     "autostart": {
       "failed": "Automatické spuštění se nepodařilo změnit."
+    },
+    "report": {
+      "not_found": "Tento sken už v historii není.",
+      "no_scan": "Zatím není žádný dokončený sken portů, ze kterého by šel report vytvořit.",
+      "scan_running": "Sken ještě běží – report půjde vytvořit po jeho dokončení.",
+      "render": "Report se nepodařilo vytvořit.",
+      "write": "Report se nepodařilo uložit. Zkontroluj, že do složky lze zapisovat.",
+      "open": "Soubor se nepodařilo otevřít."
     }
   },
   "myNetwork": {
@@ -716,5 +716,61 @@
       "description": "Plán „{{name}}“ se smaže. Skeny, které už proběhly, zůstanou v historii.",
       "confirm": "Smazat"
     }
+  },
+  "reports": {
+    "title": "Reporty",
+    "subtitle": "Výsledky skenu jako soubor – k přečtení, vytištění nebo dalšímu zpracování.",
+    "empty": "Zatím není z čeho vytvořit report",
+    "emptyHint": "Report vzniká z uloženého skenu. Nejdřív najdi zařízení nebo proskenuj porty.",
+    "goScan": "Najít zařízení",
+    "exportScan": "Exportovat",
+    "content": {
+      "title": "Obsah reportu",
+      "description": "Vyber sken z historie a co má report obsahovat.",
+      "scan": "Sken",
+      "scanOption": "č. {{id}} · {{kind}} · {{target}} · {{date}} · zařízení: {{devices}}, nálezy: {{findings}}",
+      "incomplete": "Tento sken nebyl dokončen – report bude obsahovat jen to, co stihl zjistit."
+    },
+    "options": {
+      "diff": "Změny od předchozího skenu",
+      "diffHint": "Nová a zmizelá zařízení, otevřené a zavřené porty, nové a vyřešené nálezy.",
+      "redactMac": "Zkrátit MAC adresy",
+      "redactMacHint": "Ponechá jen část určující výrobce (aa:bb:cc:xx:xx:xx) – vhodné pro sdílení mimo firmu.",
+      "inactive": "Zahrnout ignorované a vyřešené nálezy",
+      "inactiveHint": "Bez této volby report obsahuje jen otevřené nálezy.",
+      "banners": "Zahrnout úvodní zprávy služeb (bannery)",
+      "bannersHint": "Mohou obsahovat interní názvy serverů nebo podrobnosti o softwaru."
+    },
+    "save": {
+      "title": "Uložit jako",
+      "description": "Po kliknutí se otevře okno pro výběr místa uložení."
+    },
+    "format": {
+      "html": {
+        "name": "HTML",
+        "hint": "Přehledný report pro čtení v prohlížeči a tisk (i do PDF).",
+        "action": "Uložit HTML"
+      },
+      "csv": {
+        "name": "CSV",
+        "hint": "Jedna tabulka pro Excel nebo jinou tabulkovou aplikaci.",
+        "action": "Uložit CSV",
+        "dataset": "Tabulka v CSV"
+      },
+      "json": {
+        "name": "JSON",
+        "hint": "Kompletní data pro skripty a další nástroje.",
+        "action": "Uložit JSON"
+      }
+    },
+    "dataset": {
+      "findings": "Nálezy",
+      "services": "Porty a služby",
+      "devices": "Zařízení"
+    },
+    "saved": "Report uložen: {{file}}",
+    "open": "Otevřít",
+    "reveal": "Zobrazit ve složce",
+    "privacy": "Report popisuje tvou síť (adresy, zařízení, slabá místa). Sdílej ho jen s lidmi, kterým důvěřuješ."
   }
 }

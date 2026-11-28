@@ -58,6 +58,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::schedules::set_schedule_enabled,
             commands::schedules::delete_schedule,
             commands::schedules::run_schedule_now,
+            commands::report::export_report,
+            commands::report::open_last_report,
+            commands::report::reveal_last_report,
         ])
         .events(collect_events![scheduler_sink::ScheduleRunEvent])
         .typ::<netscope_core::ErrorPayload>()
@@ -127,6 +130,7 @@ pub fn run() -> Result<(), tauri::Error> {
 
     app.manage(state::AppState::new())
         .manage(tray::TrayState::default())
+        .manage(commands::report::ReportState::default())
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
             // Closing the window keeps scheduled scans running in the tray.

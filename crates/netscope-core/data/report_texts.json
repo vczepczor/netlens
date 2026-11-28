@@ -171,5 +171,10 @@
   "html.noteRedacted": { "cs": "MAC adresy jsou zkráceny na část určující výrobce.", "en": "MAC addresses are shortened to the vendor part." },
   "html.noteBanners": { "cs": "Úvodní zprávy služeb (bannery) nejsou v reportu uvedeny.", "en": "Service greetings (banners) are left out of this report." },
   "html.noteLegal": { "cs": "Skenujte jen sítě, které vlastníte nebo k jejichž skenování máte povolení.", "en": "Only scan networks you own or are authorized to scan." },
-  "html.generatedBy": { "cs": "Vytvořeno aplikací {generator}", "en": "Created with {generator}" }
+  "html.generatedBy": { "cs": "Vytvořeno aplikací {generator}", "en": "Created with {generator}" },
+
+  "export.dialogTitle": { "cs": "Uložit report", "en": "Save report" },
+  "export.filter.html": { "cs": "Report HTML", "en": "HTML report" },
+  "export.filter.json": { "cs": "Data JSON", "en": "JSON data" },
+  "export.filter.csv": { "cs": "Tabulka CSV", "en": "CSV table" }
 }

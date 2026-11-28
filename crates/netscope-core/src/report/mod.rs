@@ -8,6 +8,8 @@ pub mod html;
 pub mod model;
 pub mod texts;
 
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use thiserror::Error;
 
 pub use build::{build, redact_mac};
@@ -26,6 +28,10 @@ pub enum ReportError {
     Running(u32),
     #[error("report could not be rendered: {0}")]
     Render(String),
+    #[error("report could not be saved: {0}")]
+    Write(String),
+    #[error("report could not be opened: {0}")]
+    Open(String),
 }
 
 impl ReportError {
@@ -35,6 +41,28 @@ impl ReportError {
             ReportError::NoScan => "report.no_scan",
             ReportError::Running(_) => "report.scan_running",
             ReportError::Render(_) => "report.render",
+            ReportError::Write(_) => "report.write",
+            ReportError::Open(_) => "report.open",
+        }
+    }
+}
+
+/// File formats a report can be saved as (PDF is printed from HTML by the
+/// desktop app).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReportFormat {
+    Html,
+    Json,
+    Csv,
+}
+
+impl ReportFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            ReportFormat::Html => "html",
+            ReportFormat::Json => "json",
+            ReportFormat::Csv => "csv",
         }
     }
 }
@@ -42,6 +70,56 @@ impl ReportError {
 /// The report as pretty-printed JSON (UTF-8, no byte order mark).
 pub fn render_json(report: &Report) -> Result<String, ReportError> {
     serde_json::to_string_pretty(report).map_err(|e| ReportError::Render(e.to_string()))
+}
+
+/// Render `report` in `format`; `dataset` picks the table for CSV.
+pub fn render(
+    report: &Report,
+    format: ReportFormat,
+    dataset: CsvDataset,
+) -> Result<String, ReportError> {
+    match format {
+        ReportFormat::Html => html::render(report),
+        ReportFormat::Json => render_json(report),
+        ReportFormat::Csv => Ok(csv::render(report, dataset)),
+    }
+}
+
+/// Suggested file name, e.g. `netscope-192.168.1.0_24-2026-11-28.html` or
+/// `netscope-192.168.1.1-2026-11-28-findings.csv`. Only ASCII letters,
+/// digits, `.`, `-` and `_` – safe on every file system.
+pub fn file_name(report: &Report, format: ReportFormat, dataset: CsvDataset) -> String {
+    let target: String = report
+        .scan
+        .record
+        .target
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(60)
+        .collect();
+    let date = crate::scheduler::format_local_ms(report.scan.record.started_ms, "%Y-%m-%d")
+        .unwrap_or_default();
+    let suffix = match format {
+        ReportFormat::Csv => format!("-{}", texts::serde_name(&dataset)),
+        _ => String::new(),
+    };
+    format!("netscope-{target}-{date}{suffix}.{}", format.extension())
+}
+
+/// Title of the save dialog in the report language.
+pub fn save_dialog_title(language: ReportLanguage) -> String {
+    texts::text(language, "export.dialogTitle")
+}
+
+/// File type name shown in the save dialog's filter.
+pub fn file_type_name(language: ReportLanguage, format: ReportFormat) -> String {
+    texts::text(language, &format!("export.filter.{}", format.extension()))
 }
 
 #[cfg(test)]
@@ -67,5 +145,39 @@ mod tests {
         assert!(value["findings"][0]["title"].is_string());
         assert_eq!(value["hosts"][0]["openPorts"], serde_json::json!([22, 23]));
         assert_eq!(value["options"]["language"], "en");
+    }
+
+    #[tokio::test]
+    async fn suggests_safe_file_names() {
+        let (store, discovery, _) = sample_store().await;
+        let mut options = ReportOptions::new(ReportLanguage::En);
+        options.scan_id = Some(discovery);
+        let report = build(&store, &options).await.unwrap();
+        let name = file_name(&report, ReportFormat::Html, CsvDataset::Findings);
+        assert!(name.starts_with("netscope-192.168.1.0_24-20"), "{name}");
+        assert!(name.ends_with(".html"));
+        let name = file_name(&report, ReportFormat::Csv, CsvDataset::Devices);
+        assert!(name.ends_with("-devices.csv"), "{name}");
+        assert!(
+            name.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        );
+    }
+
+    #[tokio::test]
+    async fn renders_every_format() {
+        let (store, _, _) = sample_store().await;
+        let report = build(&store, &ReportOptions::new(ReportLanguage::Cs))
+            .await
+            .unwrap();
+        for format in [ReportFormat::Html, ReportFormat::Json, ReportFormat::Csv] {
+            let out = render(&report, format, CsvDataset::Services).unwrap();
+            assert!(!out.is_empty(), "{format:?}");
+        }
+        assert_eq!(save_dialog_title(ReportLanguage::Cs), "Uložit report");
+        assert_eq!(
+            file_type_name(ReportLanguage::En, ReportFormat::Csv),
+            "CSV table"
+        );
     }
 }

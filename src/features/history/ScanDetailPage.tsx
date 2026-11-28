@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, FileDown, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -75,15 +75,23 @@ export function ScanDetailPage() {
             <ScanKindLabel kind={scan.kind} />
             <span className="font-mono text-base">{scan.target}</span>
             <ScanStatusBadge status={scan.status} />
-            <Button
-              variant="outline"
-              size="sm"
-              className="ml-auto"
-              disabled={scan.status === "running"}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 /> {t("history.delete.action")}
-            </Button>
+            <div className="ml-auto flex gap-2">
+              {scan.status !== "running" && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to={`/reports?scan=${scan.id}`}>
+                    <FileDown /> {t("reports.exportScan")}
+                  </Link>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={scan.status === "running"}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 /> {t("history.delete.action")}
+              </Button>
+            </div>
           </CardTitle>
           <CardDescription>
             {t("history.detail.started", { date: formatDateTime(scan.startedMs, i18n.language) })}
