@@ -337,12 +337,7 @@ async fn run_schedule_action(
 
 /// Unix ms as local date and time.
 fn format_ms(ms: f64) -> String {
-    use chrono::TimeZone;
-    chrono::Local
-        .timestamp_millis_opt(ms as i64)
-        .single()
-        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_else(|| "?".into())
+    scheduler::format_local_ms(ms, "%Y-%m-%d %H:%M").unwrap_or_else(|| "?".into())
 }
 
 #[tokio::main]

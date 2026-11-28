@@ -3,11 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Local;
 use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 
-use super::{Schedule, ScheduleKind, ScheduleRunStatus, SchedulerError, check_target};
+use super::{Schedule, ScheduleKind, ScheduleRunStatus, SchedulerError, check_target, next_run_ms};
 use crate::discovery::{self, DiscoveryContext, DiscoveryOptions};
 use crate::history::{self, ScanDiff};
 use crate::ops::OperationRegistry;
@@ -179,11 +178,7 @@ impl Scheduler {
             Err(err) => (ScheduleRunStatus::Failed, Some(ErrorPayload::from(err))),
         };
         // Count from now, not from the missed slot: a week offline runs once.
-        let next = schedule
-            .settings
-            .rule
-            .next_after(&Local, &Local::now())
-            .map(|t| t.timestamp_millis());
+        let next = next_run_ms(&schedule.settings.rule);
         let last_scan = outcome.port_scan_id.or(outcome.discovery_scan_id);
         store
             .record_schedule_run(id, status, last_scan, error.as_ref(), next)

@@ -1,11 +1,12 @@
 //! When a scheduled scan runs: every N hours, daily or weekly at a local
-//! time. Daylight-saving changes are handled: a time that does not exist
-//! (clocks jump forward) moves to the first valid minute after the gap, a
-//! time that exists twice (clocks go back) runs once, at the first one.
+//! time. Daylight-saving changes are handled the RFC 5545 way: a time that
+//! does not exist (clocks jump forward) moves forward by the length of the
+//! gap, a time that exists twice (clocks go back) runs once, at the first
+//! occurrence.
 
-use chrono::{
-    DateTime, Datelike, Days, MappedLocalTime, NaiveDateTime, NaiveTime, TimeDelta, TimeZone,
-};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -47,14 +48,14 @@ impl ScheduleRule {
         }
     }
 
-    /// The first run strictly after `after`, in time zone `tz`. `None` only
-    /// for an invalid rule.
-    pub fn next_after<Tz: TimeZone>(&self, tz: &Tz, after: &DateTime<Tz>) -> Option<DateTime<Tz>> {
+    /// The first run strictly after `after`, with wall-clock times in time
+    /// zone `tz`. `None` only for an invalid rule.
+    pub fn next_after(&self, tz: &TimeZone, after: Timestamp) -> Option<Timestamp> {
         let (weekday, hour, minute) = match *self {
             ScheduleRule::Interval { hours } => {
                 return after
-                    .clone()
-                    .checked_add_signed(TimeDelta::hours(i64::from(hours)));
+                    .checked_add(SignedDuration::from_hours(i64::from(hours)))
+                    .ok();
             }
             ScheduleRule::Daily { hour, minute } => (None, hour, minute),
             ScheduleRule::Weekly {
@@ -63,60 +64,55 @@ impl ScheduleRule {
                 minute,
             } => (Some(weekday), hour, minute),
         };
-        let time = NaiveTime::from_hms_opt(u32::from(hour), u32::from(minute), 0)?;
-        let today = after.naive_local().date();
+        let hour = i8::try_from(hour).ok()?;
+        let minute = i8::try_from(minute).ok()?;
+        let mut date: Date = after.to_zoned_datetime(tz.clone()).date();
         // Today plus a full week covers every weekly slot.
-        for offset in 0..=8 {
-            let date = today.checked_add_days(Days::new(offset))?;
-            if weekday.is_some_and(|w| date.weekday().num_days_from_monday() != u32::from(w)) {
-                continue;
-            }
-            if let Some(run) = resolve(date.and_time(time), |n| tz.from_local_datetime(n))
-                && run > *after
+        for _ in 0..=8 {
+            let matches = weekday.is_none_or(|w| {
+                i8::try_from(w).is_ok_and(|w| date.weekday().to_monday_zero_offset() == w)
+            });
+            if matches
+                && let Ok(run) = tz.to_zoned_datetime(date.at(hour, minute, 0, 0))
+                && run.timestamp() > after
             {
-                return Some(run);
+                return Some(run.timestamp());
             }
+            date = date.tomorrow().ok()?;
         }
         None
     }
 }
 
-/// Map a local wall-clock time to an instant, stepping over a DST gap.
-fn resolve<T>(
-    naive: NaiveDateTime,
-    lookup: impl Fn(&NaiveDateTime) -> MappedLocalTime<T>,
-) -> Option<T> {
-    // Gaps are at most a few hours (usually one); step in 15 minutes.
-    for step in 0..=16 {
-        let candidate = naive.checked_add_signed(TimeDelta::minutes(15 * step))?;
-        match lookup(&candidate) {
-            MappedLocalTime::Single(t) => return Some(t),
-            MappedLocalTime::Ambiguous(first, _) => return Some(first),
-            MappedLocalTime::None => {}
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, NaiveDate, Timelike, Weekday};
+    use jiff::civil::date;
 
     use super::*;
 
-    fn tz() -> FixedOffset {
-        FixedOffset::east_opt(3600).unwrap()
+    /// Central European Time with its real DST rule (last Sunday of March
+    /// 02:00 → 03:00, last Sunday of October 03:00 → 02:00), independent
+    /// of the time zone database on the test machine.
+    fn prague() -> TimeZone {
+        TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap()
     }
 
-    fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<FixedOffset> {
-        tz().with_ymd_and_hms(y, m, d, h, min, 0).unwrap()
+    fn at(y: i16, m: i8, d: i8, h: i8, min: i8) -> Timestamp {
+        prague()
+            .to_zoned_datetime(date(y, m, d).at(h, min, 0, 0))
+            .unwrap()
+            .timestamp()
+    }
+
+    fn next(rule: ScheduleRule, after: Timestamp) -> Option<Timestamp> {
+        rule.next_after(&prague(), after)
     }
 
     #[test]
     fn interval_counts_from_the_previous_run() {
         let rule = ScheduleRule::Interval { hours: 6 };
         assert_eq!(
-            rule.next_after(&tz(), &at(2026, 11, 28, 22, 30)),
+            next(rule, at(2026, 11, 28, 22, 30)),
             Some(at(2026, 11, 29, 4, 30))
         );
     }
@@ -125,12 +121,12 @@ mod tests {
     fn daily_runs_today_if_the_time_is_still_ahead() {
         let rule = ScheduleRule::Daily { hour: 2, minute: 0 };
         assert_eq!(
-            rule.next_after(&tz(), &at(2026, 11, 28, 1, 59)),
+            next(rule, at(2026, 11, 28, 1, 59)),
             Some(at(2026, 11, 28, 2, 0))
         );
         // Exactly at the run time → the next day (strictly after).
         assert_eq!(
-            rule.next_after(&tz(), &at(2026, 11, 28, 2, 0)),
+            next(rule, at(2026, 11, 28, 2, 0)),
             Some(at(2026, 11, 29, 2, 0))
         );
     }
@@ -138,17 +134,14 @@ mod tests {
     #[test]
     fn weekly_finds_the_next_matching_weekday() {
         // 2026-11-28 is a Saturday.
-        assert_eq!(
-            NaiveDate::from_ymd_opt(2026, 11, 28).unwrap().weekday(),
-            Weekday::Sat
-        );
+        assert_eq!(date(2026, 11, 28).weekday().to_monday_zero_offset(), 5);
         let monday = ScheduleRule::Weekly {
             weekday: 0,
             hour: 7,
             minute: 30,
         };
         assert_eq!(
-            monday.next_after(&tz(), &at(2026, 11, 28, 12, 0)),
+            next(monday, at(2026, 11, 28, 12, 0)),
             Some(at(2026, 11, 30, 7, 30))
         );
         // Same weekday, time already passed → a week later.
@@ -158,37 +151,43 @@ mod tests {
             minute: 0,
         };
         assert_eq!(
-            saturday.next_after(&tz(), &at(2026, 11, 28, 9, 0)),
+            next(saturday, at(2026, 11, 28, 9, 0)),
             Some(at(2026, 12, 5, 8, 0))
         );
     }
 
     #[test]
-    fn dst_gap_moves_to_the_first_valid_time() {
-        // Fake zone where 02:00–02:59 does not exist (spring forward).
-        let lookup = |n: &NaiveDateTime| {
-            if n.hour() == 2 {
-                MappedLocalTime::None
-            } else {
-                MappedLocalTime::Single(*n)
-            }
+    fn dst_gap_moves_forward_by_the_gap() {
+        // 2027-03-28: 02:00–02:59 does not exist in Prague.
+        let rule = ScheduleRule::Daily {
+            hour: 2,
+            minute: 30,
         };
-        let naive = NaiveDate::from_ymd_opt(2027, 3, 28)
-            .unwrap()
-            .and_hms_opt(2, 30, 0)
-            .unwrap();
-        let resolved = resolve(naive, lookup).unwrap();
-        assert_eq!((resolved.hour(), resolved.minute()), (3, 0));
+        let run = next(rule, at(2027, 3, 27, 12, 0)).unwrap();
+        let local = run.to_zoned_datetime(prague());
+        assert_eq!((local.hour(), local.minute()), (3, 30));
+        assert_eq!(local.date(), date(2027, 3, 28));
+        // The day after, the normal time again.
+        let after = next(rule, run).unwrap().to_zoned_datetime(prague());
+        assert_eq!((after.hour(), after.minute()), (2, 30));
     }
 
     #[test]
     fn dst_overlap_runs_once_at_the_first_occurrence() {
-        let naive = NaiveDate::from_ymd_opt(2026, 10, 25)
-            .unwrap()
-            .and_hms_opt(2, 30, 0)
-            .unwrap();
-        let resolved = resolve(naive, |_| MappedLocalTime::Ambiguous("first", "second"));
-        assert_eq!(resolved, Some("first"));
+        // 2026-10-25: 02:00–02:59 happens twice in Prague.
+        let rule = ScheduleRule::Daily {
+            hour: 2,
+            minute: 30,
+        };
+        let first = next(rule, at(2026, 10, 24, 12, 0)).unwrap();
+        // The first 02:30 is still summer time (UTC+2) → 00:30 UTC.
+        assert_eq!(first.to_string(), "2026-10-25T00:30:00Z");
+        // The repeated 02:30 an hour later does not run again.
+        let second = next(rule, first).unwrap();
+        assert_eq!(
+            second.to_zoned_datetime(prague()).date(),
+            date(2026, 10, 26)
+        );
     }
 
     #[test]

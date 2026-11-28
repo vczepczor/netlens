@@ -11,7 +11,8 @@ pub mod alerts;
 pub mod rule;
 pub mod runner;
 
-use chrono::Local;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
@@ -168,16 +169,27 @@ impl ScheduleSettings {
     }
 }
 
+/// Unix ms of the first run of `rule` after now, in this computer's time
+/// zone.
+pub fn next_run_ms(rule: &ScheduleRule) -> Option<i64> {
+    rule.next_after(&TimeZone::system(), Timestamp::now())
+        .map(Timestamp::as_millisecond)
+}
+
 /// Unix ms of the first run after now (local time), if enabled.
 pub fn next_run_from_now(settings: &ScheduleSettings) -> Option<i64> {
     if !settings.enabled {
         return None;
     }
-    let now = Local::now();
-    settings
-        .rule
-        .next_after(&Local, &now)
-        .map(|t| t.timestamp_millis())
+    next_run_ms(&settings.rule)
+}
+
+/// Unix ms as local wall-clock time, formatted with a `strftime` pattern
+/// (e.g. `%Y-%m-%d %H:%M`). For the tray and the CLI.
+pub fn format_local_ms(ms: f64, pattern: &str) -> Option<String> {
+    let timestamp = Timestamp::from_millisecond(ms as i64).ok()?;
+    let local = timestamp.to_zoned_datetime(TimeZone::system());
+    Some(local.strftime(pattern).to_string())
 }
 
 /// Create (`id = None`) or update a schedule. The next run is computed from
@@ -272,6 +284,14 @@ mod tests {
             ports: "abc".into(),
         };
         assert!(discovery.validated().is_ok());
+    }
+
+    #[test]
+    fn formats_local_time_without_zero_padding() {
+        // 2026-01-05 12:00 UTC is 5 January in every time zone.
+        let text = format_local_ms(1_767_614_400_000.0, "%-d. %-m. %H:%M").unwrap();
+        assert!(text.starts_with("5. 1. "), "{text}");
+        assert_eq!(text.len(), "5. 1. 12:00".len());
     }
 
     #[test]

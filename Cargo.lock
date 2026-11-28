@@ -3067,7 +3067,6 @@ dependencies = [
 name = "netscope-app"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "netscope-core",
  "serde",
  "serde_json",
@@ -3091,7 +3090,6 @@ name = "netscope-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "chrono",
  "clap",
  "netscope-core",
  "tokio",
@@ -3104,11 +3102,11 @@ dependencies = [
 name = "netscope-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "futures",
  "hickory-proto",
  "hickory-resolver",
  "ipnet",
+ "jiff 1.0.3",
  "libc",
  "mdns-sd",
  "netdev",

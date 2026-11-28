@@ -7,7 +7,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::{Local, TimeZone};
 use netscope_core::scheduler::Scheduler;
 use netscope_core::store::Store;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -136,13 +135,12 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 }
 
 fn format_next(ms: f64, language: &str) -> Option<String> {
-    let time = Local.timestamp_millis_opt(ms as i64).single()?;
     let pattern = if language == "cs" {
         "%-d. %-m. %H:%M"
     } else {
         "%Y-%m-%d %H:%M"
     };
-    Some(time.format(pattern).to_string())
+    netscope_core::scheduler::format_local_ms(ms, pattern)
 }
 
 /// Update menu texts (language), tooltip (next run) and whether closing the

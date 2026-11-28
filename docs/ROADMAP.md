@@ -200,8 +200,9 @@ Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
       previous completed scan of the same kind and target, or any chosen
       scan; command `scan_diff`; "Changes" tab in the scan detail
       (`?tab=changes`); verified live on 192.168.33.1
-- [x] Step 3 – scheduled scans: `chrono` (local time, DST-aware: a missing
-      time moves past the gap, a repeated time runs once); rules every N
+- [x] Step 3 – scheduled scans: local time via `jiff` (DST-aware: a missing
+      time moves forward by the gap, a repeated time runs once; originally
+      `chrono`, replaced after step 5); rules every N
       hours (1–168) / daily / weekly at HH:MM; migration `0010` (`schedules`);
       `scheduler::Scheduler` loop in core (30 s tick + wake, one scheduled
       scan at a time, shares the operation limit with manual scans, missed
@@ -254,8 +255,10 @@ Known limitations / follow-ups:
       MIT OR Apache-2.0, registered first; `--minimized` launches stay
       hidden); verified live: hidden in the tray → second launch exits,
       the window comes back
-- [ ] `cargo deny check advisories` fails: RUSTSEC-2026-0543 (`chrono` is
-      unmaintained, used for scheduled-scan local time since step 3)
+- [x] `chrono` (unmaintained, RUSTSEC-2026-0543) replaced by `jiff` 1.x
+      (Unlicense OR MIT): DST handled the RFC 5545 way (a missing time moves
+      forward by the gap, a repeated time runs once), tests use the real
+      Central European DST rule; `cargo deny check` passes completely
 - [ ] Tray clicks are not reported on Linux (menu still works)
 
 ## M6 – Reports
