@@ -17,6 +17,10 @@ export function TlsBadges({ tls }: { tls: TlsInfo | null }) {
     <div className="flex flex-wrap gap-1">
       <Badge variant="outline">{tls.version}</Badge>
       {cert?.expired && <Badge variant="destructive">{t("scan.tls.expired")}</Badge>}
+      {(tls.legacyVersions ?? []).length > 0 && (
+        <Badge variant="destructive">{t("scan.tls.legacy", { versions: (tls.legacyVersions ?? []).join(", ") })}</Badge>
+      )}
+      {(tls.weakCiphers ?? []).length > 0 && <Badge variant="destructive">{t("scan.tls.weakCiphers")}</Badge>}
       {cert?.selfSigned && <Badge variant="secondary">{t("scan.tls.selfSigned")}</Badge>}
       {tls.trustProblem && !cert?.selfSigned && <Badge variant="secondary">{t("scan.tls.untrusted")}</Badge>}
     </div>
@@ -50,6 +54,14 @@ function TlsDetail({ tls }: { tls: TlsInfo }) {
         <Row label={t("scan.detail.cipher")}>
           <span className="font-mono">{tls.cipherSuite}</span>
         </Row>
+        {(tls.legacyVersions ?? []).length > 0 && (
+          <Row label={t("scan.detail.legacyVersions")}>{(tls.legacyVersions ?? []).join(", ")}</Row>
+        )}
+        {(tls.weakCiphers ?? []).length > 0 && (
+          <Row label={t("scan.detail.weakCiphers")}>
+            <span className="font-mono">{(tls.weakCiphers ?? []).join(", ")}</span>
+          </Row>
+        )}
         <Row label={t("scan.detail.trust")}>
           {tls.trustProblem ? t(`scan.trustProblem.${tls.trustProblem}`) : t("scan.tls.trusted")}
         </Row>
@@ -97,6 +109,11 @@ export function ServiceDetail({ service }: { service: PortService }) {
               <Row label={t("scan.detail.httpTitle")}>{service.http.title ?? "—"}</Row>
             </dl>
           </div>
+        )}
+        {service.smb && (
+          <p className={service.smb.smb1 ? "font-medium text-destructive" : "text-muted-foreground"}>
+            {service.smb.smb1 ? t("scan.detail.smb1Enabled") : t("scan.detail.smb1Disabled")}
+          </p>
         )}
         <p className="text-xs text-muted-foreground">
           {t(`scan.confidenceHint.${service.service.confidence}`)}

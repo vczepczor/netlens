@@ -34,7 +34,20 @@
   "settings": {
     "title": "Nastavení",
     "language": "Jazyk aplikace",
-    "languageHint": "Volba se uloží a použije i při dalším spuštění."
+    "languageHint": "Volba se uloží a použije i při dalším spuštění.",
+    "cve": {
+      "title": "Známé zranitelnosti (CVE)",
+      "description": "Po skenu portů NetScope porovná verze softwaru s databází NVD a katalogem aktivně zneužívaných zranitelností CISA. Odesílá se jen název a verze produktu – nikdy adresy z vaší sítě.",
+      "online": "Po každém skenu portů hledat zranitelnosti online",
+      "onlineHint": "Když je vypnuto, použijí se jen data už uložená v tomto počítači. Ručně aktualizovat můžete i tak na obrazovce Nálezy.",
+      "apiKey": "NVD API klíč (nepovinný)",
+      "apiKeyPlaceholder": "nenastaven",
+      "apiKeyHint": "Bez klíče NVD dovolí zhruba 5 dotazů za 30 sekund, s bezplatným klíčem 50.",
+      "getKey": "Získat bezplatný klíč",
+      "save": "Uložit",
+      "saved": "Uloženo.",
+      "saveError": "Nastavení se nepodařilo uložit."
+    }
   },
   "languages": {
     "cs": "Čeština",
@@ -254,7 +267,9 @@
       "lastSeen": "Naposledy viděno",
       "none": "—",
       "openPorts": "Otevřené porty",
-      "noPorts": "Zatím neskenováno."
+      "noPorts": "Zatím neskenováno.",
+      "findings": "Otevřené nálezy: {{count}}",
+      "showFindings": "Zobrazit"
     },
     "confirm": {
       "title": "Rozsah obsahuje veřejné adresy",
@@ -325,7 +340,9 @@
       "expired": "expirovaný",
       "expiresIn": "vyprší za {{days}} dní",
       "untrusted": "nedůvěryhodný",
-      "trusted": "důvěryhodný"
+      "trusted": "důvěryhodný",
+      "legacy": "staré {{versions}}",
+      "weakCiphers": "slabé šifry"
     },
     "trustProblem": {
       "unknownIssuer": "Neznámý vydavatel (typické pro certifikát vygenerovaný samotným zařízením).",
@@ -353,7 +370,144 @@
       "fingerprint": "SHA-256 otisk",
       "trust": "Důvěryhodnost",
       "rule": "Rozpoznáno pravidlem",
-      "none": "—"
+      "none": "—",
+      "legacyVersions": "Přijímá také",
+      "weakCiphers": "Slabé šifry",
+      "smb1Enabled": "SMB1 je zapnuté (zastaralý a rizikový protokol).",
+      "smb1Disabled": "SMB1 je vypnuté."
+    },
+    "findingsResult": "Bezpečnostní kontrola: otevřené nálezy {{count}}",
+    "findingsNone": "Bezpečnostní kontrola: žádné otevřené nálezy",
+    "viewFindings": "Zobrazit nálezy"
+  },
+  "findings": {
+    "title": "Nálezy",
+    "subtitle": "Bezpečnostní problémy nalezené skenem portů a rady, jak je opravit.",
+    "shown": "Zobrazeno: {{shown}} z {{total}}",
+    "empty": "Zatím žádné nálezy",
+    "emptyHint": "Nálezy se objeví po skenu portů. Kontroluje se jen to, co sken viděl – nic se nezneužívá ani nezkouší.",
+    "emptyFiltered": "Filtrům neodpovídá žádný nález.",
+    "goScan": "Skenovat porty",
+    "tlsNone": "žádné (nešifrováno)",
+    "severity": {
+      "critical": "Kritická",
+      "high": "Vysoká",
+      "medium": "Střední",
+      "low": "Nízká",
+      "info": "Info"
+    },
+    "riskLevel": {
+      "none": "bez nalezeného rizika",
+      "low": "nízké riziko",
+      "medium": "střední riziko",
+      "high": "vysoké riziko",
+      "critical": "kritické riziko"
+    },
+    "status": {
+      "new": "Nový",
+      "confirmed": "Potvrzený",
+      "ignored": "Ignorovaný",
+      "resolved": "Vyřešený"
+    },
+    "columns": {
+      "severity": "Závažnost",
+      "title": "Nález",
+      "device": "Zařízení",
+      "port": "Port",
+      "confidence": "Jistota",
+      "status": "Stav"
+    },
+    "filters": {
+      "severity": "Závažnost",
+      "status": "Stav",
+      "device": "Zařízení",
+      "all": "Vše",
+      "allDevices": "Všechna zařízení",
+      "statusOpen": "Otevřené (nové, potvrzené)",
+      "statusReviewed": "Otevřené a ignorované",
+      "statusAll": "Vše včetně vyřešených"
+    },
+    "summary": {
+      "title": "Přehled rizika",
+      "scoreHint": "Skóre nejrizikovějšího zařízení (0–100). Roste s počtem a závažností otevřených nálezů; aktivně zneužívané zranitelnosti váží víc. Ignorované nálezy se nepočítají.",
+      "open": "Otevřené: {{count}}",
+      "ignored": "Ignorované: {{count}}",
+      "resolved": "Vyřešené: {{count}}",
+      "kev": "Aktivně zneužívané (KEV): {{count}}",
+      "hosts": "Nejrizikovější zařízení"
+    },
+    "detail": {
+      "evidence": "Co jsme zjistili",
+      "remediation": "Jak to opravit",
+      "references": "Více informací",
+      "confidenceHint": {
+        "low": "Nízká jistota: službu jsme odhadli jen podle čísla portu.",
+        "medium": "Střední jistota: služba odpověděla, ale podrobnosti (např. verze) nemusí být přesné.",
+        "high": "Vysoká jistota: potvrzeno přímo z odpovědi služby."
+      },
+      "cves": "Známé zranitelnosti: {{count}}",
+      "cveHint": "Spárováno podle verze, kterou služba hlásí. Linuxové distribuce často opravují chyby bez změny verze – ověřte v bezpečnostních hlášeních výrobce.",
+      "loadingCves": "Načítám podrobnosti o zranitelnostech…",
+      "cvss": "CVSS",
+      "published": "Zveřejněno",
+      "kev": "KEV",
+      "kevHint": "Aktivně zneužíváno podle katalogu CISA Known Exploited Vulnerabilities.",
+      "ransomware": "Ransomware",
+      "more": "Další ({{count}}) na webu NVD.",
+      "confirm": "Potvrdit",
+      "ignore": "Ignorovat",
+      "reopen": "Znovu otevřít",
+      "firstSeen": "Poprvé",
+      "lastSeen": "Naposledy"
+    },
+    "evidence": {
+      "port": "Port",
+      "service": "Služba",
+      "product": "Software",
+      "banner": "Úvodní zpráva služby",
+      "httpStatus": "HTTP stav",
+      "httpTitle": "Název stránky",
+      "tls": "Šifrování (TLS)",
+      "tlsVersion": "Přijímané verze TLS",
+      "cipherSuite": "Šifrovací sady",
+      "certSubject": "Certifikát vydán pro",
+      "certIssuer": "Vydavatel certifikátu",
+      "certNotAfter": "Certifikát platí do",
+      "certDaysLeft": "Zbývá dní",
+      "certPublicKey": "Klíč",
+      "certSignature": "Algoritmus podpisu",
+      "trustProblem": "Problém důvěry",
+      "smb": "Přijatý dialekt SMB",
+      "cpe": "Identifikátor produktu (CPE)",
+      "cveCount": "Počet známých CVE",
+      "cvssMax": "Nejvyšší skóre CVSS",
+      "kev": "Aktivně zneužívané (KEV)"
+    },
+    "vuln": {
+      "title": "Data o zranitelnostech",
+      "kev": "CISA KEV: {{count}} záznamů (verze {{version}}, aktualizováno {{date}})",
+      "kevNever": "Katalog CISA KEV zatím nebyl stažen.",
+      "nvd": "Poslední dotaz do NVD: {{date}}",
+      "nvdNever": "NVD zatím nebylo dotázáno (proběhne po skenu portů, který zjistí verze softwaru).",
+      "cached": "Produkty v offline cache: {{count}}",
+      "refresh": "Aktualizovat",
+      "cancel": "Zastavit",
+      "refreshingKev": "Stahuji katalog CISA KEV…",
+      "refreshing": "Dotazuji NVD… ({{done}}/{{total}})",
+      "refreshDone": "Aktualizováno. Online dotázané produkty: {{count}}.",
+      "error": {
+        "network": "Poslední online aktualizace selhala (bez internetu?). Používají se uložená data.",
+        "rateLimited": "NVD omezilo počet dotazů. Zkuste to později nebo zadejte NVD API klíč v Nastavení.",
+        "http": "Server s daty vrátil chybu. Používají se uložená data.",
+        "parse": "Server s daty poslal neočekávanou odpověď. Používají se uložená data.",
+        "cancelled": "Poslední aktualizace byla zastavena."
+      },
+      "attribution": "Tento produkt používá NVD API, ale není schválen ani certifikován NVD. Data KEV: CISA (CC0)."
+    },
+    "tile": {
+      "title": "Bezpečnost",
+      "details": "Zobrazit nálezy",
+      "noData": "Zatím žádná bezpečnostní kontrola. Spusťte sken portů a najděte rizikové služby."
     }
   }
 }

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MyNetworkPage } from "@/features/dashboard/MyNetworkPage";
@@ -18,6 +19,16 @@ vi.mock("@/lib/bindings", () => ({
     getAppInfo: vi.fn().mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "standard" }),
     startPing: vi.fn(),
     cancelOperation: vi.fn().mockResolvedValue(true),
+    securitySummary: vi.fn().mockResolvedValue({
+      score: 50,
+      level: "high",
+      counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+      open: 1,
+      kev: 0,
+      ignored: 0,
+      resolved: 0,
+      hosts: [],
+    }),
   },
 }));
 
@@ -53,7 +64,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MyNetworkPage />
+      <MemoryRouter>
+        <MyNetworkPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

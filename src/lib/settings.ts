@@ -7,11 +7,17 @@ export interface Settings {
   language: Language;
   /** User confirmed the "only scan networks you own" notice. */
   disclaimerAccepted: boolean;
+  /** Look up CVEs online (NVD, CISA KEV) after port scans. Read by the backend. */
+  cveOnlineLookup: boolean;
+  /** Optional NVD API key (higher rate limit). Read by the backend. */
+  nvdApiKey: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LANGUAGE,
   disclaimerAccepted: false,
+  cveOnlineLookup: true,
+  nvdApiKey: "",
 };
 
 const SETTINGS_FILE = "settings.json";
@@ -34,9 +40,13 @@ export async function loadSettings(): Promise<Settings> {
   const store = await getStore();
   const language = await store.get<unknown>("language");
   const disclaimerAccepted = await store.get<unknown>("disclaimerAccepted");
+  const cveOnlineLookup = await store.get<unknown>("cveOnlineLookup");
+  const nvdApiKey = await store.get<unknown>("nvdApiKey");
   return {
     language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
     disclaimerAccepted: disclaimerAccepted === true,
+    cveOnlineLookup: typeof cveOnlineLookup === "boolean" ? cveOnlineLookup : DEFAULT_SETTINGS.cveOnlineLookup,
+    nvdApiKey: typeof nvdApiKey === "string" ? nvdApiKey : DEFAULT_SETTINGS.nvdApiKey,
   };
 }
 

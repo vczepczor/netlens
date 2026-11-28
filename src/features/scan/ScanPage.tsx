@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Info, Loader2, Play, Square } from "lucide-react";
+import { Info, Loader2, Play, ShieldAlert, ShieldCheck, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { NativeSelect } from "@/components/NativeSelect";
@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SeverityBadge } from "@/features/findings/SeverityBadge";
 import { HostServices } from "@/features/scan/HostServices";
 import type { PortProfile } from "@/lib/bindings";
 import { needsPublicConfirmation, useLastDiscovery, useSuggestedTargets } from "@/lib/discovery";
@@ -24,6 +25,7 @@ import {
   useLastPortScan,
   usePortScan,
 } from "@/lib/portscan";
+import { invalidateSecurity } from "@/lib/security";
 
 type ProfileKind = PortProfile["kind"];
 
@@ -48,12 +50,14 @@ export function ScanPage() {
   const started = events.find((e) => e.type === "started");
   const finished = events.find((e) => e.type === "finished");
   const failed = events.find((e) => e.type === "failed");
+  const findings = events.find((e) => e.type === "findings");
   const progress = latestPortProgress(events);
 
   const finishedScanId = finished?.type === "finished" ? finished.scanId : null;
   useEffect(() => {
     if (finishedScanId !== null) {
       void queryClient.invalidateQueries({ queryKey: LAST_PORT_SCAN_KEY });
+      invalidateSecurity(queryClient);
     }
   }, [finishedScanId, queryClient]);
 
@@ -197,6 +201,22 @@ export function ScanPage() {
           {failed?.type === "failed" && <ErrorAlert error={failed.error} />}
           {finished?.type === "finished" && finished.cancelled && (
             <p className="text-sm text-muted-foreground">{t("scan.cancelled")}</p>
+          )}
+          {findings?.type === "findings" && !scan.running && (
+            <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="scan-findings">
+              {findings.openFindings > 0 ? (
+                <ShieldAlert className="size-4 text-amber-500" />
+              ) : (
+                <ShieldCheck className="size-4 text-emerald-600" />
+              )}
+              {findings.openFindings > 0
+                ? t("scan.findingsResult", { count: findings.openFindings })
+                : t("scan.findingsNone")}
+              {findings.highestSeverity && <SeverityBadge severity={findings.highestSeverity} />}
+              <Link to="/findings" className="text-primary underline-offset-4 hover:underline">
+                {t("scan.viewFindings")}
+              </Link>
+            </p>
           )}
         </CardContent>
       </Card>

@@ -19,6 +19,7 @@ vi.mock("@/lib/bindings", () => ({
     lastDiscovery: vi.fn(),
     startDiscovery: vi.fn(),
     hostServices: vi.fn().mockResolvedValue([]),
+    hostFindings: vi.fn().mockResolvedValue([]),
     cancelOperation: vi.fn().mockResolvedValue(true),
   },
 }));

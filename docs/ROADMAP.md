@@ -95,7 +95,7 @@ Known limitations / follow-ups:
 - [ ] STARTTLS (SMTP/IMAP) certificates are not inspected yet
 - [ ] UDP services (DNS, SNMP, …) are not scanned
 
-## M4 – Security (in progress)
+## M4 – Security ✅ (2026-11-28)
 
 - [x] Data-driven rule engine (`data/security_rules.json`): typed condition
       tree (port, service, product, banner, HTTP, TLS, certificate checks,
@@ -120,7 +120,24 @@ Known limitations / follow-ups:
       severe finding, KEV ×1.5, low confidence ×0.5); Tauri commands
       (findings, status, summary, rule catalog, CVE details, data status,
       cancellable manual refresh); CLI `findings` and `cve-update`
-- [ ] Findings screen with remediation
+- [x] Findings screen: risk overview, vulnerability data status with a
+      manual update, filters (severity, status, device), sortable table,
+      detail with evidence, remediation, references and CVE list (CVSS, KEV,
+      ransomware), confirm / ignore / reopen; dashboard tile, device detail
+      and scan result link to it; CVE settings (online lookup, NVD API key);
+      links open in the system browser (`opener:allow-open-url`, https only)
+
+Known limitations / follow-ups:
+
+- [ ] Open DNS resolver and SNMP checks need UDP scanning
+- [ ] STARTTLS (SMTP/IMAP) certificates and legacy TLS are not checked
+- [ ] Opt-in, clearly marked invasive checks (anonymous FTP, SNMP `public`)
+- [ ] CVE matching is approximate for forks/backports (e.g. OpenSSH for
+      Windows is matched as OpenBSD OpenSSH; distro backports) – findings stay
+      at most medium confidence
+- [ ] The manual CVE update re-checks only the services of the last port scan
+- [ ] The NVD API key is stored in plain text in `settings.json` (OS keychain
+      would be nicer)
 
 ## M5 – History and alerts
 
