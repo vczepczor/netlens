@@ -38,6 +38,7 @@ describe("NotificationSettings", () => {
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",
+      hideOnClose: true,
       alerts: { ...ALL_ON, newDevices: false },
     });
   });
@@ -58,6 +59,7 @@ describe("NotificationSettings", () => {
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",
+      hideOnClose: true,
       alerts: { ...ALL_ON, enabled: false },
     });
     renderCard();

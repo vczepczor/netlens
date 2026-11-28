@@ -67,6 +67,15 @@
       "testSent": "Sent",
       "testHint": "If nothing appears, check the Windows notification settings (and Do Not Disturb). In the development version the notification shows up as PowerShell.",
       "saveError": "The settings could not be saved."
+    },
+    "background": {
+      "title": "Background",
+      "description": "Scheduled scans need NetScope to be running. It can stay hidden in the tray next to the clock.",
+      "autostart": "Start NetScope when I sign in",
+      "autostartHint": "It starts hidden in the tray, without opening the window.",
+      "hideOnClose": "Keep NetScope running in the tray when the window is closed",
+      "hideOnCloseHint": "Only while at least one scheduled scan is enabled. To quit completely, right-click the tray icon.",
+      "saveError": "The setting could not be saved."
     }
   },
   "languages": {
@@ -123,6 +132,9 @@
     },
     "notification": {
       "failed": "The system notification could not be shown."
+    },
+    "autostart": {
+      "failed": "Starting at sign-in could not be changed."
     }
   },
   "myNetwork": {
@@ -650,7 +662,7 @@
   },
   "schedules": {
     "title": "Scheduled scans",
-    "subtitle": "NetScope scans your network regularly and points out changes. Scans run only while the app is running.",
+    "subtitle": "NetScope scans your network regularly and points out changes. Scans run while the app is running – hidden in the tray is enough.",
     "add": "New schedule",
     "empty": "No schedules yet. How about a nightly check of your home network?",
     "enabled": "Enabled",
@@ -694,7 +706,7 @@
       "hours": "Interval (hours)",
       "weekday": "Day",
       "time": "Time",
-      "runsWhileOpen": "A missed scan (computer was off) runs once after the app starts. Running in the background from the tray comes in the next step. Notifications are set up in Settings.",
+      "runsWhileOpen": "A missed scan (computer was off) runs once after the app starts. Background running and notifications are set up in Settings.",
       "cancel": "Cancel",
       "save": "Save"
     },

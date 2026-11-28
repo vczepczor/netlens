@@ -16,6 +16,8 @@ const KEY_NVD_API_KEY: &str = "nvdApiKey";
 const KEY_ALERTS: &str = "alerts";
 /// UI language (`cs` | `en`), also used for notifications.
 const KEY_LANGUAGE: &str = "language";
+/// Closing the window keeps NetScope in the tray while schedules are on.
+const KEY_HIDE_ON_CLOSE: &str = "hideOnClose";
 
 /// CVE lookup settings for scans.
 pub fn cve_config<R: Runtime>(app: &AppHandle<R>) -> CveConfig {
@@ -50,4 +52,13 @@ pub fn language<R: Runtime>(app: &AppHandle<R>) -> String {
         .and_then(|v| v.as_str().map(str::to_owned))
         .filter(|l| l == "cs" || l == "en")
         .unwrap_or_else(|| "cs".to_owned())
+}
+
+/// Keep running in the tray when the window is closed (default: yes).
+pub fn hide_on_close<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_HIDE_ON_CLOSE))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
 }

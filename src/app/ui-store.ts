@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import i18n, { type Language } from "@/i18n";
+import { commands } from "@/lib/bindings";
 import { saveSetting, type Settings } from "@/lib/settings";
 
 interface UiState {
@@ -43,6 +44,12 @@ export const useUiStore = create<UiState>()((set) => ({
     applyLanguage(language);
     set({ language });
     await persist("language", language);
+    // The tray menu is built by the backend in the saved language.
+    try {
+      await commands.refreshTray();
+    } catch {
+      // Not running inside Tauri (tests) – nothing to refresh.
+    }
   },
 
   acceptDisclaimer: async () => {

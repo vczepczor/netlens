@@ -9,7 +9,7 @@ use specta::Type;
 use tauri::AppHandle;
 use tauri_specta::Event;
 
-use crate::{notify, settings};
+use crate::{notify, settings, tray};
 
 /// Sent to the frontend when a scheduled scan starts (`status = null`) or
 /// finishes, so open screens can refresh.
@@ -55,6 +55,7 @@ impl ScheduleSink for TauriScheduleSink {
             discovery_scan_id: run.discovery_scan_id,
             port_scan_id: run.port_scan_id,
         });
+        tray::refresh(&self.app);
         if let Some(alert) = alert_for_run(run, &settings::alert_settings(&self.app))
             && let Err(err) = notify::show_alert(&self.app, &alert)
         {

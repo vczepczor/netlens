@@ -3067,6 +3067,7 @@ dependencies = [
 name = "netscope-app"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "netscope-core",
  "serde",
  "serde_json",

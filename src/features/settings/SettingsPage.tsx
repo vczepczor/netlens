@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BackgroundSettings } from "@/features/settings/BackgroundSettings";
 import { CveSettings } from "@/features/settings/CveSettings";
 import { NotificationSettings } from "@/features/settings/NotificationSettings";
 
@@ -21,6 +22,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
       <NotificationSettings />
+      <BackgroundSettings />
       <CveSettings />
     </div>
   );

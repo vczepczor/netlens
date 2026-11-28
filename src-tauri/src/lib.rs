@@ -6,10 +6,12 @@ mod notify;
 mod scheduler_sink;
 mod settings;
 mod state;
+mod tray;
 
 use std::sync::Arc;
 
 use netscope_core::scheduler::{Scheduler, SchedulerContext};
+use tauri::Manager;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
 /// Where the generated TypeScript bindings live (relative to this crate).
@@ -25,6 +27,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::app::get_app_info,
             commands::app::send_test_notification,
+            commands::app::get_autostart,
+            commands::app::set_autostart,
+            commands::app::refresh_tray,
             commands::diag::list_interfaces,
             commands::diag::start_ping,
             commands::diag::start_traceroute,
@@ -91,7 +96,8 @@ pub fn run() -> Result<(), tauri::Error> {
     {
         app = app.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            // Started at login: stay hidden in the tray.
+            Some(vec![tray::MINIMIZED_ARG]),
         ));
     }
 
@@ -106,12 +112,21 @@ pub fn run() -> Result<(), tauri::Error> {
     }
 
     app.manage(state::AppState::new())
+        .manage(tray::TrayState::default())
         .invoke_handler(specta.invoke_handler())
+        .on_window_event(|window, event| {
+            // Closing the window keeps scheduled scans running in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && tray::hide_on_close(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         .setup(move |app| {
             specta.mount_events(app);
 
             // Open (or create) the database in the per-user app data folder.
-            use tauri::Manager;
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let store = tauri::async_runtime::block_on(netscope_core::store::Store::open(
@@ -148,6 +163,13 @@ pub fn run() -> Result<(), tauri::Error> {
             tauri::async_runtime::spawn(scheduler.clone().run());
             app.manage(scheduler);
             app.manage(store);
+
+            tray::create(app.handle())?;
+            // The window starts hidden (tauri.conf.json) so that an
+            // autostart launch does not flash it on screen.
+            if !std::env::args().any(|a| a == tray::MINIMIZED_ARG) {
+                tray::show_main_window(app.handle());
+            }
 
             // The MCP bridge permission is granted at runtime and only in debug
             // builds, so release builds never reference the debug-only plugin.

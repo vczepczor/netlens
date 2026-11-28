@@ -16,6 +16,18 @@ export const commands = {
 	 *  NetScope's alerts (Focus Assist, notification settings).
 	 */
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
+	/**  Whether NetScope starts (hidden in the tray) after login. */
+	getAutostart: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("get_autostart", undefined, options),
+	/**
+	 *  Start NetScope after login (hidden in the tray) or stop doing so.
+	 *  Returns the state after the change.
+	 */
+	setAutostart: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_autostart", { enabled }, options),
+	/**
+	 *  Re-read language and schedules into the tray icon (after a language
+	 *  change in the UI).
+	 */
+	refreshTray: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_tray", undefined, options),
 	/**  Network interfaces with addresses, gateway and DNS servers. */
 	listInterfaces: (options?: InvokeOptions) => __TAURI_INVOKE<NetInterface[]>("list_interfaces", undefined, options),
 	/**  Start a ping. Returns the operation id; events arrive on `on_event`. */

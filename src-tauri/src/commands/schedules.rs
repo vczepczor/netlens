@@ -5,7 +5,9 @@ use std::sync::Arc;
 use netscope_core::scheduler::{self, Schedule, ScheduleSettings, Scheduler, SchedulerError};
 use netscope_core::store::Store;
 use netscope_core::{CoreError, ErrorPayload};
-use tauri::State;
+use tauri::{AppHandle, State};
+
+use crate::tray;
 
 /// All schedules, oldest first.
 #[tauri::command]
@@ -18,6 +20,7 @@ pub async fn list_schedules(store: State<'_, Store>) -> Result<Vec<Schedule>, Er
 #[tauri::command]
 #[specta::specta]
 pub async fn save_schedule(
+    app: AppHandle,
     store: State<'_, Store>,
     scheduler: State<'_, Arc<Scheduler>>,
     id: Option<u32>,
@@ -25,6 +28,7 @@ pub async fn save_schedule(
 ) -> Result<Schedule, ErrorPayload> {
     let schedule = scheduler::save_schedule(&store, id, settings).await?;
     scheduler.wake();
+    tray::refresh(&app);
     Ok(schedule)
 }
 
@@ -32,6 +36,7 @@ pub async fn save_schedule(
 #[tauri::command]
 #[specta::specta]
 pub async fn set_schedule_enabled(
+    app: AppHandle,
     store: State<'_, Store>,
     scheduler: State<'_, Arc<Scheduler>>,
     id: u32,
@@ -39,14 +44,21 @@ pub async fn set_schedule_enabled(
 ) -> Result<Schedule, ErrorPayload> {
     let schedule = scheduler::set_schedule_enabled(&store, id, enabled).await?;
     scheduler.wake();
+    tray::refresh(&app);
     Ok(schedule)
 }
 
 /// Delete a schedule (its past scans stay in the history).
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_schedule(store: State<'_, Store>, id: u32) -> Result<bool, ErrorPayload> {
-    Ok(store.delete_schedule(id).await.map_err(CoreError::from)?)
+pub async fn delete_schedule(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: u32,
+) -> Result<bool, ErrorPayload> {
+    let deleted = store.delete_schedule(id).await.map_err(CoreError::from)?;
+    tray::refresh(&app);
+    Ok(deleted)
 }
 
 /// Start a schedule now in the background (after any scheduled scan that

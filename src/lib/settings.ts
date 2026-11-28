@@ -14,6 +14,8 @@ export interface Settings {
   nvdApiKey: string;
   /** OS notifications after scheduled scans. Read by the backend. */
   alerts: AlertSettings;
+  /** Closing the window keeps NetScope in the tray while schedules are on. Read by the backend. */
+  hideOnClose: boolean;
 }
 
 /** Same defaults as `AlertSettings::default()` in Rust: everything on. */
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cveOnlineLookup: true,
   nvdApiKey: "",
   alerts: DEFAULT_ALERTS,
+  hideOnClose: true,
 };
 
 const SETTINGS_FILE = "settings.json";
@@ -67,12 +70,14 @@ export async function loadSettings(): Promise<Settings> {
   const cveOnlineLookup = await store.get<unknown>("cveOnlineLookup");
   const nvdApiKey = await store.get<unknown>("nvdApiKey");
   const alerts = await store.get<unknown>("alerts");
+  const hideOnClose = await store.get<unknown>("hideOnClose");
   return {
     language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
     disclaimerAccepted: disclaimerAccepted === true,
     cveOnlineLookup: typeof cveOnlineLookup === "boolean" ? cveOnlineLookup : DEFAULT_SETTINGS.cveOnlineLookup,
     nvdApiKey: typeof nvdApiKey === "string" ? nvdApiKey : DEFAULT_SETTINGS.nvdApiKey,
     alerts: parseAlerts(alerts),
+    hideOnClose: typeof hideOnClose === "boolean" ? hideOnClose : DEFAULT_SETTINGS.hideOnClose,
   };
 }
 

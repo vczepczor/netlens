@@ -177,7 +177,7 @@ Known limitations / follow-ups:
 - [ ] `tauri-plugin-mcp-bridge` (debug only) still builds a ~0.5 GB static
       library – it is its own crate setting; `cargo clean` from time to time
 
-## M5 – History and alerts
+## M5 – History and alerts ✅ (2026-11-28)
 
 Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
 (5) tray and autostart – one commit each.
@@ -234,7 +234,25 @@ Known limitations / follow-ups:
       actions are not supported by the plugin)
 - [ ] In development builds Windows shows notifications under the
       PowerShell app id; the installed app uses its own identifier
-- [ ] Step 5 – tray, hide on close, autostart
+- [x] Step 5 – tray, hide on close, autostart: Tauri `tray-icon`; tray
+      menu (open, run scheduled scans now, quit) in the UI language,
+      tooltip with the next scheduled scan, left click opens the window;
+      closing the window hides it while a schedule is enabled and the
+      `hideOnClose` setting is on (one-time hint notification); the window
+      starts hidden and is shown in setup unless started with `--minimized`
+      (used by autostart); commands `get_autostart` / `set_autostart`
+      (tauri-plugin-autostart from Rust, no webview permission) and
+      `refresh_tray` (after a language change); "Background" card in
+      Settings; verified live: close → hidden and still running, autostart
+      writes/removes `HKCU\...\Run\NetScope … --minimized`, `--minimized`
+      start keeps the window hidden
+
+Known limitations / follow-ups:
+
+- [ ] A second launch while NetScope runs in the tray starts a second
+      instance (with its own scheduler); `tauri-plugin-single-instance`
+      would focus the running one instead
+- [ ] Tray clicks are not reported on Linux (menu still works)
 
 ## M6 – Reports
 

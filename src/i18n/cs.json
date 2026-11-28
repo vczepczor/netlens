@@ -67,6 +67,15 @@
       "testSent": "Odesláno",
       "testHint": "Když se nic neobjeví, zkontroluj nastavení oznámení ve Windows (a režim Nerušit). Ve vývojové verzi se upozornění ukazuje pod jménem PowerShell.",
       "saveError": "Nastavení se nepodařilo uložit."
+    },
+    "background": {
+      "title": "Běh na pozadí",
+      "description": "Aby plánované skeny proběhly, musí NetScope běžet. Může zůstat schovaný v liště vedle hodin.",
+      "autostart": "Spouštět NetScope po přihlášení do počítače",
+      "autostartHint": "Spustí se schovaný v liště, okno se neotevře.",
+      "hideOnClose": "Při zavření okna nechat NetScope běžet v liště",
+      "hideOnCloseHint": "Platí jen, když je zapnutý aspoň jeden plánovaný sken. Úplně ukončíš přes pravé tlačítko na ikoně v liště.",
+      "saveError": "Nastavení se nepodařilo uložit."
     }
   },
   "languages": {
@@ -123,6 +132,9 @@
     },
     "notification": {
       "failed": "Systémové upozornění se nepodařilo zobrazit."
+    },
+    "autostart": {
+      "failed": "Automatické spuštění se nepodařilo změnit."
     }
   },
   "myNetwork": {
@@ -650,7 +662,7 @@
   },
   "schedules": {
     "title": "Plánované skeny",
-    "subtitle": "NetScope pravidelně prohledá síť a upozorní na změny. Skeny běží, jen když je aplikace spuštěná.",
+    "subtitle": "NetScope pravidelně prohledá síť a upozorní na změny. Skeny běží, když je aplikace spuštěná – stačí schovaná v liště.",
     "add": "Nový plán",
     "empty": "Zatím žádný plán. Přidej třeba noční kontrolu domácí sítě.",
     "enabled": "Zapnuto",
@@ -694,7 +706,7 @@
       "hours": "Interval (hodiny)",
       "weekday": "Den",
       "time": "Čas",
-      "runsWhileOpen": "Zmeškaný sken (počítač byl vypnutý) se po spuštění aplikace doběhne jednou. Běh na pozadí v liště přijde v dalším kroku. Upozornění nastavíš v Nastavení.",
+      "runsWhileOpen": "Zmeškaný sken (počítač byl vypnutý) se po spuštění aplikace doběhne jednou. Běh na pozadí a upozornění nastavíš v Nastavení.",
       "cancel": "Zrušit",
       "save": "Uložit"
     },
