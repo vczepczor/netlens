@@ -318,6 +318,18 @@ export type IpWithPrefix = {
 	prefix: number,
 };
 
+/**  Algorithms offered by the server in `SSH_MSG_KEXINIT`. */
+export type KexInit = {
+	kex: string[],
+	hostKey: string[],
+	cipherC2s: string[],
+	cipherS2c: string[],
+	macC2s: string[],
+	macS2c: string[],
+	compressionC2s: string[],
+	compressionS2c: string[],
+};
+
 /**  Summary of a ping run. */
 export type LatencyStats = {
 	/**  Probes sent. */
@@ -439,6 +451,8 @@ export type PortService = {
 	tls: TlsInfo | null,
 	/**  SMB dialect check (SMB port only). */
 	smb?: SmbInfo | null,
+	/**  SSH identification and algorithm offer (SSH servers only). */
+	ssh?: SshInfo | null,
 	/**  Unix time in ms; filled in when loaded from the database. */
 	firstSeenMs: number | null,
 	lastSeenMs: number | null,
@@ -522,6 +536,37 @@ export type SeverityCounts = {
 export type SmbInfo = {
 	/**  The server accepted the SMB1 (`NT LM 0.12`) dialect. */
 	smb1: boolean,
+};
+
+/**  Parsed SSH identification string. */
+export type SshIdent = {
+	/**
+	 *  The whole line as sent (without CR LF), e.g.
+	 *  `SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5`.
+	 */
+	raw: string,
+	/**  Protocol version, `2.0` (or `1.99`). */
+	protoVersion: string,
+	/**  Software part, e.g. `OpenSSH_9.6p1`. */
+	software: string,
+	/**  e.g. `OpenSSH`, `dropbear`. */
+	product: string | null,
+	/**  Numeric version, e.g. `9.6`. */
+	version: string | null,
+	/**  Portable patch level, e.g. `p1`. */
+	patch: string | null,
+	/**
+	 *  Text after the first space (often the distribution), e.g.
+	 *  `Ubuntu-3ubuntu13.5`.
+	 */
+	comment: string | null,
+};
+
+/**  What the SSH probe learned. */
+export type SshInfo = {
+	ident: SshIdent,
+	/**  `None` when the server did not send a readable KEXINIT. */
+	kexInit: KexInit | null,
 };
 
 export type SuggestedTarget = {

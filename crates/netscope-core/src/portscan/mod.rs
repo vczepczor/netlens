@@ -8,6 +8,7 @@ pub mod probe;
 pub mod rules;
 pub mod run;
 pub mod smb;
+pub mod ssh;
 pub mod tls;
 pub mod tls_legacy;
 
@@ -18,4 +19,5 @@ pub use probe::{HttpInfo, ProbeConfig, ProbeResult};
 pub use rules::{Confidence, ServiceInfo};
 pub use run::{PortScanEvent, PortScanOptions, PortScanPhase, PortScanSummary, scan_ports};
 pub use smb::SmbInfo;
+pub use ssh::{KexInit, SshIdent, SshInfo};
 pub use tls::{CertificateInfo, TlsInfo, TrustProblem};

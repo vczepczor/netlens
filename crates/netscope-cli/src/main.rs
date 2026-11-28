@@ -493,6 +493,20 @@ async fn run_ports(
                 println!("{:<23} weak ciphers: {}", "", tls.weak_ciphers.join(", "));
             }
         }
+        if let Some(ssh) = &s.ssh {
+            println!("{:<23} SSH ident: {}", "", ssh.ident.raw);
+            if let Some(k) = &ssh.kex_init {
+                for (name, list) in [
+                    ("kex", &k.kex),
+                    ("host key", &k.host_key),
+                    ("ciphers", &k.cipher_s2c),
+                    ("MACs", &k.mac_s2c),
+                    ("compression", &k.compression_s2c),
+                ] {
+                    println!("{:<23} {name}: {}", "", list.join(","));
+                }
+            }
+        }
         if let Some(smb) = &s.smb {
             println!(
                 "{:<23} SMB1: {}",

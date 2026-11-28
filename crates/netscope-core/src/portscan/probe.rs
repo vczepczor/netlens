@@ -5,7 +5,8 @@
 //! 3. TLS handshake on TLS-like ports (or when the answer looked like TLS),
 //!    then `GET /` inside TLS on HTTPS-like ports,
 //! 4. on TLS ports: legacy ClientHello probes (TLS 1.0/1.1, weak ciphers),
-//! 5. on the SMB port: one SMB1 `NEGOTIATE` (is SMBv1 still enabled?).
+//! 5. on the SMB port: one SMB1 `NEGOTIATE` (is SMBv1 still enabled?),
+//! 6. on SSH: identification + the server's algorithm offer (KEXINIT).
 //!
 //! Raw printing ports (9100, 515) only get step 1 – anything sent there
 //! would be printed.
@@ -20,6 +21,7 @@ use tokio::net::TcpStream;
 
 use super::rules::{Confidence, RULES, RuleSource, Rules, ServiceInfo};
 use super::smb::{self, SmbInfo};
+use super::ssh::{self, SshInfo};
 use super::tls::{self, TlsInfo};
 use super::tls_legacy;
 
@@ -46,6 +48,7 @@ pub struct ProbeResult {
     pub http: Option<HttpInfo>,
     pub tls: Option<TlsInfo>,
     pub smb: Option<SmbInfo>,
+    pub ssh: Option<SshInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +64,8 @@ pub struct ProbeConfig {
     pub legacy_tls: bool,
     /// Check whether SMB1 is enabled on the SMB port.
     pub smb: bool,
+    /// Read the SSH algorithm offer (KEXINIT) from SSH servers.
+    pub ssh: bool,
 }
 
 impl Default for ProbeConfig {
@@ -72,6 +77,7 @@ impl Default for ProbeConfig {
             server_name: None,
             legacy_tls: true,
             smb: true,
+            ssh: true,
         }
     }
 }
@@ -333,6 +339,13 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         None
     };
 
+    // 6. SSH algorithm offer.
+    let ssh = if config.ssh && banner.as_deref().is_some_and(|b| b.starts_with(b"SSH-")) {
+        ssh::probe(addr, config.connect_timeout + config.read_timeout).await
+    } else {
+        None
+    };
+
     let service = identify(
         rules,
         port,
@@ -348,6 +361,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         http,
         tls: tls_info,
         smb,
+        ssh,
     }
 }
 
@@ -397,6 +411,7 @@ mod tests {
             server_name: None,
             legacy_tls: true,
             smb: true,
+            ssh: true,
         }
     }
 
@@ -419,7 +434,13 @@ mod tests {
     #[tokio::test]
     async fn reads_a_passive_ssh_banner_without_sending_anything() {
         let (addr, received) = server(b"SSH-2.0-OpenSSH_9.6p1 Ubuntu\r\n", b"").await;
-        let r = probe(addr, &fast()).await;
+        // The SSH algorithm probe deliberately sends an identification line on
+        // its own connection (see `ssh.rs`); here only the banner step runs.
+        let passive = ProbeConfig {
+            ssh: false,
+            ..fast()
+        };
+        let r = probe(addr, &passive).await;
         assert_eq!(r.service.product.as_deref(), Some("OpenSSH"));
         assert_eq!(r.service.version.as_deref(), Some("9.6p1"));
         assert_eq!(r.service.confidence, Confidence::High);
