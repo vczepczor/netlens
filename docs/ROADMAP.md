@@ -106,7 +106,10 @@ Known limitations / follow-ups:
       SSL 3.0 / TLS 1.0 / TLS 1.1 and weak suites (NULL, EXPORT, RC4, DES,
       3DES); also inspects certificates of TLS-1.0-only devices
 - [x] SMBv1 check (one SMB1 NEGOTIATE, no session), stored in `services.smb_json`
-- [ ] Findings stored in SQLite, evaluated after every port scan
+- [x] Findings stored in SQLite (`findings`, `scan_findings`), evaluated after
+      every port scan; identity rule+host+port keeps confirmed/ignored across
+      re-scans; a complete re-scan marks vanished findings resolved
+      (reappearing ones become new again)
 - [ ] NVD + CISA KEV with offline cache
 - [ ] Risk score, Tauri commands, CLI `findings`
 - [ ] Findings screen with remediation

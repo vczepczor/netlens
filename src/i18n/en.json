@@ -286,7 +286,8 @@
     "phase": {
       "connect": "Trying ports",
       "identify": "Identifying services",
-      "saving": "Saving"
+      "saving": "Saving",
+      "evaluating": "Checking security"
     },
     "progress": "{{done}} / {{total}}",
     "started": "{{hosts}} devices × {{ports}} ports",

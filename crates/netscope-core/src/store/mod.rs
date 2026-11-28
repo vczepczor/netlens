@@ -15,7 +15,10 @@ use thiserror::Error;
 
 use crate::discovery::{DiscoverySource, Host, HostService};
 
+mod findings;
 mod services;
+
+pub use findings::ScanCoverage;
 
 #[derive(Debug, Error)]
 pub enum StoreError {

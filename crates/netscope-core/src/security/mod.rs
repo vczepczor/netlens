@@ -8,4 +8,6 @@ pub mod model;
 pub mod rules;
 
 pub use model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
-pub use rules::{EvalContext, LocalizedText, RuleSet, SECURITY_RULES, SecurityRule, evaluate};
+pub use rules::{
+    EvalContext, LocalizedText, RuleSet, SECURITY_RULES, SecurityRule, evaluate, sort_findings,
+};

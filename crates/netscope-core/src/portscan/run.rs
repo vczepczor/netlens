@@ -1,5 +1,5 @@
 //! Port scan orchestrator: scope check → audit → choose hosts → TCP connect
-//! scan → identify open ports → save. Streams progress events.
+//! scan → identify open ports → save → security checks. Streams progress events.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -16,7 +16,8 @@ use super::probe::{self, ProbeConfig};
 use crate::diag::duration_ms;
 use crate::scope::diagnostic::check_range;
 use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
-use crate::store::{ScanStatus, Store};
+use crate::security::{self, EvalContext, Finding, Severity};
+use crate::store::{ScanCoverage, ScanStatus, Store};
 use crate::{CoreError, ErrorPayload};
 
 pub const PORT_SCAN_KIND: &str = "ports";
@@ -70,6 +71,8 @@ pub enum PortScanPhase {
     Connect,
     Identify,
     Saving,
+    /// Security rules are applied to the results.
+    Evaluating,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -91,6 +94,14 @@ pub enum PortScanEvent {
     /// An open port was found or identified (replace by ip+port).
     #[serde(rename_all = "camelCase")]
     Port { service: Box<PortService> },
+    /// Security checks done (see the Findings screen for details).
+    #[serde(rename_all = "camelCase")]
+    Findings {
+        scan_id: u32,
+        /// New or confirmed findings of this scan.
+        open_findings: u32,
+        highest_severity: Option<Severity>,
+    },
     #[serde(rename_all = "camelCase")]
     Finished {
         scan_id: u32,
@@ -105,6 +116,8 @@ pub enum PortScanEvent {
 pub struct PortScanSummary {
     pub scan_id: u32,
     pub services: Vec<PortService>,
+    /// Findings of this scan as stored (with ids and status).
+    pub findings: Vec<Finding>,
     pub cancelled: bool,
 }
 
@@ -190,6 +203,21 @@ pub async fn scan_ports(
             for service in &services {
                 store.save_service(scan_id, service).await?;
             }
+            emit(PortScanEvent::Progress {
+                phase: PortScanPhase::Evaluating,
+                done: 0,
+                total: 1,
+            });
+            let findings = evaluate_and_save(
+                scan_id, &hosts, &ports, &services, options, cancelled, store,
+            )
+            .await?;
+            let open: Vec<&Finding> = findings.iter().filter(|f| f.status.is_open()).collect();
+            emit(PortScanEvent::Findings {
+                scan_id,
+                open_findings: u32::try_from(open.len()).unwrap_or(u32::MAX),
+                highest_severity: open.iter().map(|f| f.severity).max(),
+            });
             let status = if cancelled {
                 ScanStatus::Cancelled
             } else {
@@ -204,6 +232,7 @@ pub async fn scan_ports(
             Ok(PortScanSummary {
                 scan_id,
                 services,
+                findings,
                 cancelled,
             })
         }
@@ -212,6 +241,26 @@ pub async fn scan_ports(
             Err(err)
         }
     }
+}
+
+/// Apply the security rules and store the findings. Only a finished scan
+/// that identified services may mark missing findings as resolved.
+async fn evaluate_and_save(
+    scan_id: u32,
+    hosts: &[Ipv4Addr],
+    ports: &[u16],
+    services: &[PortService],
+    options: &PortScanOptions,
+    cancelled: bool,
+    store: &Store,
+) -> Result<Vec<Finding>, CoreError> {
+    let evaluated = security::evaluate(services, &EvalContext::now());
+    let host_list: Vec<String> = hosts.iter().map(ToString::to_string).collect();
+    let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
+        hosts: &host_list,
+        ports,
+    });
+    Ok(store.save_findings(scan_id, &evaluated, coverage).await?)
 }
 
 async fn run_phases(
@@ -387,6 +436,66 @@ mod tests {
         assert_eq!(saved[0].service.version.as_deref(), Some("9.6p1"));
         let last = store.last_scan(PORT_SCAN_KIND).await.unwrap().unwrap();
         assert_eq!(last.status, ScanStatus::Completed);
+        // A lone SSH server is not a finding.
+        assert!(summary.findings.is_empty());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            PortScanEvent::Findings {
+                open_findings: 0,
+                highest_severity: None,
+                ..
+            }
+        )));
+    }
+
+    /// Server that greets like a Telnet daemon (IAC option negotiation).
+    async fn telnet_like_server() -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let _ = s.write_all(&[0xff, 0xfd, 0x18, 0xff, 0xfd, 0x20]).await;
+            }
+        });
+        (port, handle)
+    }
+
+    #[tokio::test]
+    async fn evaluates_findings_and_resolves_them_on_rescan() {
+        let store = Store::in_memory().await.unwrap();
+        let (port, server) = telnet_like_server().await;
+        let cancel = CancellationToken::new();
+        let opts = options(port.to_string());
+
+        let summary = scan_ports("127.0.0.1", &opts, false, &store, &cancel, |_| {})
+            .await
+            .unwrap();
+        let telnet: Vec<_> = summary
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "telnet-open")
+            .collect();
+        assert_eq!(telnet.len(), 1, "{:?}", summary.findings);
+        assert_eq!(telnet[0].port, Some(port));
+        assert_eq!(telnet[0].status, crate::security::FindingStatus::New);
+        assert_eq!(
+            store.scan_findings(summary.scan_id).await.unwrap().len(),
+            summary.findings.len()
+        );
+
+        // The service goes away; a complete re-scan of that port resolves it.
+        server.abort();
+        let _ = server.await;
+        let rescan = scan_ports("127.0.0.1", &opts, false, &store, &cancel, |_| {})
+            .await
+            .unwrap();
+        assert!(rescan.services.is_empty());
+        assert!(store.findings(false).await.unwrap().is_empty());
+        let all = store.findings(true).await.unwrap();
+        assert!(
+            all.iter()
+                .all(|f| f.status == crate::security::FindingStatus::Resolved)
+        );
     }
 
     #[tokio::test]

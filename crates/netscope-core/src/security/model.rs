@@ -28,6 +28,17 @@ impl Severity {
             Severity::Critical => "critical",
         }
     }
+
+    /// Inverse of [`Severity::code`]; unknown text → `Info`.
+    pub fn from_code(code: &str) -> Self {
+        match code {
+            "critical" => Severity::Critical,
+            "high" => Severity::High,
+            "medium" => Severity::Medium,
+            "low" => Severity::Low,
+            _ => Severity::Info,
+        }
+    }
 }
 
 /// What the user decided about a finding.
@@ -51,6 +62,16 @@ impl FindingStatus {
             FindingStatus::Confirmed => "confirmed",
             FindingStatus::Ignored => "ignored",
             FindingStatus::Resolved => "resolved",
+        }
+    }
+
+    /// Inverse of [`FindingStatus::code`]; unknown text → `New`.
+    pub fn from_code(code: &str) -> Self {
+        match code {
+            "confirmed" => FindingStatus::Confirmed,
+            "ignored" => FindingStatus::Ignored,
+            "resolved" => FindingStatus::Resolved,
+            _ => FindingStatus::New,
         }
     }
 

@@ -286,7 +286,11 @@ export type PortProfile =
 
 export type PortScanEvent = { type: "started"; scanId: number; target: string; hosts: number; ports: number } | { type: "progress"; phase: PortScanPhase; done: number; total: number } | 
 /**  An open port was found or identified (replace by ip+port). */
-{ type: "port"; service: PortService } | { type: "finished"; scanId: number; openPorts: number; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
+{ type: "port"; service: PortService } | 
+/**  Security checks done (see the Findings screen for details). */
+{ type: "findings"; scanId: number; 
+/**  New or confirmed findings of this scan. */
+openFindings: number; highestSeverity: Severity | null } | { type: "finished"; scanId: number; openPorts: number; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
 
 export type PortScanOptions = {
 	profile: PortProfile,
@@ -302,7 +306,9 @@ export type PortScanOptions = {
 	timeoutMs: number,
 };
 
-export type PortScanPhase = "connect" | "identify" | "saving";
+export type PortScanPhase = "connect" | "identify" | "saving" | 
+/**  Security rules are applied to the results. */
+"evaluating";
 
 /**  The last saved port scan with its open ports. */
 export type PortScanResult = {
@@ -361,6 +367,9 @@ export type ServiceInfo = {
 	/**  Rule that matched (for transparency), if any. */
 	rule: string | null,
 };
+
+/**  How serious a finding is. Ordered from least to most severe. */
+export type Severity = "info" | "low" | "medium" | "high" | "critical";
 
 export type SmbInfo = {
 	/**  The server accepted the SMB1 (`NT LM 0.12`) dialect. */

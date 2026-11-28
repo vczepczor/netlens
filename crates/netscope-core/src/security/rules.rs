@@ -539,15 +539,20 @@ impl RuleSet {
                 });
             }
         }
-        findings.sort_by(|a, b| {
-            b.severity
-                .cmp(&a.severity)
-                .then_with(|| sort_ip(&a.host_ip).cmp(&sort_ip(&b.host_ip)))
-                .then_with(|| a.port.cmp(&b.port))
-                .then_with(|| a.rule_id.cmp(&b.rule_id))
-        });
+        sort_findings(&mut findings);
         findings
     }
+}
+
+/// Most severe first, then by address, port and rule.
+pub fn sort_findings(findings: &mut [Finding]) {
+    findings.sort_by(|a, b| {
+        b.severity
+            .cmp(&a.severity)
+            .then_with(|| sort_ip(&a.host_ip).cmp(&sort_ip(&b.host_ip)))
+            .then_with(|| a.port.cmp(&b.port))
+            .then_with(|| a.rule_id.cmp(&b.rule_id))
+    });
 }
 
 /// Numeric order for IPv4 addresses, text order otherwise.

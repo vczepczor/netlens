@@ -457,6 +457,24 @@ async fn run_ports(
             );
         }
     }
+
+    let rules = &netscope_core::security::SECURITY_RULES;
+    println!();
+    println!("{} security finding(s)", summary.findings.len());
+    for f in &summary.findings {
+        let title = rules
+            .get(&f.rule_id)
+            .map_or(f.rule_id.as_str(), |r| &r.title.en);
+        println!(
+            "  {:<9} {:<16} {:<6} {} ({:?} confidence, {})",
+            f.severity.code().to_uppercase(),
+            f.host_ip,
+            f.port.map(|p| p.to_string()).unwrap_or_default(),
+            title,
+            f.confidence,
+            f.status.code(),
+        );
+    }
     Ok(())
 }
 

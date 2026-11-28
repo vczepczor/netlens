@@ -6,7 +6,7 @@ use super::{Store, StoreError, now_ms};
 use crate::portscan::model::PortService;
 use crate::portscan::rules::{Confidence, ServiceInfo};
 
-fn confidence_str(c: Confidence) -> &'static str {
+pub(super) fn confidence_str(c: Confidence) -> &'static str {
     match c {
         Confidence::Low => "low",
         Confidence::Medium => "medium",
@@ -14,7 +14,7 @@ fn confidence_str(c: Confidence) -> &'static str {
     }
 }
 
-fn parse_confidence(s: &str) -> Confidence {
+pub(super) fn parse_confidence(s: &str) -> Confidence {
     match s {
         "high" => Confidence::High,
         "medium" => Confidence::Medium,

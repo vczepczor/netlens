@@ -286,7 +286,8 @@
     "phase": {
       "connect": "Zkouším porty",
       "identify": "Rozpoznávám služby",
-      "saving": "Ukládám"
+      "saving": "Ukládám",
+      "evaluating": "Kontroluji bezpečnost"
     },
     "progress": "{{done}} / {{total}}",
     "started": "{{hosts}} zařízení × {{ports}} portů",
