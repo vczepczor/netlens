@@ -43,6 +43,10 @@ pub enum ScopeError {
     RangeTooLarge { size: u64, max: u64 },
     #[error("scanning IPv6 ranges is not supported")]
     Ipv6RangeUnsupported,
+    #[error("invalid port list: {0}")]
+    InvalidPorts(String),
+    #[error("scan has {probes} probes (hosts x ports), the maximum is {max}")]
+    TooManyProbes { probes: u64, max: u64 },
 }
 
 impl ScopeError {
@@ -56,6 +60,8 @@ impl ScopeError {
             ScopeError::InvalidRange(_) => "scope.invalid_range",
             ScopeError::RangeTooLarge { .. } => "scope.range_too_large",
             ScopeError::Ipv6RangeUnsupported => "scope.ipv6_range_unsupported",
+            ScopeError::InvalidPorts(_) => "scope.invalid_ports",
+            ScopeError::TooManyProbes { .. } => "scope.too_many_probes",
         }
     }
 }
