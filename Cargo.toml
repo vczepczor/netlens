@@ -35,6 +35,16 @@ libc = "0.2"
 windows = "0.62"
 mdns-sd = "0.22"
 
+# TLS inspection: rustls with the `ring` provider only (no aws-lc-rs, whose
+# bundled code carries the OpenSSL license).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
+x509-parser = "0.18"
+ring = "0.17"
+regex = "1"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 
