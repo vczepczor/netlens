@@ -6,6 +6,7 @@ import { DevicesPage } from "@/features/devices/DevicesPage";
 import { DiagnosticsPage } from "@/features/diagnostics/DiagnosticsPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
 import { HistoryPage } from "@/features/history/HistoryPage";
+import { ScanDetailPage } from "@/features/history/ScanDetailPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
 import { ScanPage } from "@/features/scan/ScanPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
       { path: "diagnostics", Component: DiagnosticsPage },
       { path: "findings", Component: FindingsPage },
       { path: "history", Component: HistoryPage },
+      { path: "history/:scanId", Component: ScanDetailPage },
       { path: "reports", Component: ReportsPage },
       { path: "settings", Component: SettingsPage },
     ],

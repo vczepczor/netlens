@@ -28,7 +28,6 @@
   },
   "pages": {
     "findings": "Bezpečnostní nálezy a doporučení k nápravě.",
-    "history": "Historie skenů a jejich porovnání.",
     "reports": "Export reportů (HTML, PDF, JSON, CSV)."
   },
   "settings": {
@@ -537,6 +536,58 @@
       "title": "Bezpečnost",
       "details": "Zobrazit nálezy",
       "noData": "Zatím žádná bezpečnostní kontrola. Spusťte sken portů a najděte rizikové služby."
+    }
+  },
+  "history": {
+    "title": "Historie skenů",
+    "subtitle": "Všechny uložené skeny – co který sken našel a kdy.",
+    "filters": {
+      "kind": "Typ skenu",
+      "all": "Všechny skeny"
+    },
+    "kind": {
+      "discovery": "Hledání zařízení",
+      "ports": "Sken portů"
+    },
+    "status": {
+      "running": "Běží",
+      "completed": "Dokončeno",
+      "cancelled": "Zrušeno",
+      "failed": "Selhalo"
+    },
+    "columns": {
+      "kind": "Typ",
+      "target": "Cíl",
+      "started": "Začátek",
+      "duration": "Trvání",
+      "status": "Stav",
+      "devices": "Zařízení",
+      "ports": "Porty",
+      "findings": "Nálezy",
+      "actions": "Akce"
+    },
+    "empty": "Zatím žádné skeny",
+    "emptyHint": "Spusť hledání zařízení nebo sken portů – každý sken se tu automaticky uloží.",
+    "loadMore": "Načíst starší",
+    "back": "Zpět na historii",
+    "notFound": "Tento sken už v historii není (mohl být smazán).",
+    "detail": {
+      "started": "Spuštěno {{date}}",
+      "duration": "trvání {{duration}}",
+      "devices": "Nalezená zařízení ({{count}})",
+      "noDevices": "Tento sken nenašel žádná zařízení.",
+      "ports": "Otevřené porty ({{count}})",
+      "noPorts": "Tento sken nenašel žádné otevřené porty.",
+      "findings": "Bezpečnostní nálezy ({{count}})",
+      "findingsHint": "Stav nálezu (nový, potvrzený, ignorovaný, vyřešený) je aktuální, ne z doby skenu."
+    },
+    "delete": {
+      "action": "Smazat sken",
+      "title": "Smazat sken z historie?",
+      "description": "{{kind}} – {{target}}, {{date}}",
+      "keeps": "Smaže se jen záznam o tomto skenu. Známá zařízení, služby a nálezy zůstanou, pokud je viděl i jiný sken. Akci nelze vrátit.",
+      "cancel": "Zrušit",
+      "confirm": "Smazat"
     }
   }
 }

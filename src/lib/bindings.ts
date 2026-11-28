@@ -60,6 +60,18 @@ export const commands = {
 	 *  (cancel with `cancel_operation`); progress arrives on `on_event`.
 	 */
 	startVulnerabilityRefresh: (onEvent: Channel<VulnRefreshEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_vulnerability_refresh", { onEvent }, options),
+	/**
+	 *  Past scans, newest first. `kind` filters (`discovery`, `ports`);
+	 *  `before_id` continues after the last scan of the previous page.
+	 */
+	listScans: (kind: string | null, limit: number, beforeId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ScanSummary[]>("list_scans", { kind, limit, beforeId }, options),
+	/**  One scan with its devices, open ports and findings (`null` if unknown). */
+	scanDetail: (scanId: number, options?: InvokeOptions) => __TAURI_INVOKE<ScanDetail | null>("scan_detail", { scanId }, options),
+	/**
+	 *  Delete a finished scan from the history. `false` if it does not exist
+	 *  or is still running.
+	 */
+	deleteScan: (scanId: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("delete_scan", { scanId }, options),
 };
 
 /* Types */
@@ -499,6 +511,17 @@ export type ProbeMethod = "icmp" | "tcp";
 /**  Score band shown to the user. */
 export type RiskLevel = "none" | "low" | "medium" | "high" | "critical";
 
+/**  A scan with everything it saw. */
+export type ScanDetail = {
+	scan: ScanRecord,
+	/**  Devices found by a discovery scan (empty for port scans). */
+	hosts: Host[],
+	/**  Open ports found by a port scan. */
+	services: PortService[],
+	/**  Findings observed by a port scan, with their current status. */
+	findings: Finding[],
+};
+
 /**  A stored scan (without its hosts). */
 export type ScanRecord = {
 	id: number,
@@ -510,6 +533,17 @@ export type ScanRecord = {
 };
 
 export type ScanStatus = "running" | "completed" | "cancelled" | "failed";
+
+/**  One scan in the history list. */
+export type ScanSummary = {
+	scan: ScanRecord,
+	/**  Devices found (discovery) or devices with open ports (port scan). */
+	hostCount: number,
+	/**  Open ports found. */
+	serviceCount: number,
+	/**  Security findings observed by the scan. */
+	findingCount: number,
+};
 
 /**  Rule metadata shown to the user (the condition stays in the backend). */
 export type SecurityRule = {

@@ -38,6 +38,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::security::cve_details,
             commands::security::vulnerability_data_status,
             commands::security::start_vulnerability_refresh,
+            commands::history::list_scans,
+            commands::history::scan_detail,
+            commands::history::delete_scan,
         ])
         .typ::<netscope_core::ErrorPayload>()
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).
@@ -99,6 +102,12 @@ pub fn run() -> Result<(), tauri::Error> {
             let store = tauri::async_runtime::block_on(netscope_core::store::Store::open(
                 &data_dir.join("netscope.db"),
             ))?;
+            // Scans left "running" by a crash or power loss can never finish.
+            match tauri::async_runtime::block_on(store.mark_interrupted_scans()) {
+                Ok(0) => {}
+                Ok(n) => eprintln!("marked {n} interrupted scan(s) as failed"),
+                Err(err) => eprintln!("failed to mark interrupted scans: {err}"),
+            }
             app.manage(store);
 
             // The MCP bridge permission is granted at runtime and only in debug

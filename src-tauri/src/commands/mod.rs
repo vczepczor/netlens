@@ -4,5 +4,6 @@
 pub mod app;
 pub mod diag;
 pub mod discovery;
+pub mod history;
 pub mod portscan;
 pub mod security;

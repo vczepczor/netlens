@@ -28,7 +28,6 @@
   },
   "pages": {
     "findings": "Security findings and remediation advice.",
-    "history": "Scan history and comparisons.",
     "reports": "Report export (HTML, PDF, JSON, CSV)."
   },
   "settings": {
@@ -537,6 +536,58 @@
       "title": "Security",
       "details": "Show findings",
       "noData": "No security checks yet. Run a port scan to find risky services."
+    }
+  },
+  "history": {
+    "title": "Scan history",
+    "subtitle": "Every saved scan – what each scan found and when.",
+    "filters": {
+      "kind": "Scan type",
+      "all": "All scans"
+    },
+    "kind": {
+      "discovery": "Device discovery",
+      "ports": "Port scan"
+    },
+    "status": {
+      "running": "Running",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "failed": "Failed"
+    },
+    "columns": {
+      "kind": "Type",
+      "target": "Target",
+      "started": "Started",
+      "duration": "Duration",
+      "status": "Status",
+      "devices": "Devices",
+      "ports": "Ports",
+      "findings": "Findings",
+      "actions": "Actions"
+    },
+    "empty": "No scans yet",
+    "emptyHint": "Run a device discovery or a port scan – every scan is saved here automatically.",
+    "loadMore": "Load older",
+    "back": "Back to history",
+    "notFound": "This scan is no longer in the history (it may have been deleted).",
+    "detail": {
+      "started": "Started {{date}}",
+      "duration": "took {{duration}}",
+      "devices": "Devices found ({{count}})",
+      "noDevices": "This scan found no devices.",
+      "ports": "Open ports ({{count}})",
+      "noPorts": "This scan found no open ports.",
+      "findings": "Security findings ({{count}})",
+      "findingsHint": "The finding status (new, confirmed, ignored, resolved) is the current one, not the one at scan time."
+    },
+    "delete": {
+      "action": "Delete scan",
+      "title": "Delete scan from history?",
+      "description": "{{kind}} – {{target}}, {{date}}",
+      "keeps": "Only the record of this scan is deleted. Known devices, services and findings stay if another scan saw them too. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
     }
   }
 }

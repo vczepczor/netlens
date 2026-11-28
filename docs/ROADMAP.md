@@ -179,8 +179,21 @@ Known limitations / follow-ups:
 
 ## M5 – History and alerts
 
-- [ ] Scan history and diff
-- [ ] Notifications, scheduled scans, tray, autostart
+Plan: (1) history, (2) scan diff, (3) scheduled scans, (4) notifications,
+(5) tray and autostart – one commit each.
+
+- [x] Step 1 – scan history: `Store::list_scans` (newest first, kind filter,
+      keyset paging, device/port/finding counts in one query), `scan_detail`,
+      `delete_scan` (finished scans only; devices, services and findings
+      stay), scans left `running` by a crash are marked failed on start;
+      commands `list_scans`, `scan_detail`, `delete_scan`; History screen
+      (filter, load older, delete with confirmation) and scan detail page
+      (`/history/:scanId`: devices, open ports, findings)
+- [ ] Step 2 – scan diff (new/missing devices, opened/closed ports, changed
+      services, new/resolved findings)
+- [ ] Step 3 – scheduled scans (private ranges only)
+- [ ] Step 4 – notifications after scheduled scans
+- [ ] Step 5 – tray, hide on close, autostart
 
 ## M6 – Reports
 

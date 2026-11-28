@@ -17,9 +17,11 @@ use crate::discovery::{DiscoverySource, Host, HostService};
 
 pub mod cve;
 mod findings;
+mod history;
 mod services;
 
 pub use findings::ScanCoverage;
+pub use history::{ScanDetail, ScanSummary};
 
 #[derive(Debug, Error)]
 pub enum StoreError {
@@ -90,6 +92,19 @@ pub struct AuditEntry {
     pub action: String,
     pub target: String,
     pub details: Option<String>,
+}
+
+/// Map a row with the columns `id, kind, target, status, started_ms,
+/// finished_ms` to a [`ScanRecord`].
+pub(super) fn row_to_scan(r: &sqlx::sqlite::SqliteRow) -> ScanRecord {
+    ScanRecord {
+        id: u32::try_from(r.get::<i64, _>("id")).unwrap_or(u32::MAX),
+        kind: r.get("kind"),
+        target: r.get("target"),
+        status: ScanStatus::parse(r.get::<&str, _>("status")),
+        started_ms: r.get::<i64, _>("started_ms") as f64,
+        finished_ms: r.get::<Option<i64>, _>("finished_ms").map(|v| v as f64),
+    }
 }
 
 /// Handle to the NetScope database. Cheap to clone (connection pool).
@@ -236,14 +251,7 @@ impl Store {
         .bind(kind)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|r| ScanRecord {
-            id: u32::try_from(r.get::<i64, _>("id")).unwrap_or(u32::MAX),
-            kind: r.get("kind"),
-            target: r.get("target"),
-            status: ScanStatus::parse(r.get::<&str, _>("status")),
-            started_ms: r.get::<i64, _>("started_ms") as f64,
-            finished_ms: r.get::<Option<i64>, _>("finished_ms").map(|v| v as f64),
-        }))
+        Ok(row.as_ref().map(row_to_scan))
     }
 
     /// Hosts seen by a scan, sorted by IP, with names, services and history.
