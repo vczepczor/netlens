@@ -91,7 +91,7 @@ Known limitations / follow-ups:
 
 Known limitations / follow-ups:
 
-- [ ] Legacy TLS 1.0/1.1 detection (own ClientHello probe) – M4 security checks
+- [x] Legacy TLS 1.0/1.1 detection (own ClientHello probe) – done in M4
 - [ ] STARTTLS (SMTP/IMAP) certificates are not inspected yet
 - [ ] UDP services (DNS, SNMP, …) are not scanned
 
@@ -101,8 +101,11 @@ Known limitations / follow-ups:
       tree (port, service, product, banner, HTTP, TLS, certificate checks,
       `allOf`/`anyOf`/`not`), texts and remediation in cs/en, evidence per
       finding, confidence capped by how the service was identified;
-      25 initial rules
-- [ ] Legacy TLS 1.0/1.1 and weak-cipher probe (own ClientHello), SMBv1 negotiate
+      29 rules
+- [x] Legacy TLS probe (own ClientHello, reads only ServerHello/Certificate):
+      SSL 3.0 / TLS 1.0 / TLS 1.1 and weak suites (NULL, EXPORT, RC4, DES,
+      3DES); also inspects certificates of TLS-1.0-only devices
+- [x] SMBv1 check (one SMB1 NEGOTIATE, no session), stored in `services.smb_json`
 - [ ] Findings stored in SQLite, evaluated after every port scan
 - [ ] NVD + CISA KEV with offline cache
 - [ ] Risk score, Tauri commands, CLI `findings`

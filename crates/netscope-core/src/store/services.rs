@@ -25,12 +25,12 @@ fn parse_confidence(s: &str) -> Confidence {
 /// Static SQL only: sqlx rejects runtime-built strings (injection safety).
 const SCAN_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
      FROM scan_services ss JOIN services s ON s.id = ss.service_id WHERE ss.scan_id = ?";
 
 const HOST_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.first_seen_ms, s.last_seen_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.first_seen_ms, s.last_seen_ms
      FROM services s JOIN hosts h ON h.id = s.host_id WHERE h.ip = ? ORDER BY s.port";
 
 fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>) -> PortService {
@@ -50,6 +50,7 @@ fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>
         banner: row.get("banner"),
         http: parse_json("http_json").and_then(|j| serde_json::from_str(&j).ok()),
         tls: parse_json("tls_json").and_then(|j| serde_json::from_str(&j).ok()),
+        smb: parse_json("smb_json").and_then(|j| serde_json::from_str(&j).ok()),
         first_seen_ms: Some(row.get::<i64, _>("first_seen_ms") as f64),
         last_seen_ms: Some(row.get::<i64, _>("last_seen_ms") as f64),
     }
@@ -98,14 +99,19 @@ impl Store {
             .tls
             .as_ref()
             .and_then(|t| serde_json::to_string(t).ok());
+        let smb_json = service
+            .smb
+            .as_ref()
+            .and_then(|s| serde_json::to_string(s).ok());
         let service_id: i64 = sqlx::query_scalar(
             "INSERT INTO services (host_id, port, protocol, name, product, version, confidence, rule,
-                                   banner, http_json, tls_json, first_seen_ms, last_seen_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   banner, http_json, tls_json, smb_json, first_seen_ms, last_seen_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(host_id, port, protocol) DO UPDATE SET
                 name = excluded.name, product = excluded.product, version = excluded.version,
                 confidence = excluded.confidence, rule = excluded.rule, banner = excluded.banner,
                 http_json = excluded.http_json, tls_json = excluded.tls_json,
+                smb_json = excluded.smb_json,
                 last_seen_ms = excluded.last_seen_ms
              RETURNING id",
         )
@@ -120,6 +126,7 @@ impl Store {
         .bind(&service.banner)
         .bind(http_json)
         .bind(tls_json)
+        .bind(smb_json)
         .bind(now)
         .bind(now)
         .fetch_one(&self.pool)

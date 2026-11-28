@@ -81,6 +81,7 @@ pub enum EvidenceKey {
     CertPublicKey,
     CertSignature,
     TrustProblem,
+    Smb,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

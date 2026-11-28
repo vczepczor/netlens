@@ -1,12 +1,29 @@
 {
-  "_comment": "NetScope security rules. Written for NetScope; checks are passive (they only look at what the port scan observed). 'when' is a typed condition tree: port, service, product, banner, http, httpStatus, httpTitle, tls, certExpired, certSelfSigned, certExpiresWithinDays, trustProblem, certRsaBitsBelow, certSignature, allOf, anyOf, not. 'confidence' is the highest confidence a finding can have; it drops when the service was only guessed from the port number.",
+  "_comment": "NetScope security rules. Written for NetScope; checks are passive (they only look at what the port scan observed). 'when' is a typed condition tree: port, service, product, banner, http, httpStatus, httpTitle, tls, certExpired, certSelfSigned, certExpiresWithinDays, trustProblem, certRsaBitsBelow, certSignature, legacyTls, weakCipher (NULL/EXPORT/RC4/DES/3DES), smbV1, allOf, anyOf, not. 'confidence' is the highest confidence a finding can have; it drops when the service was only guessed from the port number.",
   "rules": [
     {
       "id": "telnet-open",
       "severity": "high",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["telnet"] }, { "port": [23, 2323] }] },
-      "title": { "cs": "Telnet je dostupný", "en": "Telnet is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "telnet"
+            ]
+          },
+          {
+            "port": [
+              23,
+              2323
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Telnet je dostupný",
+        "en": "Telnet is reachable"
+      },
       "description": {
         "cs": "Telnet posílá jména, hesla i celý obsah relace nešifrovaně. Kdokoli v síti je může odposlechnout. Často ho mají zapnutý starší routery, kamery a IoT zařízení.",
         "en": "Telnet sends user names, passwords and the whole session unencrypted. Anyone on the network can capture them. Older routers, cameras and IoT devices often have it enabled."
@@ -15,14 +32,30 @@
         "cs": "Vypněte Telnet v administraci zařízení a pro vzdálenou správu použijte SSH. Pokud to zařízení neumožňuje, zvažte aktualizaci firmwaru nebo výměnu zařízení.",
         "en": "Disable Telnet in the device settings and use SSH for remote administration. If the device does not allow that, consider a firmware update or replacing the device."
       },
-      "references": ["https://en.wikipedia.org/wiki/Telnet#Security"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Telnet#Security"
+      ]
     },
     {
       "id": "ftp-cleartext",
       "severity": "medium",
       "confidence": "high",
-      "when": { "allOf": [{ "service": ["ftp"] }, { "tls": false }] },
-      "title": { "cs": "Nešifrované FTP", "en": "Unencrypted FTP" },
+      "when": {
+        "allOf": [
+          {
+            "service": [
+              "ftp"
+            ]
+          },
+          {
+            "tls": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Nešifrované FTP",
+        "en": "Unencrypted FTP"
+      },
       "description": {
         "cs": "FTP přenáší přihlašovací údaje a soubory bez šifrování. Útočník v síti je může přečíst nebo změnit.",
         "en": "FTP transfers credentials and files without encryption. An attacker on the network can read or modify them."
@@ -31,14 +64,32 @@
         "cs": "Pokud FTP nepotřebujete, vypněte ho. Jinak přejděte na SFTP (přes SSH) nebo FTPS s povinným šifrováním.",
         "en": "Disable FTP if you do not need it. Otherwise switch to SFTP (over SSH) or FTPS with encryption required."
       },
-      "references": ["https://en.wikipedia.org/wiki/File_Transfer_Protocol#Security"]
+      "references": [
+        "https://en.wikipedia.org/wiki/File_Transfer_Protocol#Security"
+      ]
     },
     {
       "id": "rdp-open",
       "severity": "medium",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["rdp"] }, { "port": [3389] }] },
-      "title": { "cs": "Vzdálená plocha (RDP) je dostupná", "en": "Remote Desktop (RDP) is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "rdp"
+            ]
+          },
+          {
+            "port": [
+              3389
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Vzdálená plocha (RDP) je dostupná",
+        "en": "Remote Desktop (RDP) is reachable"
+      },
       "description": {
         "cs": "RDP je častým cílem hádání hesel a zneužití známých chyb. V lokální síti může být záměrné, ale nikdy by nemělo být vystavené do internetu.",
         "en": "RDP is a frequent target of password guessing and known exploits. On a local network it may be intentional, but it should never be exposed to the internet."
@@ -47,14 +98,33 @@
         "cs": "Pokud vzdálenou plochu nepoužíváte, vypněte ji. Jinak zapněte ověřování na úrovni sítě (NLA), používejte silná hesla, omezte přístup firewallem a do internetu ho zpřístupněte jen přes VPN.",
         "en": "Turn Remote Desktop off if you do not use it. Otherwise enable Network Level Authentication (NLA), use strong passwords, restrict access with a firewall and reach it from the internet only through a VPN."
       },
-      "references": ["https://en.wikipedia.org/wiki/Remote_Desktop_Protocol#Security_issues"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Remote_Desktop_Protocol#Security_issues"
+      ]
     },
     {
       "id": "vnc-open",
       "severity": "medium",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["vnc"] }, { "port": [5900, 5901] }] },
-      "title": { "cs": "VNC je dostupné", "en": "VNC is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "vnc"
+            ]
+          },
+          {
+            "port": [
+              5900,
+              5901
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "VNC je dostupné",
+        "en": "VNC is reachable"
+      },
       "description": {
         "cs": "VNC umožňuje ovládat plochu počítače na dálku. Klasické ověřování VNC používá krátká hesla a provoz často není šifrovaný.",
         "en": "VNC allows remote control of a computer's desktop. Classic VNC authentication uses short passwords and the traffic is often unencrypted."
@@ -63,14 +133,32 @@
         "cs": "Vypněte VNC, pokud ho nepotřebujete. Jinak nastavte silné heslo, omezte přístup na důvěryhodné adresy a provoz tunelujte přes SSH nebo VPN.",
         "en": "Disable VNC if you do not need it. Otherwise set a strong password, allow only trusted addresses and tunnel the traffic through SSH or a VPN."
       },
-      "references": ["https://en.wikipedia.org/wiki/Virtual_Network_Computing#Security"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Virtual_Network_Computing#Security"
+      ]
     },
     {
       "id": "smb-open",
       "severity": "low",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["smb"] }, { "port": [445] }] },
-      "title": { "cs": "Sdílení souborů Windows (SMB) je dostupné", "en": "Windows file sharing (SMB) is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "smb"
+            ]
+          },
+          {
+            "port": [
+              445
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Sdílení souborů Windows (SMB) je dostupné",
+        "en": "Windows file sharing (SMB) is reachable"
+      },
       "description": {
         "cs": "SMB slouží ke sdílení souborů a tiskáren. V domácí či firemní síti je běžné, ale v minulosti ho zneužily červy jako WannaCry. Do internetu nesmí být vystavené nikdy.",
         "en": "SMB is used to share files and printers. It is common on home and office networks, but worms such as WannaCry have abused it. It must never be exposed to the internet."
@@ -79,14 +167,55 @@
         "cs": "Ověřte, že sdílení je opravdu potřeba, systém má aktuální aktualizace a sdílené složky vyžadují přihlášení. Port 445 blokujte na hranici sítě.",
         "en": "Check that sharing is really needed, the system is up to date and shared folders require sign-in. Block port 445 at the network edge."
       },
-      "references": ["https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security"]
+      "references": [
+        "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security"
+      ]
+    },
+    {
+      "id": "smbv1-enabled",
+      "severity": "high",
+      "confidence": "high",
+      "when": {
+        "smbV1": true
+      },
+      "title": {
+        "cs": "Zapnutý zastaralý protokol SMBv1",
+        "en": "Outdated SMBv1 protocol is enabled"
+      },
+      "description": {
+        "cs": "Server stále přijímá SMB verze 1. Tento protokol je starý přes 30 let, nemá moderní zabezpečení a právě přes něj se šířily ransomwary WannaCry a NotPetya (zranitelnost EternalBlue).",
+        "en": "The server still accepts SMB version 1. The protocol is over 30 years old, lacks modern security and is how the WannaCry and NotPetya ransomware spread (the EternalBlue vulnerability)."
+      },
+      "remediation": {
+        "cs": "Vypněte SMBv1: ve Windows „Zapnout nebo vypnout funkce systému Windows“ → zrušit „Podpora sdílení souborů SMB 1.0/CIFS“; v Sambě nastavte server min protocol = SMB2. U starých NAS a tiskáren hledejte aktualizaci firmwaru.",
+        "en": "Disable SMBv1: on Windows use \"Turn Windows features on or off\" → clear \"SMB 1.0/CIFS File Sharing Support\"; in Samba set server min protocol = SMB2. For old NAS devices and printers look for a firmware update."
+      },
+      "references": [
+        "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3"
+      ]
     },
     {
       "id": "netbios-session-open",
       "severity": "low",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["netbios-ssn"] }, { "port": [139] }] },
-      "title": { "cs": "Zastaralá služba NetBIOS je dostupná", "en": "Legacy NetBIOS session service is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "netbios-ssn"
+            ]
+          },
+          {
+            "port": [
+              139
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Zastaralá služba NetBIOS je dostupná",
+        "en": "Legacy NetBIOS session service is reachable"
+      },
       "description": {
         "cs": "Port 139 (NetBIOS over TCP/IP) je starý způsob sdílení souborů. Prozrazuje jméno počítače a pracovní skupiny a moderní sítě ho většinou nepotřebují.",
         "en": "Port 139 (NetBIOS over TCP/IP) is an old way of sharing files. It reveals computer and workgroup names and modern networks rarely need it."
@@ -95,14 +224,33 @@
         "cs": "Ve vlastnostech síťového adaptéru vypněte NetBIOS over TCP/IP, pokud ho nevyžaduje žádné starší zařízení.",
         "en": "Disable NetBIOS over TCP/IP in the network adapter settings unless an older device requires it."
       },
-      "references": ["https://en.wikipedia.org/wiki/NetBIOS_over_TCP/IP"]
+      "references": [
+        "https://en.wikipedia.org/wiki/NetBIOS_over_TCP/IP"
+      ]
     },
     {
       "id": "upnp-exposed",
       "severity": "low",
       "confidence": "medium",
-      "when": { "anyOf": [{ "service": ["upnp", "upnp-http"] }, { "product": ["MiniUPnPd"] }] },
-      "title": { "cs": "Služba UPnP je dostupná", "en": "UPnP service is reachable" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "upnp",
+              "upnp-http"
+            ]
+          },
+          {
+            "product": [
+              "MiniUPnPd"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Služba UPnP je dostupná",
+        "en": "UPnP service is reachable"
+      },
       "description": {
         "cs": "UPnP dovoluje programům v síti samy otevírat porty na routeru a zjišťovat informace o zařízení. Škodlivý software toho může zneužít k otevření přístupu z internetu.",
         "en": "UPnP lets programs on the network open router ports by themselves and query device details. Malware can abuse it to open access from the internet."
@@ -111,14 +259,39 @@
         "cs": "Pokud UPnP nepotřebujete (např. pro herní konzole), vypněte ho v routeru. Vždy ověřte, že UPnP není dostupné z internetové (WAN) strany.",
         "en": "If you do not need UPnP (e.g. for game consoles), turn it off on the router. Always make sure UPnP is not reachable from the internet (WAN) side."
       },
-      "references": ["https://en.wikipedia.org/wiki/Universal_Plug_and_Play#Security"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Universal_Plug_and_Play#Security"
+      ]
     },
     {
       "id": "docker-api-open",
       "severity": "critical",
       "confidence": "medium",
-      "when": { "allOf": [{ "anyOf": [{ "service": ["docker"] }, { "port": [2375] }] }, { "tls": false }] },
-      "title": { "cs": "Nechráněné Docker API", "en": "Unprotected Docker API" },
+      "when": {
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "service": [
+                  "docker"
+                ]
+              },
+              {
+                "port": [
+                  2375
+                ]
+              }
+            ]
+          },
+          {
+            "tls": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Nechráněné Docker API",
+        "en": "Unprotected Docker API"
+      },
       "description": {
         "cs": "Docker API bez TLS na portu 2375 nemá žádné ověřování. Kdokoli v síti může spouštět kontejnery a tím získat plnou kontrolu nad počítačem.",
         "en": "The Docker API without TLS on port 2375 has no authentication. Anyone on the network can start containers and thereby take full control of the computer."
@@ -127,14 +300,32 @@
         "cs": "Nevystavujte Docker démona na TCP. Použijte lokální socket, nebo zapněte TLS s klientskými certifikáty (port 2376) a omezte přístup firewallem.",
         "en": "Do not expose the Docker daemon over TCP. Use the local socket, or enable TLS with client certificates (port 2376) and restrict access with a firewall."
       },
-      "references": ["https://docs.docker.com/engine/security/protect-access/"]
+      "references": [
+        "https://docs.docker.com/engine/security/protect-access/"
+      ]
     },
     {
       "id": "redis-open",
       "severity": "high",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["redis"] }, { "port": [6379] }] },
-      "title": { "cs": "Databáze Redis je dostupná v síti", "en": "Redis database is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "redis"
+            ]
+          },
+          {
+            "port": [
+              6379
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Databáze Redis je dostupná v síti",
+        "en": "Redis database is reachable on the network"
+      },
       "description": {
         "cs": "Redis je ve výchozím stavu bez hesla. Dostupná instance umožňuje číst a měnit data a v některých konfiguracích i spustit kód na serveru.",
         "en": "Redis has no password by default. A reachable instance allows reading and changing data and, in some configurations, running code on the server."
@@ -143,14 +334,33 @@
         "cs": "Nastavte bind jen na 127.0.0.1 nebo interní rozhraní, zapněte protected-mode, nastavte heslo/ACL a omezte přístup firewallem.",
         "en": "Bind to 127.0.0.1 or an internal interface only, keep protected-mode on, configure a password/ACLs and restrict access with a firewall."
       },
-      "references": ["https://redis.io/docs/latest/operate/oss_and_stack/management/security/"]
+      "references": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"
+      ]
     },
     {
       "id": "mongodb-open",
       "severity": "high",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["mongodb"] }, { "port": [27017, 27018] }] },
-      "title": { "cs": "Databáze MongoDB je dostupná v síti", "en": "MongoDB database is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "mongodb"
+            ]
+          },
+          {
+            "port": [
+              27017,
+              27018
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Databáze MongoDB je dostupná v síti",
+        "en": "MongoDB database is reachable on the network"
+      },
       "description": {
         "cs": "Starší nebo špatně nastavené instance MongoDB běží bez ověřování. Takové databáze bývají hromadně vykrádány a mazány.",
         "en": "Older or misconfigured MongoDB instances run without authentication. Such databases are routinely stolen and wiped."
@@ -159,14 +369,32 @@
         "cs": "Zapněte ověřování (security.authorization), naslouchejte jen na interní adrese a omezte přístup firewallem.",
         "en": "Enable authentication (security.authorization), listen on an internal address only and restrict access with a firewall."
       },
-      "references": ["https://www.mongodb.com/docs/manual/administration/security-checklist/"]
+      "references": [
+        "https://www.mongodb.com/docs/manual/administration/security-checklist/"
+      ]
     },
     {
       "id": "mysql-open",
       "severity": "medium",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["mysql"] }, { "port": [3306] }] },
-      "title": { "cs": "Databáze MySQL/MariaDB je dostupná v síti", "en": "MySQL/MariaDB database is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "mysql"
+            ]
+          },
+          {
+            "port": [
+              3306
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Databáze MySQL/MariaDB je dostupná v síti",
+        "en": "MySQL/MariaDB database is reachable on the network"
+      },
       "description": {
         "cs": "Databázový server přijímá spojení z ostatních zařízení. Pokud to aplikace nepotřebují, zbytečně se tím zvětšuje prostor pro útok (hádání hesel, známé chyby).",
         "en": "The database server accepts connections from other devices. If applications do not need that, it needlessly widens the attack surface (password guessing, known bugs)."
@@ -175,14 +403,32 @@
         "cs": "Nastavte bind-address na 127.0.0.1, pokud databázi používají jen místní aplikace. Jinak omezte přístup firewallem a používejte silná hesla a TLS.",
         "en": "Set bind-address to 127.0.0.1 if only local applications use the database. Otherwise restrict access with a firewall and use strong passwords and TLS."
       },
-      "references": ["https://dev.mysql.com/doc/refman/8.0/en/security-guidelines.html"]
+      "references": [
+        "https://dev.mysql.com/doc/refman/8.0/en/security-guidelines.html"
+      ]
     },
     {
       "id": "postgresql-open",
       "severity": "medium",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["postgresql"] }, { "port": [5432] }] },
-      "title": { "cs": "Databáze PostgreSQL je dostupná v síti", "en": "PostgreSQL database is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "postgresql"
+            ]
+          },
+          {
+            "port": [
+              5432
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Databáze PostgreSQL je dostupná v síti",
+        "en": "PostgreSQL database is reachable on the network"
+      },
       "description": {
         "cs": "Databázový server přijímá spojení z ostatních zařízení. Pokud to aplikace nepotřebují, zbytečně se tím zvětšuje prostor pro útok.",
         "en": "The database server accepts connections from other devices. If applications do not need that, it needlessly widens the attack surface."
@@ -191,14 +437,32 @@
         "cs": "Omezte listen_addresses a pravidla v pg_hba.conf jen na potřebné adresy, používejte scram-sha-256 a TLS.",
         "en": "Limit listen_addresses and the pg_hba.conf rules to the addresses that need access, use scram-sha-256 and TLS."
       },
-      "references": ["https://www.postgresql.org/docs/current/auth-pg-hba-conf.html"]
+      "references": [
+        "https://www.postgresql.org/docs/current/auth-pg-hba-conf.html"
+      ]
     },
     {
       "id": "elasticsearch-open",
       "severity": "medium",
       "confidence": "medium",
-      "when": { "anyOf": [{ "service": ["elasticsearch"] }, { "port": [9200] }] },
-      "title": { "cs": "Elasticsearch je dostupný v síti", "en": "Elasticsearch is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "elasticsearch"
+            ]
+          },
+          {
+            "port": [
+              9200
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Elasticsearch je dostupný v síti",
+        "en": "Elasticsearch is reachable on the network"
+      },
       "description": {
         "cs": "Starší verze Elasticsearch neměly ve výchozím stavu ověřování. Dostupné HTTP API pak umožňuje číst i mazat všechna data.",
         "en": "Older Elasticsearch versions had no authentication by default. A reachable HTTP API then allows reading and deleting all data."
@@ -207,14 +471,32 @@
         "cs": "Ověřte, že je zapnuté zabezpečení (xpack.security), API naslouchá jen na interní adrese a přístup je omezen firewallem.",
         "en": "Make sure security (xpack.security) is enabled, the API listens on an internal address only and access is restricted by a firewall."
       },
-      "references": ["https://www.elastic.co/guide/en/elasticsearch/reference/current/secure-cluster.html"]
+      "references": [
+        "https://www.elastic.co/guide/en/elasticsearch/reference/current/secure-cluster.html"
+      ]
     },
     {
       "id": "couchdb-open",
       "severity": "medium",
       "confidence": "medium",
-      "when": { "anyOf": [{ "service": ["couchdb"] }, { "port": [5984] }] },
-      "title": { "cs": "CouchDB je dostupná v síti", "en": "CouchDB is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "couchdb"
+            ]
+          },
+          {
+            "port": [
+              5984
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "CouchDB je dostupná v síti",
+        "en": "CouchDB is reachable on the network"
+      },
       "description": {
         "cs": "HTTP rozhraní CouchDB je dostupné z ostatních zařízení. Špatně nastavená instance může umožnit přístup k datům bez přihlášení.",
         "en": "The CouchDB HTTP interface is reachable from other devices. A misconfigured instance may allow access to data without signing in."
@@ -223,14 +505,32 @@
         "cs": "Nastavte administrátorský účet, vyžadujte přihlášení a naslouchejte jen na interní adrese.",
         "en": "Set up an admin account, require authentication and listen on an internal address only."
       },
-      "references": ["https://docs.couchdb.org/en/stable/intro/security.html"]
+      "references": [
+        "https://docs.couchdb.org/en/stable/intro/security.html"
+      ]
     },
     {
       "id": "memcached-open",
       "severity": "medium",
       "confidence": "high",
-      "when": { "anyOf": [{ "service": ["memcached"] }, { "port": [11211] }] },
-      "title": { "cs": "Memcached je dostupný v síti", "en": "Memcached is reachable on the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "memcached"
+            ]
+          },
+          {
+            "port": [
+              11211
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Memcached je dostupný v síti",
+        "en": "Memcached is reachable on the network"
+      },
       "description": {
         "cs": "Memcached nemá ve výchozím stavu žádné ověřování. Kdokoli v síti může číst a měnit uložená data; volně dostupné servery byly zneužity k DDoS útokům.",
         "en": "Memcached has no authentication by default. Anyone on the network can read and change cached data; openly reachable servers have been abused for DDoS attacks."
@@ -239,14 +539,39 @@
         "cs": "Naslouchejte jen na 127.0.0.1 (volba -l), vypněte UDP (-U 0) a omezte přístup firewallem.",
         "en": "Listen on 127.0.0.1 only (the -l option), disable UDP (-U 0) and restrict access with a firewall."
       },
-      "references": ["https://en.wikipedia.org/wiki/Memcached#Security"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Memcached#Security"
+      ]
     },
     {
       "id": "mqtt-cleartext",
       "severity": "medium",
       "confidence": "high",
-      "when": { "allOf": [{ "anyOf": [{ "service": ["mqtt"] }, { "port": [1883] }] }, { "tls": false }] },
-      "title": { "cs": "Nešifrovaný MQTT broker", "en": "Unencrypted MQTT broker" },
+      "when": {
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "service": [
+                  "mqtt"
+                ]
+              },
+              {
+                "port": [
+                  1883
+                ]
+              }
+            ]
+          },
+          {
+            "tls": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Nešifrovaný MQTT broker",
+        "en": "Unencrypted MQTT broker"
+      },
       "description": {
         "cs": "MQTT používají chytré domácnosti a IoT zařízení. Bez šifrování a přihlášení může kdokoli v síti číst zprávy nebo ovládat připojená zařízení.",
         "en": "MQTT is used by smart homes and IoT devices. Without encryption and authentication anyone on the network can read messages or control connected devices."
@@ -255,14 +580,32 @@
         "cs": "Vyžadujte přihlášení (zakažte anonymní přístup) a použijte MQTT přes TLS (port 8883).",
         "en": "Require authentication (disallow anonymous access) and use MQTT over TLS (port 8883)."
       },
-      "references": ["https://mosquitto.org/documentation/authentication-methods/"]
+      "references": [
+        "https://mosquitto.org/documentation/authentication-methods/"
+      ]
     },
     {
       "id": "adb-open",
       "severity": "high",
       "confidence": "medium",
-      "when": { "anyOf": [{ "service": ["adb"] }, { "port": [5555] }] },
-      "title": { "cs": "Ladění Androidu (ADB) přes síť", "en": "Android debugging (ADB) over the network" },
+      "when": {
+        "anyOf": [
+          {
+            "service": [
+              "adb"
+            ]
+          },
+          {
+            "port": [
+              5555
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Ladění Androidu (ADB) přes síť",
+        "en": "Android debugging (ADB) over the network"
+      },
       "description": {
         "cs": "Na zařízení (telefon, TV box, projektor) je zapnuté ladění ADB přes síť. To může umožnit instalaci aplikací a ovládání zařízení bez vědomí uživatele.",
         "en": "Network ADB debugging is enabled on the device (phone, TV box, projector). It may allow installing apps and controlling the device without the user's knowledge."
@@ -271,7 +614,9 @@
         "cs": "V nastavení pro vývojáře vypněte „Ladění přes síť“ / „ADB over network“. Pokud to zařízení neumí, odpojte ho od sítě nebo ho izolujte.",
         "en": "Turn off 'Network debugging' / 'ADB over network' in the developer options. If the device cannot do that, disconnect or isolate it."
       },
-      "references": ["https://developer.android.com/tools/adb"]
+      "references": [
+        "https://developer.android.com/tools/adb"
+      ]
     },
     {
       "id": "http-login-cleartext",
@@ -279,15 +624,30 @@
       "confidence": "medium",
       "when": {
         "allOf": [
-          { "http": true },
-          { "tls": false },
-          { "anyOf": [
-            { "httpStatus": [401] },
-            { "httpTitle": "(?i)(log ?in|sign ?in|admin|router|password|přihlá|heslo)" }
-          ] }
+          {
+            "http": true
+          },
+          {
+            "tls": false
+          },
+          {
+            "anyOf": [
+              {
+                "httpStatus": [
+                  401
+                ]
+              },
+              {
+                "httpTitle": "(?i)(log ?in|sign ?in|admin|router|password|přihlá|heslo)"
+              }
+            ]
+          }
         ]
       },
-      "title": { "cs": "Přihlášení přes nešifrované HTTP", "en": "Sign-in over unencrypted HTTP" },
+      "title": {
+        "cs": "Přihlášení přes nešifrované HTTP",
+        "en": "Sign-in over unencrypted HTTP"
+      },
       "description": {
         "cs": "Stránka vypadá jako přihlášení nebo administrace, ale běží přes HTTP bez šifrování. Heslo tak putuje sítí čitelně.",
         "en": "The page looks like a sign-in or admin page, but it is served over HTTP without encryption. The password travels across the network in readable form."
@@ -296,14 +656,97 @@
         "cs": "Zapněte v zařízení HTTPS a přístup přes HTTP vypněte nebo přesměrujte. Administraci zpřístupněte jen z důvěryhodných zařízení.",
         "en": "Enable HTTPS on the device and disable or redirect HTTP access. Allow administration from trusted devices only."
       },
-      "references": ["https://owasp.org/www-community/vulnerabilities/Insecure_Transport"]
+      "references": [
+        "https://owasp.org/www-community/vulnerabilities/Insecure_Transport"
+      ]
+    },
+    {
+      "id": "tls-legacy-version",
+      "severity": "medium",
+      "confidence": "high",
+      "when": {
+        "legacyTls": true
+      },
+      "title": {
+        "cs": "Podpora zastaralého TLS 1.0/1.1",
+        "en": "Outdated TLS 1.0/1.1 is supported"
+      },
+      "description": {
+        "cs": "Server kromě moderních verzí přijímá i TLS 1.0 nebo 1.1 (případně SSL 3.0). Tyto verze mají známé slabiny a prohlížeče je od roku 2020 nepodporují.",
+        "en": "Besides modern versions, the server also accepts TLS 1.0 or 1.1 (or even SSL 3.0). These versions have known weaknesses and browsers dropped them in 2020."
+      },
+      "remediation": {
+        "cs": "V nastavení serveru nebo zařízení povolte jen TLS 1.2 a TLS 1.3. U zařízení, která to neumí, hledejte aktualizaci firmwaru.",
+        "en": "Allow only TLS 1.2 and TLS 1.3 in the server or device settings. For devices that cannot do that, look for a firmware update."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc8996"
+      ]
+    },
+    {
+      "id": "tls-weak-cipher",
+      "severity": "high",
+      "confidence": "high",
+      "when": {
+        "weakCipher": [
+          "NULL",
+          "EXPORT",
+          "RC4",
+          "DES"
+        ]
+      },
+      "title": {
+        "cs": "Prolomitelné šifry TLS",
+        "en": "Breakable TLS ciphers"
+      },
+      "description": {
+        "cs": "Server přijímá šifrovací sady NULL (bez šifrování), EXPORT, RC4 nebo DES. Útočník, který vidí provoz, ho může dešifrovat.",
+        "en": "The server accepts NULL (no encryption), EXPORT, RC4 or DES cipher suites. An attacker who can observe the traffic may be able to decrypt it."
+      },
+      "remediation": {
+        "cs": "Zakažte tyto šifrovací sady a povolte jen moderní AEAD šifry (AES-GCM, ChaCha20-Poly1305).",
+        "en": "Disable these cipher suites and allow only modern AEAD ciphers (AES-GCM, ChaCha20-Poly1305)."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc7465"
+      ]
+    },
+    {
+      "id": "tls-3des-cipher",
+      "severity": "medium",
+      "confidence": "high",
+      "when": {
+        "weakCipher": [
+          "3DES"
+        ]
+      },
+      "title": {
+        "cs": "Zastaralá šifra 3DES",
+        "en": "Outdated 3DES cipher"
+      },
+      "description": {
+        "cs": "Server přijímá šifru 3DES. Ta má jen 64bitový blok a při dlouhých spojeních je zranitelná útokem SWEET32.",
+        "en": "The server accepts the 3DES cipher. It has a 64-bit block and is vulnerable to the SWEET32 attack on long-lived connections."
+      },
+      "remediation": {
+        "cs": "Zakažte šifrovací sady s 3DES a používejte AES-GCM nebo ChaCha20-Poly1305.",
+        "en": "Disable 3DES cipher suites and use AES-GCM or ChaCha20-Poly1305."
+      },
+      "references": [
+        "https://sweet32.info/"
+      ]
     },
     {
       "id": "cert-expired",
       "severity": "medium",
       "confidence": "high",
-      "when": { "certExpired": true },
-      "title": { "cs": "Certifikát vypršel", "en": "Certificate has expired" },
+      "when": {
+        "certExpired": true
+      },
+      "title": {
+        "cs": "Certifikát vypršel",
+        "en": "Certificate has expired"
+      },
       "description": {
         "cs": "Platnost TLS certifikátu skončila. Prohlížeče zobrazují varování a uživatelé si zvyknou je odklikávat, což usnadňuje podvržení serveru.",
         "en": "The TLS certificate is no longer valid. Browsers show warnings and users get used to clicking through them, which makes impersonating the server easier."
@@ -312,14 +755,21 @@
         "cs": "Vystavte nový certifikát (např. zdarma přes Let's Encrypt) a nastavte automatickou obnovu.",
         "en": "Issue a new certificate (e.g. for free via Let's Encrypt) and set up automatic renewal."
       },
-      "references": ["https://en.wikipedia.org/wiki/Public_key_certificate"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Public_key_certificate"
+      ]
     },
     {
       "id": "cert-expiring-soon",
       "severity": "low",
       "confidence": "high",
-      "when": { "certExpiresWithinDays": 30 },
-      "title": { "cs": "Certifikát brzy vyprší", "en": "Certificate expires soon" },
+      "when": {
+        "certExpiresWithinDays": 30
+      },
+      "title": {
+        "cs": "Certifikát brzy vyprší",
+        "en": "Certificate expires soon"
+      },
       "description": {
         "cs": "Platnost TLS certifikátu skončí do 30 dnů.",
         "en": "The TLS certificate expires within 30 days."
@@ -328,14 +778,21 @@
         "cs": "Obnovte certifikát včas a ověřte, že automatická obnova funguje.",
         "en": "Renew the certificate in time and check that automatic renewal works."
       },
-      "references": ["https://en.wikipedia.org/wiki/Public_key_certificate"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Public_key_certificate"
+      ]
     },
     {
       "id": "cert-self-signed",
       "severity": "low",
       "confidence": "high",
-      "when": { "certSelfSigned": true },
-      "title": { "cs": "Certifikát podepsaný sám sebou", "en": "Self-signed certificate" },
+      "when": {
+        "certSelfSigned": true
+      },
+      "title": {
+        "cs": "Certifikát podepsaný sám sebou",
+        "en": "Self-signed certificate"
+      },
       "description": {
         "cs": "Certifikát nevydala důvěryhodná certifikační autorita. U routerů, tiskáren a NAS je to běžné, ale prohlížeč pak nedokáže ověřit, že komunikujete se správným zařízením.",
         "en": "The certificate was not issued by a trusted certificate authority. It is common on routers, printers and NAS devices, but the browser cannot verify that you are talking to the right device."
@@ -344,14 +801,30 @@
         "cs": "Pokud je to možné, nahrajte do zařízení certifikát od důvěryhodné nebo vlastní firemní autority. Jinak si ověřte otisk (fingerprint) certifikátu při prvním připojení.",
         "en": "If possible, install a certificate from a trusted or your own company CA. Otherwise verify the certificate fingerprint when you first connect."
       },
-      "references": ["https://en.wikipedia.org/wiki/Self-signed_certificate"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Self-signed_certificate"
+      ]
     },
     {
       "id": "cert-untrusted-issuer",
       "severity": "low",
       "confidence": "high",
-      "when": { "allOf": [{ "trustProblem": ["unknownIssuer"] }, { "certSelfSigned": false }] },
-      "title": { "cs": "Certifikát od nedůvěryhodné autority", "en": "Certificate from an untrusted authority" },
+      "when": {
+        "allOf": [
+          {
+            "trustProblem": [
+              "unknownIssuer"
+            ]
+          },
+          {
+            "certSelfSigned": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Certifikát od nedůvěryhodné autority",
+        "en": "Certificate from an untrusted authority"
+      },
       "description": {
         "cs": "Operační systém nezná autoritu, která certifikát vydala. Může jít o interní firemní autoritu, ale i o podvržený certifikát.",
         "en": "The operating system does not know the authority that issued the certificate. It may be an internal company CA, but also a forged certificate."
@@ -360,14 +833,23 @@
         "cs": "Ověřte, kdo certifikát vydal. Interní autoritu přidejte do důvěryhodných certifikátů jen na spravovaných zařízeních, jinak použijte veřejně důvěryhodný certifikát.",
         "en": "Check who issued the certificate. Add an internal CA to the trusted store only on managed devices; otherwise use a publicly trusted certificate."
       },
-      "references": ["https://en.wikipedia.org/wiki/Certificate_authority"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Certificate_authority"
+      ]
     },
     {
       "id": "cert-name-mismatch",
       "severity": "info",
       "confidence": "medium",
-      "when": { "trustProblem": ["nameMismatch"] },
-      "title": { "cs": "Certifikát neodpovídá adrese", "en": "Certificate does not match the address" },
+      "when": {
+        "trustProblem": [
+          "nameMismatch"
+        ]
+      },
+      "title": {
+        "cs": "Certifikát neodpovídá adrese",
+        "en": "Certificate does not match the address"
+      },
       "description": {
         "cs": "Certifikát je vystaven na jiné jméno, než přes které jsme se připojili. Při připojení přes IP adresu je to v lokální síti časté.",
         "en": "The certificate was issued for a different name than the one we connected to. This is common on local networks when connecting by IP address."
@@ -376,14 +858,21 @@
         "cs": "Přistupujte k zařízení přes jméno uvedené v certifikátu, nebo vystavte certifikát, který obsahuje používané jméno či IP adresu (Subject Alternative Name).",
         "en": "Access the device by the name in the certificate, or issue a certificate that includes the name or IP address you use (Subject Alternative Name)."
       },
-      "references": ["https://en.wikipedia.org/wiki/Subject_Alternative_Name"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Subject_Alternative_Name"
+      ]
     },
     {
       "id": "cert-weak-key",
       "severity": "medium",
       "confidence": "high",
-      "when": { "certRsaBitsBelow": 2048 },
-      "title": { "cs": "Slabý klíč certifikátu", "en": "Weak certificate key" },
+      "when": {
+        "certRsaBitsBelow": 2048
+      },
+      "title": {
+        "cs": "Slabý klíč certifikátu",
+        "en": "Weak certificate key"
+      },
       "description": {
         "cs": "Certifikát používá RSA klíč kratší než 2048 bitů. Takové klíče už nejsou považovány za bezpečné.",
         "en": "The certificate uses an RSA key shorter than 2048 bits. Such keys are no longer considered secure."
@@ -392,14 +881,25 @@
         "cs": "Vygenerujte nový klíč (RSA alespoň 2048 bitů nebo ECDSA P-256) a vystavte nový certifikát. U starších zařízení hledejte aktualizaci firmwaru.",
         "en": "Generate a new key (RSA of at least 2048 bits or ECDSA P-256) and issue a new certificate. For older devices look for a firmware update."
       },
-      "references": ["https://en.wikipedia.org/wiki/Key_size"]
+      "references": [
+        "https://en.wikipedia.org/wiki/Key_size"
+      ]
     },
     {
       "id": "cert-weak-signature",
       "severity": "medium",
       "confidence": "high",
-      "when": { "certSignature": ["sha1", "md5", "md2"] },
-      "title": { "cs": "Zastaralý podpis certifikátu", "en": "Outdated certificate signature" },
+      "when": {
+        "certSignature": [
+          "sha1",
+          "md5",
+          "md2"
+        ]
+      },
+      "title": {
+        "cs": "Zastaralý podpis certifikátu",
+        "en": "Outdated certificate signature"
+      },
       "description": {
         "cs": "Certifikát je podepsán hashovací funkcí SHA-1 nebo MD5, u kterých jsou známé praktické kolize. Takový podpis lze potenciálně padělat.",
         "en": "The certificate is signed with the SHA-1 or MD5 hash function, both of which have practical collision attacks. Such a signature can potentially be forged."
@@ -408,7 +908,9 @@
         "cs": "Vystavte nový certifikát s podpisem SHA-256 nebo silnějším.",
         "en": "Issue a new certificate signed with SHA-256 or stronger."
       },
-      "references": ["https://en.wikipedia.org/wiki/SHA-1"]
+      "references": [
+        "https://en.wikipedia.org/wiki/SHA-1"
+      ]
     }
   ]
 }

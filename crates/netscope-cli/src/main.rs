@@ -438,6 +438,23 @@ async fn run_ports(
                     .map(|p| format!(" | not trusted: {p:?}"))
                     .unwrap_or_default(),
             );
+            if !tls.legacy_versions.is_empty() {
+                println!(
+                    "{:<23} also accepts: {}",
+                    "",
+                    tls.legacy_versions.join(", ")
+                );
+            }
+            if !tls.weak_ciphers.is_empty() {
+                println!("{:<23} weak ciphers: {}", "", tls.weak_ciphers.join(", "));
+            }
+        }
+        if let Some(smb) = &s.smb {
+            println!(
+                "{:<23} SMB1: {}",
+                "",
+                if smb.smb1 { "ENABLED" } else { "disabled" }
+            );
         }
     }
     Ok(())

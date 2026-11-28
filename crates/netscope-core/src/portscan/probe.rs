@@ -3,7 +3,9 @@
 //! 1. connect and **listen** (SSH, FTP, SMTP, MySQL… introduce themselves),
 //! 2. if silent: `GET / HTTP/1.0` on HTTP-like/unknown ports,
 //! 3. TLS handshake on TLS-like ports (or when the answer looked like TLS),
-//!    then `GET /` inside TLS on HTTPS-like ports.
+//!    then `GET /` inside TLS on HTTPS-like ports,
+//! 4. on TLS ports: legacy ClientHello probes (TLS 1.0/1.1, weak ciphers),
+//! 5. on the SMB port: one SMB1 `NEGOTIATE` (is SMBv1 still enabled?).
 //!
 //! Raw printing ports (9100, 515) only get step 1 – anything sent there
 //! would be printed.
@@ -17,7 +19,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use super::rules::{Confidence, RULES, RuleSource, Rules, ServiceInfo};
+use super::smb::{self, SmbInfo};
 use super::tls::{self, TlsInfo};
+use super::tls_legacy;
 
 /// Bytes kept from a banner/response.
 const MAX_READ: usize = 4096;
@@ -41,6 +45,7 @@ pub struct ProbeResult {
     pub banner: Option<String>,
     pub http: Option<HttpInfo>,
     pub tls: Option<TlsInfo>,
+    pub smb: Option<SmbInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -52,6 +57,10 @@ pub struct ProbeConfig {
     pub tls: bool,
     /// Hostname for TLS SNI / certificate name check, if known.
     pub server_name: Option<String>,
+    /// Probe outdated TLS versions and weak cipher suites on TLS ports.
+    pub legacy_tls: bool,
+    /// Check whether SMB1 is enabled on the SMB port.
+    pub smb: bool,
 }
 
 impl Default for ProbeConfig {
@@ -61,6 +70,8 @@ impl Default for ProbeConfig {
             read_timeout: Duration::from_millis(1500),
             tls: true,
             server_name: None,
+            legacy_tls: true,
+            smb: true,
         }
     }
 }
@@ -301,6 +312,27 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         tls_info = Some(info);
     }
 
+    // 4. Legacy TLS – also finds servers that rustls cannot talk to at all.
+    if try_tls && config.legacy_tls {
+        let timeout = config.connect_timeout + config.read_timeout;
+        let name = config.server_name.as_deref();
+        let report = tls_legacy::probe(addr, name, timeout).await;
+        match tls_info.as_mut() {
+            Some(info) => {
+                info.legacy_versions = report.versions;
+                info.weak_ciphers = report.weak_ciphers;
+            }
+            None => tls_info = tls_legacy::tls_info(&report, addr, name).await,
+        }
+    }
+
+    // 5. SMBv1.
+    let smb = if config.smb && rules.hint(port) == Some("smb") && !rules.is_no_probe(port) {
+        Some(smb::probe(addr, config.connect_timeout + config.read_timeout).await)
+    } else {
+        None
+    };
+
     let service = identify(
         rules,
         port,
@@ -315,6 +347,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
             .filter(|b| !b.is_empty()),
         http,
         tls: tls_info,
+        smb,
     }
 }
 
@@ -362,6 +395,8 @@ mod tests {
             read_timeout: Duration::from_millis(300),
             tls: true,
             server_name: None,
+            legacy_tls: true,
+            smb: true,
         }
     }
 

@@ -322,6 +322,8 @@ export type PortService = {
 	banner: string | null,
 	http: HttpInfo | null,
 	tls: TlsInfo | null,
+	/**  SMB dialect check (SMB port only). */
+	smb?: SmbInfo | null,
 	/**  Unix time in ms; filled in when loaded from the database. */
 	firstSeenMs: number | null,
 	lastSeenMs: number | null,
@@ -360,6 +362,11 @@ export type ServiceInfo = {
 	rule: string | null,
 };
 
+export type SmbInfo = {
+	/**  The server accepted the SMB1 (`NT LM 0.12`) dialect. */
+	smb1: boolean,
+};
+
 export type SuggestedTarget = {
 	/**  CIDR, e.g. `192.168.1.0/24`. */
 	cidr: string,
@@ -379,6 +386,13 @@ export type TlsInfo = {
 	certificate: CertificateInfo | null,
 	/**  `None` = trusted by the operating system. */
 	trustProblem: TrustProblem | null,
+	/**
+	 *  Outdated protocol versions the server also accepts ("TLS 1.0",
+	 *  "TLS 1.1", "SSL 3.0"), found by the legacy ClientHello probe.
+	 */
+	legacyVersions?: string[],
+	/**  Weak cipher suites the server accepts (RC4, DES, 3DES, EXPORT, NULL). */
+	weakCiphers?: string[],
 };
 
 export type TraceEvent = { type: "started"; target: string; address: string; maxHops: number } | { type: "hop"; hop: TraceHop } | { type: "finished"; reached: boolean; cancelled: boolean } | 

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
+use crate::portscan::tls_legacy::weak_class;
 use crate::portscan::{CertificateInfo, Confidence, PortService, TrustProblem};
 
 static RULES_JSON: &str = include_str!("../../data/security_rules.json");
@@ -71,6 +72,13 @@ enum RawCondition {
     CertRsaBitsBelow(u32),
     /// Signature algorithm name contains one of these (case-insensitive).
     CertSignature(Vec<String>),
+    /// The server also accepts SSL 3.0 / TLS 1.0 / TLS 1.1.
+    LegacyTls(bool),
+    /// The server accepts a cipher suite of one of these classes:
+    /// `NULL`, `EXPORT`, `RC4`, `DES`, `3DES`.
+    WeakCipher(Vec<String>),
+    /// SMB1 is enabled.
+    SmbV1(bool),
     AllOf(Vec<RawCondition>),
     AnyOf(Vec<RawCondition>),
     Not(Box<RawCondition>),
@@ -112,6 +120,9 @@ enum Condition {
     TrustProblem(Vec<TrustProblem>),
     CertRsaBitsBelow(u32),
     CertSignature(Vec<String>),
+    LegacyTls(bool),
+    WeakCipher(Vec<String>),
+    SmbV1(bool),
     AllOf(Vec<Condition>),
     AnyOf(Vec<Condition>),
     Not(Box<Condition>),
@@ -145,6 +156,15 @@ impl Condition {
             RawCondition::TrustProblem(t) => Condition::TrustProblem(t),
             RawCondition::CertRsaBitsBelow(b) => Condition::CertRsaBitsBelow(b),
             RawCondition::CertSignature(s) => Condition::CertSignature(lower(s)),
+            RawCondition::LegacyTls(b) => Condition::LegacyTls(b),
+            RawCondition::WeakCipher(classes) => {
+                const KNOWN: [&str; 5] = ["NULL", "EXPORT", "RC4", "DES", "3DES"];
+                if let Some(bad) = classes.iter().find(|c| !KNOWN.contains(&c.as_str())) {
+                    return Err(format!("unknown weak cipher class {bad}"));
+                }
+                Condition::WeakCipher(classes)
+            }
+            RawCondition::SmbV1(b) => Condition::SmbV1(b),
             RawCondition::AllOf(items) => Condition::AllOf(list(items)?),
             RawCondition::AnyOf(items) => Condition::AnyOf(list(items)?),
             RawCondition::Not(inner) => Condition::Not(Box::new(Condition::compile(*inner)?)),
@@ -270,6 +290,39 @@ impl Condition {
                         EvidenceKey::CertSignature,
                         &cert.signature_algorithm,
                     )])
+                })
+            }
+            Condition::LegacyTls(want) => {
+                let tls = svc.tls.as_ref()?;
+                let legacy = !tls.legacy_versions.is_empty();
+                (legacy == *want).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::TlsVersion,
+                        tls.legacy_versions.join(", "),
+                    )])
+                })
+            }
+            Condition::WeakCipher(classes) => {
+                let tls = svc.tls.as_ref()?;
+                let matching: Vec<&str> = tls
+                    .weak_ciphers
+                    .iter()
+                    .filter(|name| {
+                        weak_class(name).is_some_and(|c| classes.iter().any(|k| k == c.code()))
+                    })
+                    .map(String::as_str)
+                    .collect();
+                (!matching.is_empty()).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::CipherSuite,
+                        matching.join(", "),
+                    )])
+                })
+            }
+            Condition::SmbV1(want) => {
+                let smb = svc.smb.as_ref()?;
+                (smb.smb1 == *want).then(|| {
+                    Match::facts(vec![Evidence::new(EvidenceKey::Smb, "NT LM 0.12 (SMB1)")])
                 })
             }
             Condition::AllOf(items) => {
@@ -559,6 +612,8 @@ mod tests {
             chain_length: 1,
             certificate: Some(cert),
             trust_problem: trust,
+            legacy_versions: vec![],
+            weak_ciphers: vec![],
         });
         s
     }
@@ -796,6 +851,47 @@ mod tests {
             "SSH alone is fine"
         );
         assert_eq!(found[0].severity, Severity::Critical);
+    }
+
+    #[test]
+    fn shipped_rules_flag_legacy_tls_weak_ciphers_and_smb1() {
+        let mut old = cert(200.0);
+        old.self_signed = false;
+        let mut tls = tls_svc(old, None);
+        if let Some(info) = tls.tls.as_mut() {
+            info.legacy_versions = vec!["TLS 1.0".into(), "TLS 1.1".into()];
+            info.weak_ciphers = vec![
+                "TLS_RSA_WITH_RC4_128_SHA".into(),
+                "TLS_RSA_WITH_3DES_EDE_CBC_SHA".into(),
+            ];
+        }
+        let mut smb = svc(445, "smb", Confidence::Low);
+        smb.smb = Some(crate::portscan::SmbInfo { smb1: true });
+        let mut smb2_only = svc(445, "smb", Confidence::Low);
+        smb2_only.ip = "192.168.1.11".into();
+        smb2_only.smb = Some(crate::portscan::SmbInfo { smb1: false });
+
+        let found = evaluate(&[tls, smb, smb2_only], &ctx());
+        let by_rule = |id: &str| found.iter().filter(|f| f.rule_id == id).collect::<Vec<_>>();
+
+        let legacy = by_rule("tls-legacy-version");
+        assert_eq!(legacy[0].evidence[0].value, "TLS 1.0, TLS 1.1");
+        let weak = by_rule("tls-weak-cipher");
+        assert_eq!(weak[0].evidence[0].value, "TLS_RSA_WITH_RC4_128_SHA");
+        assert_eq!(weak[0].severity, Severity::High);
+        let des3 = by_rule("tls-3des-cipher");
+        assert_eq!(des3[0].evidence[0].value, "TLS_RSA_WITH_3DES_EDE_CBC_SHA");
+
+        let smb1 = by_rule("smbv1-enabled");
+        assert_eq!(smb1.len(), 1, "only the host that accepted SMB1");
+        assert_eq!(smb1[0].host_ip, "192.168.1.10");
+        assert_eq!(smb1[0].confidence, Confidence::High);
+        assert_eq!(by_rule("smb-open").len(), 2);
+    }
+
+    #[test]
+    fn rejects_unknown_weak_cipher_class() {
+        assert!(RuleSet::from_json(&rule_json("x", r#"{"weakCipher":["AES"]}"#)).is_err());
     }
 
     #[test]

@@ -66,6 +66,13 @@ pub struct TlsInfo {
     pub certificate: Option<CertificateInfo>,
     /// `None` = trusted by the operating system.
     pub trust_problem: Option<TrustProblem>,
+    /// Outdated protocol versions the server also accepts ("TLS 1.0",
+    /// "TLS 1.1", "SSL 3.0"), found by the legacy ClientHello probe.
+    #[serde(default)]
+    pub legacy_versions: Vec<String>,
+    /// Weak cipher suites the server accepts (RC4, DES, 3DES, EXPORT, NULL).
+    #[serde(default)]
+    pub weak_ciphers: Vec<String>,
 }
 
 fn trust_problem(err: &rustls::Error) -> TrustProblem {
@@ -149,6 +156,35 @@ impl ServerCertVerifier for InspectingVerifier {
             .signature_verification_algorithms
             .supported_schemes()
     }
+}
+
+/// The OS certificate store's verdict on a chain we obtained without rustls
+/// (legacy handshake): `None` = trusted.
+pub async fn verify_chain(
+    chain: Vec<Vec<u8>>,
+    server_name: Option<String>,
+    ip: std::net::IpAddr,
+) -> Option<TrustProblem> {
+    // The platform verifier may block (OS APIs, revocation checks).
+    tokio::task::spawn_blocking(move || {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let Ok(verifier) = rustls_platform_verifier::Verifier::new(provider) else {
+            return Some(TrustProblem::Other);
+        };
+        let mut certs = chain.into_iter().map(CertificateDer::from);
+        let end_entity = certs.next()?;
+        let intermediates: Vec<CertificateDer<'static>> = certs.collect();
+        let name = match server_name.and_then(|n| ServerName::try_from(n).ok()) {
+            Some(name) => name,
+            None => ServerName::IpAddress(ip.into()),
+        };
+        verifier
+            .verify_server_cert(&end_entity, &intermediates, &name, &[], UnixTime::now())
+            .err()
+            .map(|e| trust_problem(&e))
+    })
+    .await
+    .unwrap_or(Some(TrustProblem::Other))
 }
 
 fn now_ms() -> f64 {
@@ -287,6 +323,8 @@ pub async fn handshake(
         chain_length: u32::try_from(chain.len()).unwrap_or(u32::MAX),
         certificate,
         trust_problem,
+        legacy_versions: Vec::new(),
+        weak_ciphers: Vec::new(),
     };
     Some((info, stream))
 }

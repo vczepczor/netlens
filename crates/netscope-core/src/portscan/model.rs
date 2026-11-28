@@ -5,6 +5,7 @@ use specta::Type;
 
 use super::probe::{HttpInfo, ProbeResult};
 use super::rules::{Confidence, RULES, ServiceInfo};
+use super::smb::SmbInfo;
 use super::tls::TlsInfo;
 
 /// One open TCP port and what runs on it.
@@ -21,6 +22,9 @@ pub struct PortService {
     pub banner: Option<String>,
     pub http: Option<HttpInfo>,
     pub tls: Option<TlsInfo>,
+    /// SMB dialect check (SMB port only).
+    #[serde(default)]
+    pub smb: Option<SmbInfo>,
     /// Unix time in ms; filled in when loaded from the database.
     pub first_seen_ms: Option<f64>,
     pub last_seen_ms: Option<f64>,
@@ -44,6 +48,7 @@ impl PortService {
             banner: None,
             http: None,
             tls: None,
+            smb: None,
             first_seen_ms: None,
             last_seen_ms: None,
         }
@@ -55,5 +60,6 @@ impl PortService {
         self.banner = probe.banner;
         self.http = probe.http;
         self.tls = probe.tls;
+        self.smb = probe.smb;
     }
 }
