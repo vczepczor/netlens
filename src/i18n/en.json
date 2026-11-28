@@ -449,7 +449,7 @@
       "remediation": "How to fix it",
       "references": "More information",
       "confidenceHint": {
-        "low": "Low confidence: the service was only guessed from the port number.",
+        "low": "Low confidence: the service or its version is uncertain (e.g. guessed from the port number, or the banner does not match the behaviour).",
         "medium": "Medium confidence: the service answered, but details (e.g. the version) may be inaccurate.",
         "high": "High confidence: confirmed directly from the service's answer."
       },

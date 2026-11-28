@@ -449,7 +449,7 @@
       "remediation": "Jak to opravit",
       "references": "Více informací",
       "confidenceHint": {
-        "low": "Nízká jistota: službu jsme odhadli jen podle čísla portu.",
+        "low": "Nízká jistota: služba nebo její verze je nejistá (např. odhad podle čísla portu nebo hlavička neodpovídá chování).",
         "medium": "Střední jistota: služba odpověděla, ale podrobnosti (např. verze) nemusí být přesné.",
         "high": "Vysoká jistota: potvrzeno přímo z odpovědi služby."
       },

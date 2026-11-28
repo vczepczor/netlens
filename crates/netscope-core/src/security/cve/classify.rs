@@ -57,6 +57,12 @@ const CLIENT_MARKERS: &[&str] = &[
     "scp client",
     "sftp client",
     "in ssh in openssh",
+    "ssh-keysign",
+    // scp is a client program in OpenSSH (the server side uses sftp-server).
+    " scp ",
+    " scp,",
+    " scp.",
+    "by scp",
 ];
 
 /// Description starts with a client program name.
@@ -176,6 +182,17 @@ mod tests {
 
     fn get(id: &str) -> CveRecord {
         records().into_iter().find(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn recognizes_scp_as_a_client_program() {
+        let scp =
+            "In OpenSSH before 10.3, a file downloaded by scp may be installed setuid or setgid.";
+        assert_eq!(component(scp), Component::Client);
+        assert_eq!(
+            component("sftp-server in OpenSSH allows remote attackers to bypass restrictions."),
+            Component::Server
+        );
     }
 
     #[test]

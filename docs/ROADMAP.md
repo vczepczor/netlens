@@ -139,6 +139,21 @@ Known limitations / follow-ups:
 - [ ] The NVD API key is stored in plain text in `settings.json` (OS keychain
       would be nicer)
 
+### M4 follow-up – SSH accuracy ✅ (2026-11-28)
+
+- [x] SSH probe: raw identification line (product, version, patch, comment)
+      and the server's KEXINIT algorithm offer (no key exchange, no login)
+- [x] Banner fingerprint table (`data/ssh_fingerprints.json`): OpenSSH ≥ 6.5
+      without curve25519 → banner probably fake → CVE finding low confidence
+- [x] `ssh-weak-algorithms` finding from an own algorithm table
+      (`data/ssh_algorithms.json`), high confidence
+- [x] CVE classification (server / client / both, AV/PR from the CVSS vector,
+      disputed, unofficial packages); severity only from server-relevant CVEs,
+      local/authenticated one level lower, capped by confidence; KEV only for
+      relevant CVEs and not at low confidence; CVSS v3 preferred, version shown
+- [x] UI: relevant vs. collapsed client-only / disputed CVEs, KEV caveat, notes
+- [x] macOS CI: generic trust error on self-signed certificates → unknown issuer
+
 ## M5 – History and alerts
 
 - [ ] Scan history and diff
