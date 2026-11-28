@@ -48,6 +48,9 @@ tauri-plugin-fs = "2"
 # in src/lib.rs — release builds never use it.
 tauri-plugin-mcp-bridge = "0.13"
 
-# Autostart exists only on desktop targets.
+# Desktop-only plugins: autostart, and single-instance so that launching
+# NetScope again (e.g. while it runs in the tray) focuses the running app
+# instead of starting a second scheduler.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"

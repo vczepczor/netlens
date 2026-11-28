@@ -249,9 +249,13 @@ Known limitations / follow-ups:
 
 Known limitations / follow-ups:
 
-- [ ] A second launch while NetScope runs in the tray starts a second
-      instance (with its own scheduler); `tauri-plugin-single-instance`
-      would focus the running one instead
+- [x] A second launch focuses the running app instead of starting a second
+      instance with its own scheduler (`tauri-plugin-single-instance`,
+      MIT OR Apache-2.0, registered first; `--minimized` launches stay
+      hidden); verified live: hidden in the tray → second launch exits,
+      the window comes back
+- [ ] `cargo deny check advisories` fails: RUSTSEC-2026-0543 (`chrono` is
+      unmaintained, used for scheduled-scan local time since step 3)
 - [ ] Tray clicks are not reported on Linux (menu still works)
 
 ## M6 – Reports

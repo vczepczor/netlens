@@ -85,7 +85,21 @@ pub fn run() -> Result<(), tauri::Error> {
         eprintln!("failed to export TypeScript bindings: {err}");
     }
 
-    let mut app = tauri::Builder::default()
+    let mut app = tauri::Builder::default();
+
+    // Must be the first plugin: a second launch hands over to the running
+    // app (one scheduler only) and exits.
+    #[cfg(desktop)]
+    {
+        app = app.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // An autostart launch should not pop the window up.
+            if !argv.iter().any(|a| a == tray::MINIMIZED_ARG) {
+                tray::show_main_window(app);
+            }
+        }));
+    }
+
+    app = app
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
