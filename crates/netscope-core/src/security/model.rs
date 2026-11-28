@@ -1,0 +1,126 @@
+//! Result model of the security checks.
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::portscan::Confidence;
+
+/// How serious a finding is. Ordered from least to most severe.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Type,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum Severity {
+    Info,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl Severity {
+    pub fn code(self) -> &'static str {
+        match self {
+            Severity::Info => "info",
+            Severity::Low => "low",
+            Severity::Medium => "medium",
+            Severity::High => "high",
+            Severity::Critical => "critical",
+        }
+    }
+}
+
+/// What the user decided about a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FindingStatus {
+    /// Found and not reviewed yet.
+    New,
+    /// The user confirmed it is a real problem.
+    Confirmed,
+    /// The user accepted the risk / considers it a false positive.
+    Ignored,
+    /// No longer seen by a later scan of the same host and port.
+    Resolved,
+}
+
+impl FindingStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            FindingStatus::New => "new",
+            FindingStatus::Confirmed => "confirmed",
+            FindingStatus::Ignored => "ignored",
+            FindingStatus::Resolved => "resolved",
+        }
+    }
+
+    /// Counts towards the risk score and is shown as open.
+    pub fn is_open(self) -> bool {
+        matches!(self, FindingStatus::New | FindingStatus::Confirmed)
+    }
+}
+
+/// What kind of fact an [`Evidence`] item records; the frontend translates
+/// it via `evidence.<key>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EvidenceKey {
+    Port,
+    Service,
+    Product,
+    Banner,
+    HttpStatus,
+    HttpTitle,
+    Tls,
+    TlsVersion,
+    CipherSuite,
+    CertSubject,
+    CertIssuer,
+    CertNotAfter,
+    CertDaysLeft,
+    CertPublicKey,
+    CertSignature,
+    TrustProblem,
+}
+
+/// One observed fact that made a rule match (shown to the user as proof).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Evidence {
+    pub key: EvidenceKey,
+    pub value: String,
+}
+
+impl Evidence {
+    pub fn new(key: EvidenceKey, value: impl Into<String>) -> Self {
+        Self {
+            key,
+            value: value.into(),
+        }
+    }
+}
+
+/// One security finding on a host (and usually a port).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    /// Database id; `None` until saved.
+    pub id: Option<u32>,
+    /// Rule from `data/security_rules.json` (texts and remediation live there).
+    pub rule_id: String,
+    pub severity: Severity,
+    /// How sure we are; never higher than what the evidence supports.
+    pub confidence: Confidence,
+    pub host_ip: String,
+    pub port: Option<u16>,
+    pub protocol: Option<String>,
+    pub evidence: Vec<Evidence>,
+    /// Related CVE identifiers (filled by the CVE matcher).
+    pub cve_ids: Vec<String>,
+    /// At least one related CVE is in the CISA KEV catalog.
+    pub kev: bool,
+    pub status: FindingStatus,
+    /// Unix time in ms; filled in when loaded from the database.
+    pub first_seen_ms: Option<f64>,
+    pub last_seen_ms: Option<f64>,
+}

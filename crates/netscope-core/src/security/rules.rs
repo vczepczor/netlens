@@ -1,0 +1,809 @@
+//! Data-driven security rules (`data/security_rules.json`).
+//!
+//! A rule is a fixed, typed condition tree (no scripting) plus texts in Czech
+//! and English. Evaluation is a pure function over the services found by a
+//! port scan, so it works offline and is easy to test.
+
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use super::model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
+use crate::portscan::{CertificateInfo, Confidence, PortService, TrustProblem};
+
+static RULES_JSON: &str = include_str!("../../data/security_rules.json");
+
+const DAY_MS: f64 = 86_400_000.0;
+/// Longest banner excerpt kept as evidence.
+const MAX_EVIDENCE_LEN: usize = 200;
+
+/// A text in both UI languages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct LocalizedText {
+    pub cs: String,
+    pub en: String,
+}
+
+/// Rule metadata shown to the user (the condition stays in the backend).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityRule {
+    pub id: String,
+    pub severity: Severity,
+    /// Highest confidence a finding of this rule can have.
+    pub confidence: Confidence,
+    pub title: LocalizedText,
+    pub description: LocalizedText,
+    pub remediation: LocalizedText,
+    pub references: Vec<String>,
+}
+
+/// Condition as written in JSON, e.g. `{ "port": [23] }` or
+/// `{ "allOf": [ { "service": ["ftp"] }, { "tls": false } ] }`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+enum RawCondition {
+    /// Port number is one of these.
+    Port(Vec<u16>),
+    /// Service name is one of these (case-insensitive).
+    Service(Vec<String>),
+    /// Product is one of these (case-insensitive).
+    Product(Vec<String>),
+    /// Banner matches this regex.
+    Banner(String),
+    /// The port answered HTTP (`true`) / did not (`false`).
+    Http(bool),
+    HttpStatus(Vec<u16>),
+    /// HTTP `<title>` matches this regex.
+    HttpTitle(String),
+    /// A TLS handshake succeeded (`true`) / did not (`false`).
+    Tls(bool),
+    CertExpired(bool),
+    CertSelfSigned(bool),
+    /// Valid now, but expires within this many days.
+    CertExpiresWithinDays(i32),
+    /// The OS rejected the certificate for one of these reasons.
+    TrustProblem(Vec<TrustProblem>),
+    /// RSA key shorter than this many bits.
+    CertRsaBitsBelow(u32),
+    /// Signature algorithm name contains one of these (case-insensitive).
+    CertSignature(Vec<String>),
+    AllOf(Vec<RawCondition>),
+    AnyOf(Vec<RawCondition>),
+    Not(Box<RawCondition>),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawRule {
+    id: String,
+    severity: Severity,
+    confidence: Confidence,
+    when: RawCondition,
+    title: LocalizedText,
+    description: LocalizedText,
+    remediation: LocalizedText,
+    #[serde(default)]
+    references: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawRules {
+    rules: Vec<RawRule>,
+}
+
+/// Compiled condition.
+#[derive(Debug)]
+enum Condition {
+    Port(Vec<u16>),
+    Service(Vec<String>),
+    Product(Vec<String>),
+    Banner(Regex),
+    Http(bool),
+    HttpStatus(Vec<u16>),
+    HttpTitle(Regex),
+    Tls(bool),
+    CertExpired(bool),
+    CertSelfSigned(bool),
+    CertExpiresWithinDays(i32),
+    TrustProblem(Vec<TrustProblem>),
+    CertRsaBitsBelow(u32),
+    CertSignature(Vec<String>),
+    AllOf(Vec<Condition>),
+    AnyOf(Vec<Condition>),
+    Not(Box<Condition>),
+}
+
+fn lower(list: Vec<String>) -> Vec<String> {
+    list.into_iter().map(|s| s.to_lowercase()).collect()
+}
+
+impl Condition {
+    fn compile(raw: RawCondition) -> Result<Self, String> {
+        let regex = |pattern: &str| Regex::new(pattern).map_err(|e| e.to_string());
+        let list = |items: Vec<RawCondition>| -> Result<Vec<Condition>, String> {
+            if items.is_empty() {
+                return Err("allOf/anyOf must not be empty".to_owned());
+            }
+            items.into_iter().map(Condition::compile).collect()
+        };
+        Ok(match raw {
+            RawCondition::Port(p) => Condition::Port(p),
+            RawCondition::Service(s) => Condition::Service(lower(s)),
+            RawCondition::Product(p) => Condition::Product(lower(p)),
+            RawCondition::Banner(p) => Condition::Banner(regex(&p)?),
+            RawCondition::Http(b) => Condition::Http(b),
+            RawCondition::HttpStatus(s) => Condition::HttpStatus(s),
+            RawCondition::HttpTitle(p) => Condition::HttpTitle(regex(&p)?),
+            RawCondition::Tls(b) => Condition::Tls(b),
+            RawCondition::CertExpired(b) => Condition::CertExpired(b),
+            RawCondition::CertSelfSigned(b) => Condition::CertSelfSigned(b),
+            RawCondition::CertExpiresWithinDays(d) => Condition::CertExpiresWithinDays(d),
+            RawCondition::TrustProblem(t) => Condition::TrustProblem(t),
+            RawCondition::CertRsaBitsBelow(b) => Condition::CertRsaBitsBelow(b),
+            RawCondition::CertSignature(s) => Condition::CertSignature(lower(s)),
+            RawCondition::AllOf(items) => Condition::AllOf(list(items)?),
+            RawCondition::AnyOf(items) => Condition::AnyOf(list(items)?),
+            RawCondition::Not(inner) => Condition::Not(Box::new(Condition::compile(*inner)?)),
+        })
+    }
+
+    /// `Some` when the condition holds for `svc`, with the facts that made
+    /// it hold.
+    fn eval(&self, svc: &PortService, ctx: &EvalContext) -> Option<Match> {
+        let cert = || svc.tls.as_ref().and_then(|t| t.certificate.as_ref());
+        let yes = |evidence: Vec<Evidence>| Some(Match::facts(evidence));
+        match self {
+            Condition::Port(ports) => ports.contains(&svc.port).then(|| Match {
+                evidence: vec![Evidence::new(
+                    EvidenceKey::Port,
+                    format!("{}/{}", svc.port, svc.protocol),
+                )],
+                identity: false,
+            }),
+            Condition::Service(names) => {
+                let name = svc.service.name.as_deref()?;
+                names.contains(&name.to_lowercase()).then(|| Match {
+                    evidence: vec![Evidence::new(EvidenceKey::Service, name)],
+                    identity: true,
+                })
+            }
+            Condition::Product(products) => {
+                let product = svc.service.product.as_deref()?;
+                products.contains(&product.to_lowercase()).then(|| Match {
+                    evidence: vec![Evidence::new(
+                        EvidenceKey::Product,
+                        match svc.service.version.as_deref() {
+                            Some(v) => format!("{product} {v}"),
+                            None => product.to_owned(),
+                        },
+                    )],
+                    identity: true,
+                })
+            }
+            Condition::Banner(re) => {
+                let banner = svc.banner.as_deref()?;
+                re.is_match(banner).then(|| Match {
+                    evidence: vec![Evidence::new(EvidenceKey::Banner, truncate(banner))],
+                    identity: true,
+                })
+            }
+            Condition::Http(want) => match (&svc.http, want) {
+                (Some(http), true) => yes(vec![Evidence::new(
+                    EvidenceKey::HttpStatus,
+                    http.status.to_string(),
+                )]),
+                (None, false) => yes(Vec::new()),
+                _ => None,
+            },
+            Condition::HttpStatus(codes) => {
+                let status = svc.http.as_ref()?.status;
+                codes.contains(&status).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::HttpStatus,
+                        status.to_string(),
+                    )])
+                })
+            }
+            Condition::HttpTitle(re) => {
+                let title = svc.http.as_ref()?.title.as_deref()?;
+                re.is_match(title).then(|| {
+                    Match::facts(vec![Evidence::new(EvidenceKey::HttpTitle, truncate(title))])
+                })
+            }
+            Condition::Tls(want) => match (&svc.tls, want) {
+                (Some(tls), true) => yes(vec![Evidence::new(EvidenceKey::Tls, &tls.version)]),
+                (None, false) => yes(vec![Evidence::new(EvidenceKey::Tls, "none")]),
+                _ => None,
+            },
+            Condition::CertExpired(want) => {
+                let cert = cert()?;
+                let expired = cert.not_after_ms < ctx.now_ms;
+                (expired == *want).then(|| Match::facts(vec![not_after(cert)]))
+            }
+            Condition::CertSelfSigned(want) => {
+                let cert = cert()?;
+                (cert.self_signed == *want).then(|| {
+                    Match::facts(vec![
+                        Evidence::new(EvidenceKey::CertSubject, &cert.subject),
+                        Evidence::new(EvidenceKey::CertIssuer, &cert.issuer),
+                    ])
+                })
+            }
+            Condition::CertExpiresWithinDays(days) => {
+                let cert = cert()?;
+                let left = ((cert.not_after_ms - ctx.now_ms) / DAY_MS).floor();
+                (cert.not_after_ms >= ctx.now_ms && left <= f64::from(*days)).then(|| {
+                    Match::facts(vec![
+                        not_after(cert),
+                        Evidence::new(EvidenceKey::CertDaysLeft, format!("{left}")),
+                    ])
+                })
+            }
+            Condition::TrustProblem(problems) => {
+                let problem = svc.tls.as_ref()?.trust_problem?;
+                problems.contains(&problem).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::TrustProblem,
+                        trust_problem_code(problem),
+                    )])
+                })
+            }
+            Condition::CertRsaBitsBelow(min) => {
+                let cert = cert()?;
+                let bits: u32 = cert.public_key.strip_prefix("RSA ")?.trim().parse().ok()?;
+                (bits < *min).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::CertPublicKey,
+                        &cert.public_key,
+                    )])
+                })
+            }
+            Condition::CertSignature(needles) => {
+                let cert = cert()?;
+                let alg = cert.signature_algorithm.to_lowercase();
+                needles.iter().any(|n| alg.contains(n)).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::CertSignature,
+                        &cert.signature_algorithm,
+                    )])
+                })
+            }
+            Condition::AllOf(items) => {
+                let mut all = Match::facts(Vec::new());
+                for item in items {
+                    let m = item.eval(svc, ctx)?;
+                    all.evidence.extend(m.evidence);
+                    all.identity |= m.identity;
+                }
+                Some(all)
+            }
+            Condition::AnyOf(items) => items.iter().find_map(|item| item.eval(svc, ctx)),
+            Condition::Not(inner) => match inner.eval(svc, ctx) {
+                Some(_) => None,
+                None => yes(Vec::new()),
+            },
+        }
+    }
+}
+
+/// Result of a matching condition.
+#[derive(Debug)]
+struct Match {
+    evidence: Vec<Evidence>,
+    /// The match relied on the identified service (name/product/banner), so
+    /// the finding can be no more certain than that identification.
+    identity: bool,
+}
+
+impl Match {
+    fn facts(evidence: Vec<Evidence>) -> Self {
+        Self {
+            evidence,
+            identity: false,
+        }
+    }
+}
+
+fn truncate(text: &str) -> String {
+    match text.char_indices().nth(MAX_EVIDENCE_LEN) {
+        Some((idx, _)) => format!("{}…", &text[..idx]),
+        None => text.to_owned(),
+    }
+}
+
+fn not_after(cert: &CertificateInfo) -> Evidence {
+    Evidence::new(
+        EvidenceKey::CertNotAfter,
+        format_date_utc(cert.not_after_ms),
+    )
+}
+
+fn trust_problem_code(problem: TrustProblem) -> &'static str {
+    match problem {
+        TrustProblem::UnknownIssuer => "unknownIssuer",
+        TrustProblem::Expired => "expired",
+        TrustProblem::NotYetValid => "notYetValid",
+        TrustProblem::NameMismatch => "nameMismatch",
+        TrustProblem::Revoked => "revoked",
+        TrustProblem::Other => "other",
+    }
+}
+
+/// `YYYY-MM-DD` (UTC) for a Unix time in ms.
+fn format_date_utc(ms: f64) -> String {
+    // Civil-from-days algorithm (Howard Hinnant, public domain).
+    let days = (ms / DAY_MS).floor() as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Inputs that are not part of the scanned data.
+#[derive(Debug, Clone, Copy)]
+pub struct EvalContext {
+    /// Current Unix time in ms (certificate expiry is judged against it).
+    pub now_ms: f64,
+}
+
+impl EvalContext {
+    pub fn now() -> Self {
+        Self {
+            now_ms: crate::store::now_ms() as f64,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct CompiledRule {
+    meta: SecurityRule,
+    when: Condition,
+}
+
+/// The compiled rule set.
+#[derive(Debug)]
+pub struct RuleSet {
+    rules: Vec<CompiledRule>,
+}
+
+/// The embedded rules, compiled on first use. A test guarantees the shipped
+/// file is valid; if it were not, checks are disabled instead of crashing.
+pub static SECURITY_RULES: LazyLock<RuleSet> = LazyLock::new(|| {
+    RuleSet::from_json(RULES_JSON).unwrap_or_else(|err| {
+        tracing::error!(%err, "security_rules.json is invalid; security checks disabled");
+        RuleSet { rules: Vec::new() }
+    })
+});
+
+fn check_text(id: &str, field: &str, text: &LocalizedText) -> Result<(), String> {
+    if text.cs.trim().is_empty() || text.en.trim().is_empty() {
+        return Err(format!("rule {id}: {field} needs both cs and en text"));
+    }
+    Ok(())
+}
+
+impl RuleSet {
+    /// Parse, validate and compile.
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let raw: RawRules = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let mut seen = HashSet::new();
+        let mut rules = Vec::with_capacity(raw.rules.len());
+        for r in raw.rules {
+            let valid_id = !r.id.is_empty()
+                && r.id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            if !valid_id {
+                return Err(format!("invalid rule id {:?}", r.id));
+            }
+            if !seen.insert(r.id.clone()) {
+                return Err(format!("duplicate rule id {}", r.id));
+            }
+            check_text(&r.id, "title", &r.title)?;
+            check_text(&r.id, "description", &r.description)?;
+            check_text(&r.id, "remediation", &r.remediation)?;
+            if let Some(bad) = r.references.iter().find(|u| !u.starts_with("https://")) {
+                return Err(format!("rule {}: reference must be https: {bad}", r.id));
+            }
+            let when = Condition::compile(r.when).map_err(|e| format!("rule {}: {e}", r.id))?;
+            rules.push(CompiledRule {
+                meta: SecurityRule {
+                    id: r.id,
+                    severity: r.severity,
+                    confidence: r.confidence,
+                    title: r.title,
+                    description: r.description,
+                    remediation: r.remediation,
+                    references: r.references,
+                },
+                when,
+            });
+        }
+        Ok(Self { rules })
+    }
+
+    /// Metadata of every rule (for the UI and reports).
+    pub fn catalog(&self) -> Vec<SecurityRule> {
+        self.rules.iter().map(|r| r.meta.clone()).collect()
+    }
+
+    pub fn get(&self, id: &str) -> Option<&SecurityRule> {
+        self.rules.iter().find(|r| r.meta.id == id).map(|r| &r.meta)
+    }
+
+    pub fn len(&self) -> usize {
+        self.rules.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rules.is_empty()
+    }
+
+    /// Apply every rule to every service. Findings are sorted most severe
+    /// first, then by address and port.
+    pub fn evaluate(&self, services: &[PortService], ctx: &EvalContext) -> Vec<Finding> {
+        let mut findings = Vec::new();
+        for svc in services {
+            for rule in &self.rules {
+                let Some(m) = rule.when.eval(svc, ctx) else {
+                    continue;
+                };
+                let confidence = if m.identity {
+                    rule.meta.confidence.min(svc.service.confidence)
+                } else {
+                    rule.meta.confidence
+                };
+                let mut evidence: Vec<Evidence> = Vec::with_capacity(m.evidence.len());
+                for e in m.evidence {
+                    if !evidence.contains(&e) {
+                        evidence.push(e);
+                    }
+                }
+                findings.push(Finding {
+                    id: None,
+                    rule_id: rule.meta.id.clone(),
+                    severity: rule.meta.severity,
+                    confidence,
+                    host_ip: svc.ip.clone(),
+                    port: Some(svc.port),
+                    protocol: Some(svc.protocol.clone()),
+                    evidence,
+                    cve_ids: Vec::new(),
+                    kev: false,
+                    status: FindingStatus::New,
+                    first_seen_ms: None,
+                    last_seen_ms: None,
+                });
+            }
+        }
+        findings.sort_by(|a, b| {
+            b.severity
+                .cmp(&a.severity)
+                .then_with(|| sort_ip(&a.host_ip).cmp(&sort_ip(&b.host_ip)))
+                .then_with(|| a.port.cmp(&b.port))
+                .then_with(|| a.rule_id.cmp(&b.rule_id))
+        });
+        findings
+    }
+}
+
+/// Numeric order for IPv4 addresses, text order otherwise.
+fn sort_ip(ip: &str) -> (u32, &str) {
+    match ip.parse::<std::net::Ipv4Addr>() {
+        Ok(v4) => (u32::from(v4), ""),
+        Err(_) => (u32::MAX, ip),
+    }
+}
+
+/// Evaluate the embedded rules.
+pub fn evaluate(services: &[PortService], ctx: &EvalContext) -> Vec<Finding> {
+    SECURITY_RULES.evaluate(services, ctx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::portscan::{HttpInfo, ServiceInfo, TlsInfo};
+
+    const NOW: f64 = 1_800_000_000_000.0; // 2027-01-15
+
+    fn ctx() -> EvalContext {
+        EvalContext { now_ms: NOW }
+    }
+
+    fn svc(port: u16, name: &str, confidence: Confidence) -> PortService {
+        let mut s = PortService::open("192.168.1.10", port, 1.0);
+        s.service = ServiceInfo {
+            name: Some(name.to_owned()),
+            product: None,
+            version: None,
+            confidence,
+            rule: None,
+        };
+        s
+    }
+
+    fn cert(days_left: f64) -> CertificateInfo {
+        CertificateInfo {
+            subject: "CN=router.local".into(),
+            common_name: Some("router.local".into()),
+            issuer: "CN=router.local".into(),
+            subject_alt_names: vec![],
+            not_before_ms: NOW - 400.0 * DAY_MS,
+            not_after_ms: NOW + days_left * DAY_MS,
+            days_left: days_left as i32,
+            expired: days_left < 0.0,
+            self_signed: true,
+            signature_algorithm: "sha256WithRSAEncryption".into(),
+            public_key: "RSA 2048".into(),
+            serial: "01".into(),
+            sha256_fingerprint: "AA".into(),
+        }
+    }
+
+    fn tls_svc(cert: CertificateInfo, trust: Option<TrustProblem>) -> PortService {
+        let mut s = svc(443, "https", Confidence::Medium);
+        s.tls = Some(TlsInfo {
+            version: "TLS 1.2".into(),
+            cipher_suite: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256".into(),
+            chain_length: 1,
+            certificate: Some(cert),
+            trust_problem: trust,
+        });
+        s
+    }
+
+    fn rules(json: &str) -> RuleSet {
+        RuleSet::from_json(json).unwrap()
+    }
+
+    fn rule_obj(id: &str, when: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","severity":"high","confidence":"high","when":{when},
+            "title":{{"cs":"T","en":"T"}},"description":{{"cs":"D","en":"D"}},
+            "remediation":{{"cs":"R","en":"R"}}}}"#
+        )
+    }
+
+    fn rule_json(id: &str, when: &str) -> String {
+        format!(r#"{{"rules":[{}]}}"#, rule_obj(id, when))
+    }
+
+    fn ids(findings: &[Finding]) -> Vec<&str> {
+        findings.iter().map(|f| f.rule_id.as_str()).collect()
+    }
+
+    #[test]
+    fn shipped_rules_are_valid() {
+        let set = RuleSet::from_json(RULES_JSON).expect("security_rules.json must be valid");
+        assert!(set.len() >= 20, "expected the initial rule set");
+        assert!(set.get("telnet-open").is_some());
+        for rule in set.catalog() {
+            assert!(!rule.references.is_empty(), "{} needs a reference", rule.id);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_rule_files() {
+        let cases = [
+            rule_json("Bad Id", r#"{"port":[1]}"#),
+            rule_json("x", r#"{"unknownCondition":[1]}"#),
+            rule_json("x", r#"{"banner":"("}"#),
+            rule_json("x", r#"{"anyOf":[]}"#),
+            rule_json("x", r#"{"port":[1]}"#).replace(r#""cs":"T""#, r#""cs":"  ""#),
+            rule_json("x", r#"{"port":[1]}"#).replace(r#""remediation""#, r#""remedy""#),
+        ];
+        for case in &cases {
+            assert!(RuleSet::from_json(case).is_err(), "should reject: {case}");
+        }
+        let one = rule_obj("a", r#"{"port":[1]}"#);
+        let dup = format!(r#"{{"rules":[{one},{one}]}}"#);
+        assert!(RuleSet::from_json(&dup).unwrap_err().contains("duplicate"));
+    }
+
+    #[test]
+    fn port_and_service_conditions() {
+        let set = rules(&rule_json(
+            "telnet",
+            r#"{"anyOf":[{"service":["Telnet"]},{"port":[2323]}]}"#,
+        ));
+        let found = set.evaluate(&[svc(23, "telnet", Confidence::High)], &ctx());
+        assert_eq!(ids(&found), ["telnet"]);
+        assert_eq!(found[0].evidence[0].key, EvidenceKey::Service);
+        assert_eq!(found[0].port, Some(23));
+
+        let found = set.evaluate(&[svc(2323, "unknown", Confidence::Low)], &ctx());
+        assert_eq!(found[0].evidence[0].value, "2323/tcp");
+        assert!(
+            set.evaluate(&[svc(22, "ssh", Confidence::High)], &ctx())
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn confidence_follows_service_identification() {
+        let set = rules(&rule_json("telnet", r#"{"service":["telnet"]}"#));
+        // Name only guessed from the port number → low confidence.
+        let guessed = set.evaluate(&[svc(23, "telnet", Confidence::Low)], &ctx());
+        assert_eq!(guessed[0].confidence, Confidence::Low);
+        let read = set.evaluate(&[svc(23, "telnet", Confidence::High)], &ctx());
+        assert_eq!(read[0].confidence, Confidence::High);
+
+        // A port-only rule keeps the rule's own confidence.
+        let set = rules(&rule_json("p", r#"{"port":[23]}"#));
+        let found = set.evaluate(&[svc(23, "telnet", Confidence::Low)], &ctx());
+        assert_eq!(found[0].confidence, Confidence::High);
+    }
+
+    #[test]
+    fn combinators() {
+        let set = rules(&rule_json(
+            "cleartext-login",
+            r#"{"allOf":[{"http":true},{"tls":false},
+                {"anyOf":[{"httpStatus":[401]},{"httpTitle":"(?i)login|admin"}]}]}"#,
+        ));
+        let mut login = svc(80, "http", Confidence::Medium);
+        login.http = Some(HttpInfo {
+            status: 200,
+            server: None,
+            title: Some("Router Admin".into()),
+        });
+        let found = set.evaluate(std::slice::from_ref(&login), &ctx());
+        assert_eq!(ids(&found), ["cleartext-login"]);
+        let keys: Vec<_> = found[0].evidence.iter().map(|e| e.key).collect();
+        assert_eq!(
+            keys,
+            [
+                EvidenceKey::HttpStatus,
+                EvidenceKey::Tls,
+                EvidenceKey::HttpTitle
+            ]
+        );
+
+        let mut plain = login.clone();
+        plain.http = Some(HttpInfo {
+            status: 200,
+            server: None,
+            title: Some("Welcome".into()),
+        });
+        assert!(set.evaluate(&[plain], &ctx()).is_empty());
+
+        let not = rules(&rule_json(
+            "n",
+            r#"{"allOf":[{"port":[80]},{"not":{"tls":true}}]}"#,
+        ));
+        assert_eq!(ids(&not.evaluate(&[login], &ctx())), ["n"]);
+    }
+
+    #[test]
+    fn certificate_conditions() {
+        let set = rules(
+            r#"{"rules":[
+            {"id":"expired","severity":"medium","confidence":"high","when":{"certExpired":true},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"expiring","severity":"low","confidence":"high","when":{"certExpiresWithinDays":30},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"self-signed","severity":"low","confidence":"high","when":{"certSelfSigned":true},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"weak-key","severity":"medium","confidence":"high","when":{"certRsaBitsBelow":2048},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"sha1","severity":"medium","confidence":"high","when":{"certSignature":["SHA1","md5"]},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"mismatch","severity":"info","confidence":"high","when":{"trustProblem":["nameMismatch"]},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}}
+        ]}"#,
+        );
+
+        let ok = cert(200.0);
+        let found = set.evaluate(&[tls_svc(ok.clone(), None)], &ctx());
+        assert_eq!(ids(&found), ["self-signed"]);
+
+        let mut expired = cert(-3.0);
+        expired.self_signed = false;
+        let found = set.evaluate(&[tls_svc(expired, None)], &ctx());
+        assert_eq!(ids(&found), ["expired"]);
+        assert_eq!(found[0].evidence[0].value, "2027-01-12");
+
+        let mut soon = cert(10.5);
+        soon.self_signed = false;
+        let found = set.evaluate(&[tls_svc(soon, None)], &ctx());
+        assert_eq!(ids(&found), ["expiring"]);
+        assert_eq!(found[0].evidence[1].value, "10");
+
+        let mut weak = cert(200.0);
+        weak.self_signed = false;
+        weak.public_key = "RSA 1024".into();
+        weak.signature_algorithm = "sha1WithRSAEncryption".into();
+        let found = set.evaluate(&[tls_svc(weak, Some(TrustProblem::NameMismatch))], &ctx());
+        assert_eq!(ids(&found), ["sha1", "weak-key", "mismatch"]);
+
+        // Ports without TLS never match certificate rules.
+        assert!(
+            set.evaluate(&[svc(80, "http", Confidence::Medium)], &ctx())
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn findings_are_sorted_by_severity_then_address() {
+        let set = rules(
+            r#"{"rules":[
+            {"id":"low","severity":"low","confidence":"high","when":{"port":[80]},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}},
+            {"id":"crit","severity":"critical","confidence":"high","when":{"port":[2375]},
+             "title":{"cs":"a","en":"a"},"description":{"cs":"a","en":"a"},"remediation":{"cs":"a","en":"a"}}
+        ]}"#,
+        );
+        let mut far = svc(80, "http", Confidence::Medium);
+        far.ip = "192.168.1.100".into();
+        let near = svc(80, "http", Confidence::Medium);
+        let docker = svc(2375, "docker", Confidence::Low);
+        let found = set.evaluate(&[far, near, docker], &ctx());
+        let order: Vec<_> = found
+            .iter()
+            .map(|f| (f.rule_id.as_str(), f.host_ip.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("crit", "192.168.1.10"),
+                ("low", "192.168.1.10"),
+                ("low", "192.168.1.100")
+            ]
+        );
+    }
+
+    #[test]
+    fn shipped_rules_flag_typical_risks() {
+        let mut login = svc(80, "http", Confidence::Medium);
+        login.http = Some(HttpInfo {
+            status: 401,
+            server: None,
+            title: None,
+        });
+        let services = [
+            svc(23, "telnet", Confidence::Low),
+            svc(2375, "docker", Confidence::Low),
+            svc(6379, "redis", Confidence::Medium),
+            svc(22, "ssh", Confidence::High),
+            login,
+        ];
+        let found = evaluate(&services, &ctx());
+        let found_ids = ids(&found);
+        for expected in [
+            "telnet-open",
+            "docker-api-open",
+            "redis-open",
+            "http-login-cleartext",
+        ] {
+            assert!(
+                found_ids.contains(&expected),
+                "missing {expected}: {found_ids:?}"
+            );
+        }
+        assert!(
+            !found.iter().any(|f| f.port == Some(22)),
+            "SSH alone is fine"
+        );
+        assert_eq!(found[0].severity, Severity::Critical);
+    }
+
+    #[test]
+    fn truncates_long_evidence_and_formats_dates() {
+        let long = "x".repeat(500);
+        assert_eq!(truncate(&long).chars().count(), MAX_EVIDENCE_LEN + 1);
+        assert_eq!(truncate("short"), "short");
+        assert_eq!(format_date_utc(0.0), "1970-01-01");
+        assert_eq!(format_date_utc(951_782_400_000.0), "2000-02-29");
+    }
+}
