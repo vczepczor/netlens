@@ -121,6 +121,21 @@ async fn write_file(path: &std::path::Path, content: String) -> Result<(), Error
         .map_err(|e| error(ReportError::Write(e.to_string())))
 }
 
+/// Show the HTML report in a print window and open the system print dialog
+/// ("Save as PDF"). Nothing is written to disk by NetScope.
+#[tauri::command]
+#[specta::specta]
+pub async fn print_report(
+    app: AppHandle,
+    store: State<'_, Store>,
+    options: ReportOptions,
+) -> Result<(), ErrorPayload> {
+    let built = report::build(&store, &options).await?;
+    let html = report::html::render(&built).map_err(error)?;
+    let title = report::print_window_title(&built);
+    crate::report_print::open(&app, html, &title).map_err(|e| error(ReportError::Open(e)))
+}
+
 /// Open the last saved report with its default application (browser for
 /// HTML, spreadsheet for CSV). `false` if nothing was saved yet.
 #[tauri::command]

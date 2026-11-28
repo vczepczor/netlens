@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Braces, CircleCheck, FileText, FolderOpen, Loader2, SquareArrowOutUpRight, Table2 } from "lucide-react";
+import { Braces, CircleCheck, FileText, FolderOpen, Loader2, Printer, SquareArrowOutUpRight, Table2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
@@ -9,15 +9,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { CsvDataset, ReportFormat, SavedReport, ScanSummary } from "@/lib/bindings";
+import type { CsvDataset, ReportFormat, ReportOptions, SavedReport, ScanSummary } from "@/lib/bindings";
 import { formatDateTime } from "@/lib/history";
 import {
   CSV_DATASETS,
   reportLanguage,
   useExportReport,
   useOpenLastReport,
+  usePrintReport,
   useReportableScans,
 } from "@/lib/reports";
+
+/** What a button produces: a saved file, or the print dialog (PDF). */
+type Output = ReportFormat | "pdf";
 
 /** Default scan: the one from `?scan=`, else the newest completed port scan, else the newest scan. */
 function defaultScanId(scans: ScanSummary[], requested: number | null): number | null {
@@ -39,9 +43,10 @@ export function ReportsPage() {
   const [redactMac, setRedactMac] = useState(false);
   const [dataset, setDataset] = useState<CsvDataset>("findings");
   const [saved, setSaved] = useState<SavedReport | null>(null);
-  const [running, setRunning] = useState<ReportFormat | null>(null);
+  const [running, setRunning] = useState<Output | null>(null);
 
   const exportReport = useExportReport();
+  const printReport = usePrintReport();
   const openLast = useOpenLastReport();
 
   const list = scans.data ?? [];
@@ -51,29 +56,30 @@ export function ReportsPage() {
   // A device inventory only has the devices table.
   const csvDataset: CsvDataset = portsScan ? dataset : "devices";
 
-  const run = (format: ReportFormat) => {
+  const run = (output: Output) => {
     if (scanId == null) return;
     setSaved(null);
     openLast.reset();
-    setRunning(format);
-    exportReport.mutate(
-      {
-        options: {
-          scanId,
-          language: reportLanguage(i18n.language),
-          includeDiff,
-          includeInactiveFindings: includeInactive,
-          includeBanners,
-          redactMac,
-        },
-        format,
-        dataset: csvDataset,
-      },
-      {
-        onSuccess: (result) => setSaved(result),
-        onSettled: () => setRunning(null),
-      },
-    );
+    exportReport.reset();
+    printReport.reset();
+    setRunning(output);
+    const options: ReportOptions = {
+      scanId,
+      language: reportLanguage(i18n.language),
+      includeDiff,
+      includeInactiveFindings: includeInactive,
+      includeBanners,
+      redactMac,
+    };
+    const done = { onSettled: () => setRunning(null) };
+    if (output === "pdf") {
+      printReport.mutate(options, done);
+    } else {
+      exportReport.mutate(
+        { options, format: output, dataset: csvDataset },
+        { ...done, onSuccess: (result) => setSaved(result) },
+      );
+    }
   };
 
   const header = (
@@ -121,7 +127,8 @@ export function ReportsPage() {
     </div>
   );
 
-  const formats: { format: ReportFormat; icon: typeof FileText }[] = [
+  const formats: { format: Output; icon: typeof FileText }[] = [
+    { format: "pdf", icon: Printer },
     { format: "html", icon: FileText },
     { format: "csv", icon: Table2 },
     { format: "json", icon: Braces },
@@ -201,7 +208,7 @@ export function ReportsPage() {
           <CardDescription>{t("reports.save.description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {formats.map(({ format, icon: Icon }) => (
               <div key={format} className="flex flex-col gap-2 rounded-lg border p-3">
                 <div className="flex items-center gap-2 font-medium">
@@ -223,7 +230,7 @@ export function ReportsPage() {
                   </NativeSelect>
                 )}
                 <Button
-                  variant={format === "html" ? "default" : "outline"}
+                  variant={format === "pdf" ? "default" : "outline"}
                   disabled={scanId == null || running != null}
                   onClick={() => run(format)}
                 >
@@ -235,6 +242,7 @@ export function ReportsPage() {
           </div>
 
           {exportReport.error != null && <ErrorAlert error={exportReport.error} />}
+          {printReport.error != null && <ErrorAlert error={printReport.error} />}
 
           {saved && (
             <div

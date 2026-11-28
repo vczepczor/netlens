@@ -176,5 +176,6 @@
   "export.dialogTitle": { "cs": "Uložit report", "en": "Save report" },
   "export.filter.html": { "cs": "Report HTML", "en": "HTML report" },
   "export.filter.json": { "cs": "Data JSON", "en": "JSON data" },
-  "export.filter.csv": { "cs": "Tabulka CSV", "en": "CSV table" }
+  "export.filter.csv": { "cs": "Tabulka CSV", "en": "CSV table" },
+  "export.printTitle": { "cs": "Tisk reportu", "en": "Print report" }
 }

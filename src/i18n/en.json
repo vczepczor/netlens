@@ -743,9 +743,14 @@
     },
     "save": {
       "title": "Save as",
-      "description": "A dialog opens where you choose where to save the file."
+      "description": "Saving a file opens a dialog to choose where; the PDF is made by printing."
     },
     "format": {
+      "pdf": {
+        "name": "PDF",
+        "hint": "Opens the report in a new window with the print dialog – choose “Save as PDF” (on Windows “Microsoft Print to PDF”).",
+        "action": "Create PDF"
+      },
       "html": {
         "name": "HTML",
         "hint": "A readable report for the browser and for printing (also to PDF).",

@@ -114,6 +114,11 @@ export const commands = {
 	 */
 	exportReport: (options: ReportOptions, format: ReportFormat, dataset: CsvDataset, _options?: InvokeOptions) => __TAURI_INVOKE<SavedReport | null>("export_report", { options, format, dataset }, _options),
 	/**
+	 *  Show the HTML report in a print window and open the system print dialog
+	 *  ("Save as PDF"). Nothing is written to disk by NetScope.
+	 */
+	printReport: (options: ReportOptions, _options?: InvokeOptions) => __TAURI_INVOKE<null>("print_report", { options }, _options),
+	/**
 	 *  Open the last saved report with its default application (browser for
 	 *  HTML, spreadsheet for CSV). `false` if nothing was saved yet.
 	 */

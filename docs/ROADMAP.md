@@ -261,7 +261,7 @@ Known limitations / follow-ups:
       Central European DST rule; `cargo deny check` passes completely
 - [ ] Tray clicks are not reported on Linux (menu still works)
 
-## M6 – Reports
+## M6 – Reports ✅ (2026-11-28)
 
 Plan: (1) report model, JSON and CSV, (2) HTML template, (3) Tauri commands
 and Reports screen, (4) PDF via printing the HTML – one commit each.
@@ -307,12 +307,26 @@ and Reports screen, (4) PDF via printing the HTML – one commit each.
       "Export" button in the scan detail; error texts `errors.report.*`;
       unused `ComingSoon` placeholder removed; verified in the running app
       via Tauri MCP (screen, preselection, IPC error before the dialog);
-      the native save dialog cannot be driven by Tauri MCP – manual check
-      pending
-- [ ] Step 4 – PDF (print the HTML in a separate window)
+      the native save dialog was checked by hand (save, open, show in
+      folder, cancel)
+- [x] Step 4 – PDF by printing the HTML: `print_report` renders the
+      report and opens a `report-print-<n>` window that loads it from memory
+      through the own URI scheme `netscope-report` (no temporary file; CSP,
+      `nosniff` and `no-store` headers; content dropped when the window
+      closes); the window has no capabilities (they target `main` only),
+      navigation is limited to the report (reference links open in the
+      system browser, new windows denied) and the print dialog opens when
+      the page has loaded (`Webview::print`); "Create PDF" on the Reports
+      screen; verified live on Windows: window "Tisk reportu – 192.168.33.1",
+      print dialog with Microsoft Print to PDF, 5 A4 pages
 
 Known limitations / follow-ups:
 
+- [ ] PDF printing verified on Windows (WebView2) only; macOS/Linux are
+      covered by CI builds – printing from WKWebView/WebKitGTK still needs a
+      manual check
+- [ ] The print dialog shows the webview's own header/footer (date, title)
+      unless the user turns it off in the dialog
 - [ ] Finding notes are generated at scan time and may quote the SSH
       identification line even when banners are left out (product and
       version are shown in the report anyway)

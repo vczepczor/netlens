@@ -32,6 +32,16 @@ export function useExportReport() {
   });
 }
 
+/**
+ * Show the report in a print window; the system print dialog offers
+ * "Save as PDF". Nothing is saved by NetScope itself.
+ */
+export function usePrintReport() {
+  return useMutation({
+    mutationFn: (options: ReportOptions) => commands.printReport(options),
+  });
+}
+
 /** Open the last saved report / show it in the file manager. */
 export function useOpenLastReport() {
   return useMutation({

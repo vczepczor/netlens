@@ -4,8 +4,9 @@ Cross-platform desktop network scanner for diagnostics and security checks —
 for home users, small-business IT admins and security enthusiasts.
 Built with [Tauri 2](https://tauri.app), Rust and React.
 
-> **Status:** early development (milestone M0 – foundation). See
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** in development – diagnostics, device discovery, port scanning,
+> security checks, history and reports work (milestones M0–M6); extended mode
+> and the first release are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it will do
 
@@ -122,6 +123,24 @@ Online lookups can be turned off in the settings (CLI: `--offline`).
 Versions read from banners can be misleading: Linux distributions often backport
 fixes without changing the version number. CVE findings therefore have at most
 *medium* confidence.
+
+## Reports
+
+Any scan from the history can be exported on the **Reports** screen (or with
+the CLI: `netscope report --db <file> --format html|json|csv`):
+
+- **PDF** – the HTML report opens in a print window; choose *Save as PDF*
+  (Windows: *Microsoft Print to PDF*). NetScope writes no temporary file.
+- **HTML** – one self-contained file (no scripts, nothing loaded from the
+  internet) with the risk summary, findings and remediation, devices, open
+  ports and changes since the previous scan.
+- **CSV** – one table (findings, ports and services, or devices) for Excel;
+  Czech exports use `;` and a decimal comma.
+- **JSON** – all report data for scripts (`"format": "netscope-report"`,
+  `"schemaVersion": 1`).
+
+Reports describe your network. For sharing, MAC addresses can be shortened
+to the vendor part and service greetings (banners) left out.
 
 ## License
 

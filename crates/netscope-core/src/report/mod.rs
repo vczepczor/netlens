@@ -117,6 +117,15 @@ pub fn save_dialog_title(language: ReportLanguage) -> String {
     texts::text(language, "export.dialogTitle")
 }
 
+/// Title of the print (PDF) window: `Tisk reportu – 192.168.1.0/24`.
+pub fn print_window_title(report: &Report) -> String {
+    format!(
+        "{} – {}",
+        texts::text(report.options.language, "export.printTitle"),
+        report.scan.record.target
+    )
+}
+
 /// File type name shown in the save dialog's filter.
 pub fn file_type_name(language: ReportLanguage, format: ReportFormat) -> String {
     texts::text(language, &format!("export.filter.{}", format.extension()))
@@ -175,6 +184,7 @@ mod tests {
             assert!(!out.is_empty(), "{format:?}");
         }
         assert_eq!(save_dialog_title(ReportLanguage::Cs), "Uložit report");
+        assert_eq!(print_window_title(&report), "Tisk reportu – 192.168.1.1");
         assert_eq!(
             file_type_name(ReportLanguage::En, ReportFormat::Csv),
             "CSV table"

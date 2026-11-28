@@ -12,6 +12,7 @@ vi.mock("@/lib/bindings", () => ({
   commands: {
     listScans: vi.fn(),
     exportReport: vi.fn(),
+    printReport: vi.fn().mockResolvedValue(null),
     openLastReport: vi.fn().mockResolvedValue(true),
     revealLastReport: vi.fn().mockResolvedValue(true),
   },
@@ -103,6 +104,19 @@ describe("ReportsPage", () => {
     expect(commands.exportReport).toHaveBeenCalledWith(expect.objectContaining({ scanId: 4 }), "csv", "devices");
     // Cancelled save dialog: no confirmation.
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("creates a PDF through the print window with the chosen options", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByLabelText("Zahrnout ignorované a vyřešené nálezy"));
+    await user.click(screen.getByRole("button", { name: "Vytvořit PDF" }));
+
+    expect(commands.printReport).toHaveBeenCalledWith(
+      expect.objectContaining({ scanId: 3, language: "cs", includeInactiveFindings: true }),
+    );
+    expect(commands.exportReport).not.toHaveBeenCalled();
   });
 
   it("warns about incomplete scans and shows translated errors", async () => {

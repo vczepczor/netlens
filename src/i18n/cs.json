@@ -743,9 +743,14 @@
     },
     "save": {
       "title": "Uložit jako",
-      "description": "Po kliknutí se otevře okno pro výběr místa uložení."
+      "description": "Uložení souboru otevře okno pro výběr místa, PDF se vytváří přes tisk."
     },
     "format": {
+      "pdf": {
+        "name": "PDF",
+        "hint": "Otevře report v novém okně s tiskem – zvol tiskárnu „Uložit jako PDF“ (ve Windows „Microsoft Print to PDF“).",
+        "action": "Vytvořit PDF"
+      },
       "html": {
         "name": "HTML",
         "hint": "Přehledný report pro čtení v prohlížeči a tisk (i do PDF).",

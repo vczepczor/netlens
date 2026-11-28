@@ -3,6 +3,7 @@
 
 mod commands;
 mod notify;
+mod report_print;
 mod scheduler_sink;
 mod settings;
 mod state;
@@ -59,6 +60,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::schedules::delete_schedule,
             commands::schedules::run_schedule_now,
             commands::report::export_report,
+            commands::report::print_report,
             commands::report::open_last_report,
             commands::report::reveal_last_report,
         ])
@@ -131,6 +133,11 @@ pub fn run() -> Result<(), tauri::Error> {
     app.manage(state::AppState::new())
         .manage(tray::TrayState::default())
         .manage(commands::report::ReportState::default())
+        .manage(report_print::PrintPages::default())
+        // Print (PDF) windows load reports from memory through this scheme.
+        .register_uri_scheme_protocol(report_print::SCHEME, |ctx, request| {
+            report_print::respond(ctx.app_handle(), &request)
+        })
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
             // Closing the window keeps scheduled scans running in the tray.
