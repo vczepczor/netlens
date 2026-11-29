@@ -34,6 +34,9 @@ struct Cli {
 enum Command {
     /// Print build information.
     Info,
+    /// Show administrator rights and whether raw packets (extended mode:
+    /// SYN scan, ARP sweep) work, i.e. whether Npcap / libpcap can be used.
+    Privileges,
     /// Show stored security findings and the risk score.
     Findings {
         /// SQLite database written by earlier scans (`ports --db`).
@@ -415,6 +418,7 @@ async fn main() -> anyhow::Result<()> {
 
     match Cli::parse().command.unwrap_or(Command::Info) {
         Command::Info => print_info(),
+        Command::Privileges => print_privileges().await?,
         Command::Interfaces => print_interfaces().await?,
         Command::Ping {
             target,
@@ -905,10 +909,40 @@ fn truncate(s: &str, max: usize) -> String {
 }
 
 fn print_info() {
-    let info = netscope_core::app_info();
+    let mode = netscope_core::privilege_status().mode;
+    let info = netscope_core::app_info(mode);
     println!("netscope {}", info.version);
     println!("os:             {}", info.os);
     println!("privilege mode: {:?}", info.privilege_mode);
+}
+
+async fn print_privileges() -> anyhow::Result<()> {
+    use netscope_core::platform::pcap::CaptureStatus;
+
+    let status = tokio::task::spawn_blocking(netscope_core::privilege_status)
+        .await
+        .context("privilege check failed")?;
+    println!("mode:     {:?}", status.mode);
+    println!("elevated: {}", if status.elevated { "yes" } else { "no" });
+    match &status.capture {
+        CaptureStatus::Available { library, interface } => {
+            println!("capture:  available on {interface} ({library})");
+        }
+        CaptureStatus::LibraryMissing { detail } => {
+            let name = if cfg!(windows) { "Npcap" } else { "libpcap" };
+            println!("capture:  {name} is not installed ({detail})");
+        }
+        CaptureStatus::PermissionDenied { library, detail } => {
+            println!("capture:  permission denied ({library}): {detail}");
+        }
+        CaptureStatus::NoInterface { library } => {
+            println!("capture:  no interface with IPv4 to capture on ({library})");
+        }
+        CaptureStatus::Failed { library, detail } => {
+            println!("capture:  failed ({library}): {detail}");
+        }
+    }
+    Ok(())
 }
 
 async fn print_interfaces() -> anyhow::Result<()> {

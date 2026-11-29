@@ -18,6 +18,8 @@ use crate::diag::DiagError;
 #[cfg_attr(not(unix), allow(dead_code))]
 mod icmp_packet;
 pub mod neighbors;
+pub mod pcap;
+pub mod privilege;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

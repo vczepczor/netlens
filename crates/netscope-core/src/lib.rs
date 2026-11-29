@@ -8,7 +8,7 @@ pub mod error;
 pub mod ops;
 pub mod scope;
 
-pub use app_info::{AppInfo, PrivilegeMode, app_info};
+pub use app_info::{AppInfo, PrivilegeMode, PrivilegeStatus, app_info, privilege_status};
 pub use error::{CoreError, ErrorPayload};
 
 pub mod diag;

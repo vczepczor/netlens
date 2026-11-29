@@ -36,6 +36,8 @@ roxmltree = { workspace = true }
 reqwest = { workspace = true }
 jiff = { workspace = true }
 minijinja = { workspace = true }
+# Loads libpcap / Npcap at run time for extended mode (raw packets).
+libloading = { workspace = true }
 
 # Socket options tokio does not expose (multicast interface, ICMP sockets).
 socket2 = { workspace = true }
@@ -52,6 +54,10 @@ windows = { workspace = true, features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_System_IO",
+    # Extended mode: token elevation check, system directory for Npcap.
+    "Win32_Security",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
 ] }
 
 [dev-dependencies]

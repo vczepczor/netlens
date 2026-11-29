@@ -27,6 +27,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::app::get_app_info,
+            commands::app::get_privilege_status,
             commands::app::send_test_notification,
             commands::app::get_autostart,
             commands::app::set_autostart,

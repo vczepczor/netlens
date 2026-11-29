@@ -12,6 +12,11 @@ export const commands = {
 	/**  Return version, OS and privilege mode of the running engine. */
 	getAppInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("get_app_info", undefined, options),
 	/**
+	 *  Administrator rights and whether raw packets (extended mode) work.
+	 *  `refresh` probes again, e.g. after the user installed Npcap.
+	 */
+	getPrivilegeStatus: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PrivilegeStatus>("get_privilege_status", { refresh }, options),
+	/**
 	 *  Show a sample notification, so the user can check that the OS allows
 	 *  NetScope's alerts (Focus Assist, notification settings).
 	 */
@@ -160,6 +165,22 @@ export type AppInfo = {
 };
 
 export type AttackVector = "network" | "adjacent" | "local" | "physical";
+
+/**  Can raw packets be used, and if not, why. */
+export type CaptureStatus = 
+/**  A capture could be opened on `interface`. */
+{ state: "available"; library: string; interface: string } | 
+/**  Npcap (Windows) or libpcap (Linux/macOS) is not installed. */
+{ state: "libraryMissing"; detail: string } | 
+/**
+ *  The library is there, but this user may not capture (no admin/root,
+ *  Npcap restricted to administrators, no `CAP_NET_RAW`).
+ */
+{ state: "permissionDenied"; library: string; detail: string } | 
+/**  No interface with an IPv4 address can be captured on. */
+{ state: "noInterface"; library: string } | 
+/**  Any other libpcap error. */
+{ state: "failed"; library: string; detail: string };
 
 export type CertificateInfo = {
 	subject: string,
@@ -598,9 +619,31 @@ export type PortService = {
  *  Privilege level the engine runs with.
  * 
  *  `Standard` works without admin/root (TCP connect scan, OS ICMP/ARP APIs).
- *  `Extended` (admin/root, optionally Npcap on Windows) arrives in M7.
+ *  `Extended` means raw packets work (libpcap / Npcap could be opened):
+ *  SYN scan and raw ARP sweep become available.
  */
 export type PrivilegeMode = "standard" | "extended";
+
+/**
+ *  Everything the UI needs to explain the current mode and how to get the
+ *  extended one.
+ */
+export type PrivilegeStatus = {
+	mode: PrivilegeMode,
+	/**  Runs as administrator (Windows, elevated) or root (Unix). */
+	elevated: boolean,
+	/**  Whether raw packets work, or why not. */
+	capture: CaptureStatus,
+	/**  The app can relaunch itself as administrator (Windows UAC). */
+	canRestartElevated: boolean,
+	/**  Operating system family, selects the instructions shown. */
+	os: string,
+	/**
+	 *  Path of the running program on Linux/macOS, for the `setcap` / `sudo`
+	 *  instructions (not sent on Windows, where the UI has a button instead).
+	 */
+	executable: string | null,
+};
 
 export type Privileges = "none" | "low" | "high";
 

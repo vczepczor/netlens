@@ -20,7 +20,8 @@
   "privilegeMode": {
     "standard": "Standardní režim",
     "extended": "Rozšířený režim",
-    "standardHint": "Běží bez práv správce. Pokročilé techniky (SYN scan, raw ARP) budou dostupné v rozšířeném režimu."
+    "standardHint": "Běží bez raw paketů. Klikněte pro podrobnosti o rozšířeném režimu (SYN scan, ARP sweep).",
+    "extendedHint": "Raw pakety fungují – SYN scan a ARP sweep jsou dostupné. Klikněte pro podrobnosti."
   },
   "settings": {
     "title": "Nastavení",
@@ -68,6 +69,41 @@
       "hideOnClose": "Při zavření okna nechat NetScope běžet v liště",
       "hideOnCloseHint": "Platí jen, když je zapnutý aspoň jeden plánovaný sken. Úplně ukončíš přes pravé tlačítko na ikoně v liště.",
       "saveError": "Nastavení se nepodařilo uložit."
+    },
+    "extendedMode": {
+      "title": "Rozšířený režim",
+      "description": "SYN scan a ARP sweep posílají vlastní (raw) pakety přímo na síťovou kartu. K tomu NetScope potřebuje knihovnu pro zachytávání paketů a obvykle práva správce. Bez nich vše ostatní funguje dál ve standardním režimu.",
+      "features": "Rozšířený režim přidá SYN scan portů (rychlejší, spojení se nikdy nedokončí) a ARP sweep (najde i zařízení, která neodpovídají na ping).",
+      "status": "Stav",
+      "active": "Aktivní",
+      "inactive": "Neaktivní",
+      "elevated": "Práva správce",
+      "elevatedRoot": "Práva správce (root)",
+      "yes": "Ano",
+      "no": "Ne",
+      "capture": "Zachytávání paketů",
+      "captureState": {
+        "available": "Funguje – {{interface}}",
+        "libraryMissing": "{{library}} není nainstalován",
+        "permissionDenied": "Chybí oprávnění",
+        "noInterface": "Žádné rozhraní s adresou IPv4",
+        "failed": "Chyba"
+      },
+      "library": "Knihovna: {{library}}",
+      "detail": "Podrobnosti: {{detail}}",
+      "hint": {
+        "windowsNpcap": "Nainstalujte Npcap (pro osobní použití zdarma). NetScope ho kvůli licenci nesmí přibalit. Po instalaci klikněte na Zkontrolovat znovu.",
+        "windowsPermission": "Npcap je nainstalovaný, ale zachytávání dovoluje jen správcům. Spusťte NetScope jako správce (pravým tlačítkem na zástupce → Spustit jako správce).",
+        "linuxLibrary": "Nainstalujte libpcap správcem balíčků, např. sudo apt install libpcap0.8 nebo sudo dnf install libpcap. Pak klikněte na Zkontrolovat znovu.",
+        "linuxPermission": "Povolte programu raw pakety bez spouštění celé aplikace jako root a pak NetScope spusťte znovu:",
+        "macosLibrary": "Systémová knihovna libpcap nebyla nalezena. Zkontrolujte instalaci macOS.",
+        "macosPermission": "macOS dovoluje zachytávání paketů jen správci. Spusťte NetScope z Terminálu jako správce, nebo povolte přístup k /dev/bpf* (např. nástrojem ChmodBPF z Wiresharku):",
+        "noInterface": "Připojte se k síti (Wi-Fi nebo kabel) a zkuste to znovu.",
+        "failed": "Knihovnu pro zachytávání se nepodařilo použít. Zkuste ji přeinstalovat."
+      },
+      "openNpcap": "Stáhnout Npcap z npcap.com",
+      "recheck": "Zkontrolovat znovu",
+      "checking": "Kontroluji…"
     }
   },
   "languages": {
@@ -135,6 +171,9 @@
       "render": "Report se nepodařilo vytvořit.",
       "write": "Report se nepodařilo uložit. Zkontroluj, že do složky lze zapisovat.",
       "open": "Soubor se nepodařilo otevřít."
+    },
+    "privilege": {
+      "check_failed": "Stav oprávnění se nepodařilo zjistit."
     }
   },
   "myNetwork": {

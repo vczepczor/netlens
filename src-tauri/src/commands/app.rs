@@ -1,10 +1,46 @@
-use netscope_core::AppInfo;
+use netscope_core::{AppInfo, ErrorPayload, PrivilegeStatus};
+use tauri::State;
+
+use crate::state::AppState;
 
 /// Return version, OS and privilege mode of the running engine.
 #[tauri::command]
 #[specta::specta]
-pub fn get_app_info() -> AppInfo {
-    netscope_core::app_info()
+pub async fn get_app_info(state: State<'_, AppState>) -> Result<AppInfo, ErrorPayload> {
+    let status = privilege_status(&state, false).await?;
+    Ok(netscope_core::app_info(status.mode))
+}
+
+/// Administrator rights and whether raw packets (extended mode) work.
+/// `refresh` probes again, e.g. after the user installed Npcap.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_privilege_status(
+    state: State<'_, AppState>,
+    refresh: bool,
+) -> Result<PrivilegeStatus, ErrorPayload> {
+    privilege_status(&state, refresh).await
+}
+
+/// Cached privilege probe. Two concurrent first calls may both probe; that
+/// is harmless and avoids holding a lock across the blocking probe.
+async fn privilege_status(
+    state: &AppState,
+    refresh: bool,
+) -> Result<PrivilegeStatus, ErrorPayload> {
+    if !refresh && let Some(status) = state.privilege.lock().ok().and_then(|s| s.clone()) {
+        return Ok(status);
+    }
+    let status = tauri::async_runtime::spawn_blocking(netscope_core::privilege_status)
+        .await
+        .map_err(|e| ErrorPayload {
+            code: "privilege.check_failed".into(),
+            message: e.to_string(),
+        })?;
+    if let Ok(mut slot) = state.privilege.lock() {
+        *slot = Some(status.clone());
+    }
+    Ok(status)
 }
 
 /// Show a sample notification, so the user can check that the OS allows

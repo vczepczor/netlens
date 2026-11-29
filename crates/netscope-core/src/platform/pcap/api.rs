@@ -1,0 +1,400 @@
+//! Minimal FFI to libpcap / Npcap, loaded at run time with `libloading`.
+//!
+//! Nothing is linked at build time: the app starts (and CI builds) without
+//! Npcap, and NetScope never ships Npcap (its license forbids redistribution).
+//! Only the functions NetScope needs are resolved.
+
+use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
+use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex};
+
+use libloading::Library;
+
+/// `PCAP_ERRBUF_SIZE` from `pcap.h`.
+const ERRBUF_SIZE: usize = 256;
+
+/// `pcap_activate` error: the user lacks the rights to capture.
+pub const PCAP_ERROR_PERM_DENIED: c_int = -8;
+
+/// Opaque `pcap_t`.
+#[repr(C)]
+pub struct RawPcap {
+    _private: [u8; 0],
+}
+
+/// `struct pcap_addr`.
+#[repr(C)]
+struct PcapAddr {
+    next: *mut PcapAddr,
+    addr: *mut c_void,
+    netmask: *mut c_void,
+    broadaddr: *mut c_void,
+    dstaddr: *mut c_void,
+}
+
+/// `struct pcap_if` (`pcap_if_t`).
+#[repr(C)]
+struct PcapIf {
+    next: *mut PcapIf,
+    name: *mut c_char,
+    description: *mut c_char,
+    addresses: *mut PcapAddr,
+    flags: c_uint,
+}
+
+type FnLibVersion = unsafe extern "C" fn() -> *const c_char;
+type FnFindAllDevs = unsafe extern "C" fn(*mut *mut PcapIf, *mut c_char) -> c_int;
+type FnFreeAllDevs = unsafe extern "C" fn(*mut PcapIf);
+type FnCreate = unsafe extern "C" fn(*const c_char, *mut c_char) -> *mut RawPcap;
+type FnSetInt = unsafe extern "C" fn(*mut RawPcap, c_int) -> c_int;
+type FnActivate = unsafe extern "C" fn(*mut RawPcap) -> c_int;
+type FnGetErr = unsafe extern "C" fn(*mut RawPcap) -> *const c_char;
+type FnClose = unsafe extern "C" fn(*mut RawPcap);
+
+/// Resolved libpcap functions. The `Library` is kept alive for as long as
+/// the function pointers exist (the struct is never dropped while shared).
+pub struct PcapApi {
+    _library: Library,
+    lib_version: FnLibVersion,
+    findalldevs: FnFindAllDevs,
+    freealldevs: FnFreeAllDevs,
+    create: FnCreate,
+    set_snaplen: FnSetInt,
+    set_promisc: FnSetInt,
+    set_timeout: FnSetInt,
+    set_immediate_mode: FnSetInt,
+    activate: FnActivate,
+    geterr: FnGetErr,
+    close: FnClose,
+}
+
+/// A capture device as libpcap lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PcapDevice {
+    /// Name for `pcap_create` (`eth0`, `en0`, `\Device\NPF_{GUID}`).
+    pub name: String,
+    /// Human-readable description (Windows adapter name), may be empty.
+    pub description: String,
+    pub ipv4: Vec<Ipv4Addr>,
+}
+
+/// The library is loaded once and then kept for the process lifetime
+/// (unloading native code that may still run is unsafe). A failed load is
+/// retried next time, so installing Npcap while the app runs works.
+static LOADED: Mutex<Option<Arc<PcapApi>>> = Mutex::new(None);
+
+/// Load libpcap / Npcap (or return the already loaded one).
+pub fn load() -> Result<Arc<PcapApi>, String> {
+    let mut slot = LOADED
+        .lock()
+        .map_err(|_| "pcap loader poisoned".to_owned())?;
+    if let Some(api) = slot.as_ref() {
+        return Ok(api.clone());
+    }
+    let library = open_library()?;
+    let api = Arc::new(PcapApi::resolve(library)?);
+    *slot = Some(api.clone());
+    Ok(api)
+}
+
+/// Npcap is loaded **only** from `<System32>\Npcap\wpcap.dll`; its
+/// dependency `Packet.dll` is searched in that folder and System32 only, so
+/// a DLL planted next to NetScope or in the working directory is never used.
+#[cfg(windows)]
+fn open_library() -> Result<Library, String> {
+    use libloading::os::windows::{
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, Library as WinLibrary,
+    };
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+    let mut buf = [0u16; 260];
+    // SAFETY: the buffer is valid for its whole length.
+    let len = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    if len == 0 || len >= buf.len() {
+        return Err("cannot determine the system directory".to_owned());
+    }
+    let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]))
+        .join("Npcap")
+        .join("wpcap.dll");
+    if !path.is_file() {
+        return Err(format!("{} not found", path.display()));
+    }
+    // SAFETY: loading Npcap runs its initialisers; it is a trusted system
+    // component installed by the user into a folder only admins can write.
+    unsafe {
+        WinLibrary::load_with_flags(
+            &path,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
+        )
+    }
+    .map(Library::from)
+    .map_err(|e| format!("cannot load {}: {e}", path.display()))
+}
+
+/// System libpcap. Linux distributions ship it as `libpcap.so.1` (older
+/// Debian also as `libpcap.so.0.8`); macOS has it in the dyld shared cache.
+#[cfg(unix)]
+fn open_library() -> Result<Library, String> {
+    #[cfg(target_os = "macos")]
+    const CANDIDATES: &[&str] = &["/usr/lib/libpcap.A.dylib", "libpcap.dylib"];
+    #[cfg(not(target_os = "macos"))]
+    const CANDIDATES: &[&str] = &["libpcap.so.1", "libpcap.so.0.8", "libpcap.so"];
+
+    let mut errors = Vec::new();
+    for name in CANDIDATES {
+        // SAFETY: libpcap is a system library; its initialisers are trusted.
+        match unsafe { Library::new(*name) } {
+            Ok(library) => return Ok(library),
+            Err(err) => errors.push(format!("{name}: {err}")),
+        }
+    }
+    Err(errors.join("; "))
+}
+
+impl PcapApi {
+    fn resolve(library: Library) -> Result<Self, String> {
+        /// Copy a function pointer out of the library.
+        ///
+        /// SAFETY (for callers): `T` must match the C signature of `name`.
+        unsafe fn sym<T: Copy>(library: &Library, name: &str) -> Result<T, String> {
+            // SAFETY: guaranteed by the caller (signature matches).
+            unsafe { library.get::<T>(name.as_bytes()) }
+                .map(|s| *s)
+                .map_err(|e| format!("missing symbol {name}: {e}"))
+        }
+        // SAFETY: every type alias above matches the libpcap prototype.
+        unsafe {
+            Ok(Self {
+                lib_version: sym(&library, "pcap_lib_version")?,
+                findalldevs: sym(&library, "pcap_findalldevs")?,
+                freealldevs: sym(&library, "pcap_freealldevs")?,
+                create: sym(&library, "pcap_create")?,
+                set_snaplen: sym(&library, "pcap_set_snaplen")?,
+                set_promisc: sym(&library, "pcap_set_promisc")?,
+                set_timeout: sym(&library, "pcap_set_timeout")?,
+                set_immediate_mode: sym(&library, "pcap_set_immediate_mode")?,
+                activate: sym(&library, "pcap_activate")?,
+                geterr: sym(&library, "pcap_geterr")?,
+                close: sym(&library, "pcap_close")?,
+                _library: library,
+            })
+        }
+    }
+
+    /// Library version, e.g. `Npcap version 1.80, based on libpcap version 1.10.5`.
+    pub fn version(&self) -> String {
+        // SAFETY: returns a static NUL-terminated string.
+        unsafe { cstr((self.lib_version)()) }
+    }
+
+    /// All capture devices with their IPv4 addresses.
+    pub fn devices(&self) -> Result<Vec<PcapDevice>, String> {
+        let mut errbuf = [0 as c_char; ERRBUF_SIZE];
+        let mut head: *mut PcapIf = std::ptr::null_mut();
+        // SAFETY: valid out-pointer and error buffer of the documented size.
+        if unsafe { (self.findalldevs)(&mut head, errbuf.as_mut_ptr()) } != 0 {
+            // SAFETY: libpcap wrote a NUL-terminated message into errbuf.
+            return Err(unsafe { cstr(errbuf.as_ptr()) });
+        }
+        let mut devices = Vec::new();
+        let mut node = head;
+        // SAFETY: we only walk the list libpcap returned, then free it once.
+        unsafe {
+            while let Some(dev) = node.as_ref() {
+                let mut ipv4 = Vec::new();
+                let mut addr = dev.addresses;
+                while let Some(a) = addr.as_ref() {
+                    if let Some(ip) = sockaddr_ipv4(a.addr) {
+                        ipv4.push(ip);
+                    }
+                    addr = a.next;
+                }
+                devices.push(PcapDevice {
+                    name: cstr(dev.name),
+                    description: cstr(dev.description),
+                    ipv4,
+                });
+                node = dev.next;
+            }
+            if !head.is_null() {
+                (self.freealldevs)(head);
+            }
+        }
+        Ok(devices)
+    }
+
+    /// Open and activate a live capture on `device`.
+    pub fn open(
+        self: &Arc<Self>,
+        device: &str,
+        snaplen: i32,
+        timeout_ms: i32,
+    ) -> Result<PcapHandle, OpenError> {
+        let name = CString::new(device).map_err(|_| OpenError::Failed {
+            code: 0,
+            detail: "device name contains NUL".to_owned(),
+        })?;
+        let mut errbuf = [0 as c_char; ERRBUF_SIZE];
+        // SAFETY: valid C string and error buffer.
+        let raw = unsafe { (self.create)(name.as_ptr(), errbuf.as_mut_ptr()) };
+        if raw.is_null() {
+            return Err(OpenError::Failed {
+                code: 0,
+                // SAFETY: libpcap wrote a NUL-terminated message.
+                detail: unsafe { cstr(errbuf.as_ptr()) },
+            });
+        }
+        // From here on the handle is closed by Drop, also on errors.
+        let handle = PcapHandle {
+            api: self.clone(),
+            raw,
+        };
+        // SAFETY: `raw` is a created, not yet activated handle.
+        let status = unsafe {
+            (self.set_snaplen)(raw, snaplen);
+            (self.set_promisc)(raw, 0);
+            (self.set_timeout)(raw, timeout_ms);
+            (self.set_immediate_mode)(raw, 1);
+            (self.activate)(raw)
+        };
+        if status < 0 {
+            let detail = handle.last_error();
+            return Err(if status == PCAP_ERROR_PERM_DENIED {
+                OpenError::PermissionDenied(detail)
+            } else {
+                OpenError::Failed {
+                    code: status,
+                    detail,
+                }
+            });
+        }
+        Ok(handle)
+    }
+}
+
+/// Why a capture could not be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    PermissionDenied(String),
+    Failed { code: i32, detail: String },
+}
+
+/// An activated capture handle, closed on drop.
+pub struct PcapHandle {
+    api: Arc<PcapApi>,
+    raw: *mut RawPcap,
+}
+
+// SAFETY: a pcap_t may be used from any thread as long as only one thread
+// uses it at a time, which `&mut self`/ownership guarantees.
+unsafe impl Send for PcapHandle {}
+
+impl PcapHandle {
+    fn last_error(&self) -> String {
+        // SAFETY: valid handle; returns a NUL-terminated buffer it owns.
+        unsafe { cstr((self.api.geterr)(self.raw)) }
+    }
+}
+
+impl Drop for PcapHandle {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from pcap_create and is closed once.
+        unsafe { (self.api.close)(self.raw) }
+    }
+}
+
+/// Copy a C string (NULL → empty).
+///
+/// SAFETY: `ptr` is NULL or points to a NUL-terminated string.
+unsafe fn cstr(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    // SAFETY: guaranteed by the caller.
+    unsafe { CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// `AF_INET` is 2 on Windows, Linux and macOS.
+const AF_INET: u8 = 2;
+
+/// Read an IPv4 address from a `sockaddr` (NULL or other families → None).
+///
+/// `sockaddr_in` keeps the port at bytes 2..4 and the address at 4..8 on all
+/// three systems; only the family field differs (BSD has a length byte
+/// first, Windows/Linux a native-endian u16).
+///
+/// SAFETY: `ptr` is NULL or points to a valid `sockaddr` of at least 8 bytes
+/// when its family is `AF_INET`.
+unsafe fn sockaddr_ipv4(ptr: *const c_void) -> Option<Ipv4Addr> {
+    if ptr.is_null() {
+        return None;
+    }
+    let bytes = ptr.cast::<u8>();
+    // SAFETY: every sockaddr has at least the 2-byte family header.
+    let header = unsafe { [*bytes, *bytes.add(1)] };
+    if sockaddr_family(header) != AF_INET {
+        return None;
+    }
+    // SAFETY: AF_INET sockaddrs are at least 16 bytes long.
+    let octets = unsafe { [*bytes.add(4), *bytes.add(5), *bytes.add(6), *bytes.add(7)] };
+    Some(Ipv4Addr::from(octets))
+}
+
+fn sockaddr_family(header: [u8; 2]) -> u8 {
+    if cfg!(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd"
+    )) {
+        header[1]
+    } else {
+        // Native-endian u16; every supported target is little-endian, so
+        // a family below 256 sits in the first byte.
+        u16::from_ne_bytes(header).try_into().unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sockaddr_in(ip: [u8; 4]) -> [u8; 16] {
+        let mut raw = [0u8; 16];
+        if cfg!(target_os = "macos") {
+            raw[0] = 16;
+            raw[1] = AF_INET;
+        } else {
+            raw[..2].copy_from_slice(&u16::from(AF_INET).to_ne_bytes());
+        }
+        raw[4..8].copy_from_slice(&ip);
+        raw
+    }
+
+    #[test]
+    fn reads_ipv4_sockaddr() {
+        let raw = sockaddr_in([192, 168, 1, 20]);
+        let ip = unsafe { sockaddr_ipv4(raw.as_ptr().cast()) };
+        assert_eq!(ip, Some(Ipv4Addr::new(192, 168, 1, 20)));
+    }
+
+    #[test]
+    fn ignores_null_and_other_families() {
+        assert_eq!(unsafe { sockaddr_ipv4(std::ptr::null()) }, None);
+        let mut raw = sockaddr_in([10, 0, 0, 1]);
+        if cfg!(target_os = "macos") {
+            raw[1] = 30; // AF_INET6 on macOS
+        } else {
+            raw[0] = 23; // AF_INET6 on Windows (10 on Linux; anything but 2)
+        }
+        assert_eq!(unsafe { sockaddr_ipv4(raw.as_ptr().cast()) }, None);
+    }
+
+    #[test]
+    fn copies_c_strings() {
+        let s = CString::new("Npcap version 1.80").unwrap();
+        assert_eq!(unsafe { cstr(s.as_ptr()) }, "Npcap version 1.80");
+        assert_eq!(unsafe { cstr(std::ptr::null()) }, "");
+    }
+}

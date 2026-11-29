@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use netscope_core::PrivilegeStatus;
 use netscope_core::ops::OperationRegistry;
 use netscope_core::platform::{self, IcmpProber, NeighborTable};
 
@@ -12,6 +13,9 @@ pub struct AppState {
     pub prober: Arc<dyn IcmpProber>,
     /// ARP/neighbour table for this OS.
     pub neighbors: Arc<dyn NeighborTable>,
+    /// Last privilege / packet-capture probe (see `commands::app`). Changes
+    /// only on restart or when the user installs Npcap, so it is cached.
+    pub privilege: Mutex<Option<PrivilegeStatus>>,
 }
 
 impl AppState {
@@ -20,6 +24,7 @@ impl AppState {
             ops: OperationRegistry::new(),
             prober: platform::default_prober(),
             neighbors: platform::default_neighbor_table(),
+            privilege: Mutex::new(None),
         }
     }
 }

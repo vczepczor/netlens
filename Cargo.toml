@@ -60,6 +60,11 @@ jiff = "1"
 # License: Apache-2.0. `serde` passes the report structure to the template.
 minijinja = { version = "3.1", features = ["serde"] }
 
+# Extended mode (M7): libpcap / Npcap is loaded at run time from the system,
+# never linked or bundled (the Npcap license forbids redistribution, and the
+# app must start without it). License: ISC.
+libloading = "0.9"
+
 
 # Storage
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }

@@ -333,8 +333,25 @@ Known limitations / follow-ups:
 
 ## M7 – Extended mode
 
-- [ ] Admin detection, "restart as administrator"
-- [ ] Npcap detection (not bundled), SYN scan, raw ARP
+Plan: (1) privilege and Npcap/libpcap detection, (2) restart as
+administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
+(6) OS guess from SYN-ACK – one commit each.
+
+- [x] Step 1 – privilege status: `platform::privilege::is_elevated`
+      (Windows token elevation, Unix euid 0); libpcap / Npcap loaded at run
+      time with `libloading` (ISC) – nothing linked or bundled, Npcap only
+      from `<System32>\Npcap\wpcap.dll` with a restricted DLL search path;
+      `CaptureStatus` (available / library missing / permission denied /
+      no interface / failed) decided by actually opening a capture on the
+      interface of the default route (pcap devices matched by IPv4
+      address); extended mode = capture works; `PrivilegeStatus` (mode,
+      elevated, capture, OS, program path on Unix); cached command
+      `get_privilege_status` (re-check after installing Npcap),
+      `get_app_info` uses the cached mode; CLI `privileges`; clickable
+      header badge → "Extended mode" card in Settings with status and
+      per-OS instructions (Npcap download link, `setcap` on Linux, `sudo` /
+      ChmodBPF on macOS); verified in the running app (Npcap not installed
+      → "Npcap není nainstalován" with the download link)
 
 ## M8 – Polish and release
 

@@ -20,7 +20,8 @@
   "privilegeMode": {
     "standard": "Standard mode",
     "extended": "Extended mode",
-    "standardHint": "Running without administrator rights. Advanced techniques (SYN scan, raw ARP) will be available in extended mode."
+    "standardHint": "Running without raw packets. Click for details about extended mode (SYN scan, ARP sweep).",
+    "extendedHint": "Raw packets work – SYN scan and ARP sweep are available. Click for details."
   },
   "settings": {
     "title": "Settings",
@@ -68,6 +69,41 @@
       "hideOnClose": "Keep NetScope running in the tray when the window is closed",
       "hideOnCloseHint": "Only while at least one scheduled scan is enabled. To quit completely, right-click the tray icon.",
       "saveError": "The setting could not be saved."
+    },
+    "extendedMode": {
+      "title": "Extended mode",
+      "description": "SYN scan and ARP sweep send their own (raw) packets straight to the network adapter. For that NetScope needs a packet capture library and usually administrator rights. Without them everything else keeps working in standard mode.",
+      "features": "Extended mode adds the SYN port scan (faster, connections are never completed) and the ARP sweep (also finds devices that do not answer ping).",
+      "status": "Status",
+      "active": "Active",
+      "inactive": "Inactive",
+      "elevated": "Administrator rights",
+      "elevatedRoot": "Administrator rights (root)",
+      "yes": "Yes",
+      "no": "No",
+      "capture": "Packet capture",
+      "captureState": {
+        "available": "Working – {{interface}}",
+        "libraryMissing": "{{library}} is not installed",
+        "permissionDenied": "Permission missing",
+        "noInterface": "No interface with an IPv4 address",
+        "failed": "Error"
+      },
+      "library": "Library: {{library}}",
+      "detail": "Details: {{detail}}",
+      "hint": {
+        "windowsNpcap": "Install Npcap (free for personal use). Its license does not allow NetScope to bundle it. After installing, click Check again.",
+        "windowsPermission": "Npcap is installed but allows capturing for administrators only. Run NetScope as administrator (right-click the shortcut → Run as administrator).",
+        "linuxLibrary": "Install libpcap with your package manager, e.g. sudo apt install libpcap0.8 or sudo dnf install libpcap. Then click Check again.",
+        "linuxPermission": "Allow the program to use raw packets without running the whole app as root, then start NetScope again:",
+        "macosLibrary": "The system libpcap library was not found. Check your macOS installation.",
+        "macosPermission": "macOS allows packet capture for administrators only. Start NetScope from Terminal as administrator, or grant access to /dev/bpf* (e.g. with ChmodBPF from Wireshark):",
+        "noInterface": "Connect to a network (Wi-Fi or cable) and try again.",
+        "failed": "The capture library could not be used. Try reinstalling it."
+      },
+      "openNpcap": "Download Npcap from npcap.com",
+      "recheck": "Check again",
+      "checking": "Checking…"
     }
   },
   "languages": {
@@ -135,6 +171,9 @@
       "render": "The report could not be created.",
       "write": "The report could not be saved. Check that the folder is writable.",
       "open": "The file could not be opened."
+    },
+    "privilege": {
+      "check_failed": "The privilege status could not be determined."
     }
   },
   "myNetwork": {

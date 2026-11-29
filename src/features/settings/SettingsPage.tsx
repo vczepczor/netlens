@@ -4,6 +4,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BackgroundSettings } from "@/features/settings/BackgroundSettings";
 import { CveSettings } from "@/features/settings/CveSettings";
+import { ExtendedModeSettings } from "@/features/settings/ExtendedModeSettings";
 import { NotificationSettings } from "@/features/settings/NotificationSettings";
 
 export function SettingsPage() {
@@ -24,6 +25,7 @@ export function SettingsPage() {
       <NotificationSettings />
       <BackgroundSettings />
       <CveSettings />
+      <ExtendedModeSettings />
     </div>
   );
 }
