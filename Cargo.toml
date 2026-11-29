@@ -91,6 +91,16 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 # CLI parsing
 clap = { version = "4", features = ["derive"] }
 
+# Development builds: keep only file/line info for backtraces. Full debug info
+# made every compiled variant of the app library ~0.8 GB, and cargo keeps one
+# directory per variant in target/ (see scripts/prune-target.mjs).
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies: no debug info at all (nobody steps into tokio or tauri).
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true

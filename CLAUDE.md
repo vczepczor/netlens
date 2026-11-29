@@ -147,6 +147,7 @@ cargo deny check              # licence + známé zranitelnosti závislostí
 pnpm lint && pnpm typecheck && pnpm test   # ESLint, tsc, Vitest
 
 cargo run -p netlens-cli -- discover 192.168.1.0/24   # rychlý test enginu bez UI
+pnpm prune:target             # úklid starých variant v target/ (běží i automaticky před tauri dev/build)
 ```
 
 Vývoj probíhá na **Windows** (PowerShell). Příkazy piš tak, aby fungovaly ve Windows; skripty preferuj v Rustu nebo Node, ne v bash.

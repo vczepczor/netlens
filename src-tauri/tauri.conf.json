@@ -3,9 +3,9 @@
   "productName": "NetScope",
   "identifier": "app.netscope.desktop",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm prune:target && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm prune:target && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {

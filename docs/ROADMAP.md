@@ -174,8 +174,18 @@ Known limitations / follow-ups:
 - [x] `src-tauri` library builds as `rlib` only: the template's `staticlib`/
       `cdylib` (iOS/Android) wrote a >1 GB static library on every debug
       build and had grown `target/` to ~96 GB
-- [ ] `tauri-plugin-mcp-bridge` (debug only) still builds a ~0.5 GB static
-      library – it is its own crate setting; `cargo clean` from time to time
+- [x] target/ growth fixed for good (2026-11-29, it had reached ~103 GB):
+      cargo 1.100 keeps one directory per compiled variant
+      (`target/<profile>/build/<package>/<hash>`) and never deletes old
+      ones – `netscope-app` alone had 158 variants of ~170 MB, plus 43 GB of
+      incremental caches. Now (1) dev profile `debug = "line-tables-only"`
+      and no debug info for dependencies (artifacts several times smaller),
+      (2) `scripts/prune-target.mjs` (`pnpm prune:target`) runs before every
+      `pnpm tauri dev` / `pnpm tauri build` and `cargo clean -p`s packages
+      with too many variants (workspace crates and the MCP bridge > 12,
+      other dependencies > 40); counting directories only, so it is instant
+- [x] `tauri-plugin-mcp-bridge` (debug only) builds a large static library
+      per variant – covered by the prune limit above
 
 ## M5 – History and alerts ✅ (2026-11-28)
 
