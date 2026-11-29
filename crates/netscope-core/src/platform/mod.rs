@@ -23,8 +23,15 @@ pub mod pcap;
 pub mod privilege;
 #[cfg(unix)]
 mod unix;
+#[cfg(target_os = "linux")]
+mod wifi_linux;
+#[cfg(target_os = "macos")]
+mod wifi_mac;
 #[cfg(windows)]
 mod wifi_win;
+// nl80211 message handling is pure and tested on every OS; only Linux uses it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod nl80211;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -88,17 +95,25 @@ pub fn default_wifi_scanner() -> Arc<dyn crate::wifi::WifiScanner> {
     {
         Arc::new(wifi_win::WindowsWifi)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        Arc::new(wifi_mac::MacWifi)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Arc::new(wifi_linux::LinuxWifi)
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         Arc::new(UnsupportedWifi)
     }
 }
 
-/// Placeholder until the platform has a Wi-Fi implementation.
-#[cfg(not(windows))]
+/// Other systems (BSD, …) have no Wi-Fi implementation.
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 struct UnsupportedWifi;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 impl crate::wifi::WifiScanner for UnsupportedWifi {
     fn scan_blocking(
         &self,

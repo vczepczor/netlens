@@ -31,6 +31,19 @@ pub fn channel_of(frequency_mhz: u32) -> Option<(WifiBand, u16)> {
     }
 }
 
+/// Centre frequency in MHz of a channel (inverse of [`channel_of`]), for
+/// platforms that report band and channel only (macOS).
+pub fn frequency_of(band: WifiBand, channel: u16) -> u32 {
+    let ch = u32::from(channel);
+    match (band, channel) {
+        (WifiBand::Band2, 14) => 2484,
+        (WifiBand::Band2, _) => 2407 + 5 * ch,
+        (WifiBand::Band5, _) => 5000 + 5 * ch,
+        (WifiBand::Band6, 2) => 5935,
+        (WifiBand::Band6, _) => 5950 + 5 * ch,
+    }
+}
+
 /// The usual rough mapping between RSSI and a 0–100 % quality
 /// (-100 dBm → 0 %, -50 dBm → 100 %), as Windows shows it.
 pub fn quality_from_dbm(dbm: i32) -> u8 {
@@ -64,6 +77,16 @@ mod tests {
         assert_eq!(channel_of(5955), Some((WifiBand::Band6, 1)));
         assert_eq!(channel_of(6115), Some((WifiBand::Band6, 33)));
         assert_eq!(channel_of(900), None);
+    }
+
+    #[test]
+    fn frequency_round_trips() {
+        for freq in [
+            2412, 2437, 2472, 2484, 5180, 5500, 5825, 5935, 5955, 6415, 7115,
+        ] {
+            let (band, ch) = channel_of(freq).unwrap();
+            assert_eq!(frequency_of(band, ch), freq, "{freq}");
+        }
     }
 
     #[test]

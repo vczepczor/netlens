@@ -470,5 +470,18 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       translated errors; command `wifi_scan`, CLI `wifi`; verified: this
       PC has no Wi-Fi adapter → "no Wi-Fi adapter" (the API path itself is
       covered by tests with sample IEs only)
-- [ ] Wi-Fi analysis (Windows WLAN API, macOS CoreWLAN, Linux nl80211)
+- [x] Step 3 – Wi-Fi on macOS and Linux: macOS through CoreWLAN
+      (`objc2-core-wlan`, Zlib OR Apache-2.0 OR MIT; cached results or a
+      fresh scan, channel band → frequency, IEs → the shared parser; all
+      networks anonymous → location permission missing); `src-tauri/
+      Info.plist` with the local-network and location usage descriptions;
+      Linux through nl80211 with own generic-netlink code on `libc` (no new
+      crate instead of the planned `neli`): family lookup, station
+      interfaces, `GET_SCAN` dump without root, `TRIGGER_SCAN` only when
+      `CAP_NET_ADMIN` allows it; message building/parsing is pure and
+      tested on every OS (incl. truncated / lying lengths); BSSIDs with
+      single-digit parts accepted
+- [ ] Wi-Fi on macOS/Linux verified by CI builds only – needs a manual
+      check on real hardware (macOS also needs the location permission
+      prompt, which NetScope does not request yet)
 - [ ] Signing, installers, auto-update, release via GitHub Actions

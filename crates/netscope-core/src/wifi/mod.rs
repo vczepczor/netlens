@@ -222,6 +222,21 @@ pub fn ssid_text(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// Parse a BSSID like `aa:bb:cc:dd:ee:ff`; single-digit parts (`0:1e:…`,
+/// as macOS prints them) are accepted.
+pub fn parse_bssid(text: &str) -> Option<[u8; 6]> {
+    let mut out = [0u8; 6];
+    let mut parts = text.split(':');
+    for byte in &mut out {
+        let part = parts.next()?;
+        if part.is_empty() || part.len() > 2 {
+            return None;
+        }
+        *byte = u8::from_str_radix(part, 16).ok()?;
+    }
+    parts.next().is_none().then_some(out)
+}
+
 fn mac_text(mac: &[u8; 6]) -> String {
     crate::rawnet::MacAddr(*mac).to_string()
 }
@@ -301,6 +316,22 @@ mod tests {
         assert_eq!(scan.networks.len(), 1);
         assert_eq!(scan.networks[0].rssi_dbm, -50);
         assert!(scan.adapters.iter().all(|a| a.connection.is_none()));
+    }
+
+    #[test]
+    fn parses_bssids_with_short_parts() {
+        assert_eq!(
+            parse_bssid("0:1e:c2:a:b:ff"),
+            Some([0, 0x1e, 0xc2, 0x0a, 0x0b, 0xff])
+        );
+        assert_eq!(
+            parse_bssid("aa:bb:cc:dd:ee:ff"),
+            Some([0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff])
+        );
+        assert_eq!(parse_bssid("aa:bb:cc:dd:ee"), None);
+        assert_eq!(parse_bssid("aa:bb:cc:dd:ee:ff:00"), None);
+        assert_eq!(parse_bssid("aa::cc:dd:ee:ff"), None);
+        assert_eq!(parse_bssid("abc:bb:cc:dd:ee:ff"), None);
     }
 
     #[test]
