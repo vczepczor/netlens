@@ -26,3 +26,8 @@ export function errorMessage(error: unknown, t: TFunction): string {
   }
   return t("errors.unknown");
 }
+
+/** The stable error code of a backend error, if it is one. */
+export function errorCode(error: unknown): string | null {
+  return isErrorPayload(error) ? error.code : null;
+}

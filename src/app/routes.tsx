@@ -11,6 +11,7 @@ import { ScanDetailPage } from "@/features/history/ScanDetailPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
 import { ScanPage } from "@/features/scan/ScanPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { WifiPage } from "@/features/wifi/WifiPage";
 
 /** Route table shared by the app (hash router) and tests (memory router). */
 export const routes: RouteObject[] = [
@@ -22,6 +23,7 @@ export const routes: RouteObject[] = [
       { path: "map", Component: MapPage },
       { path: "scan", Component: ScanPage },
       { path: "diagnostics", Component: DiagnosticsPage },
+      { path: "wifi", Component: WifiPage },
       { path: "findings", Component: FindingsPage },
       { path: "history", Component: HistoryPage },
       { path: "history/:scanId", Component: ScanDetailPage },

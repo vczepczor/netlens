@@ -9,6 +9,7 @@
 //! and [`network_from_raw`] turns them into [`WifiNetwork`] the same way on
 //! every OS.
 
+pub mod advice;
 pub mod channel;
 pub mod ie;
 
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
+pub use advice::{ChannelUsage, WifiAdvice, WifiAdviceCode};
 pub use channel::WifiBand;
 pub use ie::{Cipher, WifiSecurity};
 
@@ -76,6 +78,10 @@ pub struct WifiScan {
     pub networks: Vec<WifiNetwork>,
     /// The OS was asked for a fresh scan (otherwise its cached list).
     pub refreshed: bool,
+    /// Advice for the connected network(s), most severe first.
+    pub advice: Vec<WifiAdvice>,
+    /// Networks per channel.
+    pub channels: Vec<ChannelUsage>,
 }
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -164,7 +170,7 @@ pub fn build_scan(adapters: Vec<RawAdapter>, refreshed: bool) -> WifiScan {
             .cmp(&a.rssi_dbm)
             .then_with(|| a.bssid.cmp(&b.bssid))
     });
-    let adapters = adapters
+    let adapters: Vec<WifiAdapter> = adapters
         .into_iter()
         .map(|a| {
             let connection =
@@ -184,6 +190,8 @@ pub fn build_scan(adapters: Vec<RawAdapter>, refreshed: bool) -> WifiScan {
         })
         .collect();
     WifiScan {
+        advice: advice::advise(&adapters, &networks),
+        channels: advice::channel_usage(&networks),
         adapters,
         networks,
         refreshed,

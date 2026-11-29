@@ -8,6 +8,7 @@ import {
   Radar,
   Settings,
   ShieldAlert,
+  Wifi,
   type LucideIcon,
 } from "lucide-react";
 
@@ -20,6 +21,7 @@ export interface NavItem {
     | "map"
     | "scan"
     | "diagnostics"
+    | "wifi"
     | "findings"
     | "history"
     | "reports"
@@ -33,6 +35,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: "/map", labelKey: "map", icon: Network },
   { path: "/scan", labelKey: "scan", icon: Radar },
   { path: "/diagnostics", labelKey: "diagnostics", icon: Activity },
+  { path: "/wifi", labelKey: "wifi", icon: Wifi },
   { path: "/findings", labelKey: "findings", icon: ShieldAlert },
   { path: "/history", labelKey: "history", icon: History },
   { path: "/reports", labelKey: "reports", icon: FileText },

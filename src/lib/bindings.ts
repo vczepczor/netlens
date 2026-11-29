@@ -216,6 +216,16 @@ export type CertificateInfo = {
 	sha256Fingerprint: string,
 };
 
+/**  Networks heard on one channel. */
+export type ChannelUsage = {
+	band: WifiBand,
+	channel: number,
+	networks: number,
+	strongestDbm: number,
+	/**  This computer is connected on this channel. */
+	own: boolean,
+};
+
 export type Cipher = "wep" | "tkip" | "ccmp" | "gcmp" | "other";
 
 export type Component = 
@@ -1054,6 +1064,37 @@ export type WifiAdapter = {
 	connection: WifiConnection | null,
 };
 
+/**  One piece of advice; texts come from the UI translations by `code`. */
+export type WifiAdvice = {
+	code: WifiAdviceCode,
+	severity: Severity,
+	confidence: Confidence,
+	ssid: string | null,
+	channel: number | null,
+	/**  A better channel, for channel advice. */
+	suggestedChannel: number | null,
+	/**  Number of neighbours, for channel advice. */
+	count: number | null,
+};
+
+export type WifiAdviceCode = 
+/**  No encryption: anyone nearby can read the traffic. */
+"openNetwork" | 
+/**  WEP can be cracked in minutes. */
+"wepNetwork" | 
+/**  WPA (TKIP) or WPA/WPA2 mixed mode still allowed. */
+"legacyWpa" | 
+/**  WPS advertised – the PIN method can be brute-forced on many routers. */
+"wpsEnabled" | "weakSignal" | 
+/**  Many neighbours on the same or overlapping 2.4 GHz channels. */
+"crowdedChannel" | 
+/**  2.4 GHz channel other than 1, 6 or 11 overlaps two of them. */
+"overlappingChannel" | 
+/**  Connected on 2.4 GHz although the network also offers 5/6 GHz. */
+"fasterBandAvailable" | 
+/**  Hidden SSID – no security benefit, devices reveal it anyway. */
+"hiddenNetwork";
+
 /**  Wi-Fi frequency band. */
 export type WifiBand = 
 /**  2.4 GHz */
@@ -1104,6 +1145,10 @@ export type WifiScan = {
 	networks: WifiNetwork[],
 	/**  The OS was asked for a fresh scan (otherwise its cached list). */
 	refreshed: boolean,
+	/**  Advice for the connected network(s), most severe first. */
+	advice: WifiAdvice[],
+	/**  Networks per channel. */
+	channels: ChannelUsage[],
 };
 
 /**  How a network is protected. */

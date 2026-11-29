@@ -10,6 +10,7 @@
     "map": "Network map",
     "scan": "Scan",
     "diagnostics": "Diagnostics",
+    "wifi": "Wi-Fi",
     "findings": "Findings",
     "history": "History",
     "reports": "Reports",
@@ -441,6 +442,89 @@
       "computer": "Computer / server",
       "iot": "Smart device (IoT)",
       "unknown": "Unknown"
+    }
+  },
+  "wifi": {
+    "title": "Wi-Fi",
+    "subtitle": "Nearby Wi-Fi networks, channel usage and advice for your network.",
+    "refresh": "New scan",
+    "scanning": "Looking for networks…",
+    "loading": "Loading the list of networks…",
+    "passiveNote": "NetScope only reads the list of networks the operating system sees (like the Wi-Fi menu). It never connects to a network or tries passwords.",
+    "cachedNote": "The list is from the last time the system looked for networks. Click New scan for fresh data.",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "hidden": "hidden network",
+    "you": "yours",
+    "speed": "Link speed",
+    "speedValue": "receive {{rx}} / send {{tx}} Mbit/s",
+    "enterprise": "enterprise (802.1X)",
+    "confidence": "confidence: {{level}}",
+    "adviceTitle": "Advice",
+    "adviceNone": "Nothing to improve was found for your network.",
+    "adviceNotConnected": "This computer is not connected to Wi-Fi – advice covers only the network you are connected to.",
+    "channelsTitle": "Channel usage",
+    "channelsHint": "Number of networks this computer hears on each channel. Fewer networks = less interference.",
+    "networksOnChannel": "Networks on channel",
+    "ownChannelLegend": "The highlighted bar is the channel you are connected on.",
+    "networksTitle": "Nearby networks ({{count}} access points)",
+    "groupBySsid": "Group by network name",
+    "noNetworks": "No networks in range.",
+    "columns": {
+      "accessPoints": "Access points",
+      "channel": "Band · channel",
+      "signal": "Signal",
+      "security": "Security",
+      "standard": "Standard"
+    },
+    "security": {
+      "open": "Open",
+      "owe": "Enhanced Open (OWE)",
+      "wep": "WEP",
+      "wpa": "WPA",
+      "wpaWpa2": "WPA/WPA2",
+      "wpa2": "WPA2",
+      "wpa2Wpa3": "WPA2/WPA3",
+      "wpa3": "WPA3",
+      "unknown": "Unknown"
+    },
+    "advice": {
+      "openNetwork": {
+        "title": "The network is open",
+        "text": "The network \"{{ssid}}\" has no encryption – anyone in range can read the traffic. Turn on WPA2-AES or WPA3 in the router settings and set a strong password."
+      },
+      "wepNetwork": {
+        "title": "Outdated WEP encryption",
+        "text": "WEP on \"{{ssid}}\" can be cracked within minutes. Switch to WPA2-AES or WPA3 in the router settings."
+      },
+      "legacyWpa": {
+        "title": "Old WPA / TKIP allowed",
+        "text": "The network \"{{ssid}}\" still allows first-generation WPA or the TKIP cipher. Unless a very old device needs it, allow only WPA2 (AES/CCMP) or WPA2/WPA3 in the router."
+      },
+      "wpsEnabled": {
+        "title": "WPS is on",
+        "text": "The router of \"{{ssid}}\" offers WPS. The PIN method can be brute-forced on many routers – turn WPS off if you do not use it."
+      },
+      "weakSignal": {
+        "title": "Weak signal",
+        "text": "The signal of \"{{ssid}}\" is weak; the connection may be slow and unstable. Try moving the router closer or higher, or add a repeater or mesh node."
+      },
+      "crowdedChannel": {
+        "title": "Crowded channel",
+        "text": "{{count}} other networks interfere on channel {{channel}} (2.4 GHz) and its neighbours. Channel {{suggested}} is less crowded right now – you can set it in the router."
+      },
+      "overlappingChannel": {
+        "title": "Overlapping channel",
+        "text": "Channel {{channel}} overlaps two standard 2.4 GHz channels. Only 1, 6 and 11 are recommended – right now {{suggested}} is best."
+      },
+      "fasterBandAvailable": {
+        "title": "A faster band is available",
+        "text": "\"{{ssid}}\" also transmits on 5/6 GHz, but this computer is connected on 2.4 GHz. At short range the higher band is faster and less crowded."
+      },
+      "hiddenNetwork": {
+        "title": "Hidden network",
+        "text": "Hiding the name of \"{{ssid}}\" does not add security – devices reveal the name anyway. Rely on strong encryption and a strong password."
+      }
     }
   },
   "scan": {

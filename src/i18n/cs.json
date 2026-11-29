@@ -10,6 +10,7 @@
     "map": "Mapa sítě",
     "scan": "Skenování",
     "diagnostics": "Diagnostika",
+    "wifi": "Wi-Fi",
     "findings": "Nálezy",
     "history": "Historie",
     "reports": "Reporty",
@@ -441,6 +442,89 @@
       "computer": "Počítač / server",
       "iot": "Chytré zařízení (IoT)",
       "unknown": "Neznámý"
+    }
+  },
+  "wifi": {
+    "title": "Wi-Fi",
+    "subtitle": "Okolní Wi-Fi sítě, obsazenost kanálů a doporučení pro tvou síť.",
+    "refresh": "Nový sken",
+    "scanning": "Hledám sítě…",
+    "loading": "Načítám seznam sítí…",
+    "passiveNote": "NetScope jen čte seznam sítí, který vidí operační systém (jako nabídka Wi-Fi). K žádné síti se nepřipojuje a nezkouší hesla.",
+    "cachedNote": "Zobrazený seznam je z poslední doby, kdy systém sítě hledal. Pro čerstvá data klikni na Nový sken.",
+    "connected": "Připojeno",
+    "notConnected": "Nepřipojeno",
+    "hidden": "skrytá síť",
+    "you": "tvoje",
+    "speed": "Rychlost spojení",
+    "speedValue": "příjem {{rx}} / odesílání {{tx}} Mbit/s",
+    "enterprise": "firemní (802.1X)",
+    "confidence": "jistota: {{level}}",
+    "adviceTitle": "Doporučení",
+    "adviceNone": "U tvé sítě jsme nenašli nic ke zlepšení.",
+    "adviceNotConnected": "Počítač není připojený k Wi-Fi – doporučení se týkají jen sítě, ke které jsi připojený.",
+    "channelsTitle": "Obsazenost kanálů",
+    "channelsHint": "Počet sítí na každém kanálu, které tento počítač slyší. Méně sítí = méně rušení.",
+    "networksOnChannel": "Sítí na kanálu",
+    "ownChannelLegend": "Zvýrazněný sloupec je kanál, na kterém jsi připojený.",
+    "networksTitle": "Okolní sítě ({{count}} vysílačů)",
+    "groupBySsid": "Seskupit podle názvu sítě",
+    "noNetworks": "Žádné sítě v dosahu.",
+    "columns": {
+      "accessPoints": "Vysílačů",
+      "channel": "Pásmo · kanál",
+      "signal": "Signál",
+      "security": "Zabezpečení",
+      "standard": "Standard"
+    },
+    "security": {
+      "open": "Otevřená",
+      "owe": "Otevřená šifrovaná (OWE)",
+      "wep": "WEP",
+      "wpa": "WPA",
+      "wpaWpa2": "WPA/WPA2",
+      "wpa2": "WPA2",
+      "wpa2Wpa3": "WPA2/WPA3",
+      "wpa3": "WPA3",
+      "unknown": "Neznámé"
+    },
+    "advice": {
+      "openNetwork": {
+        "title": "Síť je otevřená",
+        "text": "Síť „{{ssid}}“ nemá žádné šifrování – kdokoli v dosahu může číst provoz. V nastavení routeru zapni WPA2-AES nebo WPA3 a nastav silné heslo."
+      },
+      "wepNetwork": {
+        "title": "Zastaralé šifrování WEP",
+        "text": "WEP u sítě „{{ssid}}“ jde prolomit během minut. V nastavení routeru přepni na WPA2-AES nebo WPA3."
+      },
+      "legacyWpa": {
+        "title": "Povolené staré WPA / TKIP",
+        "text": "Síť „{{ssid}}“ ještě povoluje první generaci WPA nebo šifru TKIP. Pokud to nevyžaduje nějaké velmi staré zařízení, nastav v routeru jen WPA2 (AES/CCMP) nebo WPA2/WPA3."
+      },
+      "wpsEnabled": {
+        "title": "Zapnuté WPS",
+        "text": "Router sítě „{{ssid}}“ nabízí WPS. Metoda s PINem jde u řady routerů prolomit hrubou silou – pokud WPS nepoužíváš, vypni ho."
+      },
+      "weakSignal": {
+        "title": "Slabý signál",
+        "text": "Signál sítě „{{ssid}}“ je slabý, spojení může být pomalé a nestabilní. Zkus přesunout router blíž nebo výš, případně přidat opakovač či mesh."
+      },
+      "crowdedChannel": {
+        "title": "Přeplněný kanál",
+        "text": "Na kanálu {{channel}} (2,4 GHz) a sousedních ruší {{count}} dalších sítí. Méně obsazený je teď kanál {{suggested}} – můžeš ho nastavit v routeru."
+      },
+      "overlappingChannel": {
+        "title": "Překrývající se kanál",
+        "text": "Kanál {{channel}} se v pásmu 2,4 GHz překrývá se dvěma standardními kanály. Doporučené jsou jen 1, 6 a 11 – teď nejlépe {{suggested}}."
+      },
+      "fasterBandAvailable": {
+        "title": "Je k dispozici rychlejší pásmo",
+        "text": "Síť „{{ssid}}“ vysílá i v pásmu 5/6 GHz, ale počítač je připojený na 2,4 GHz. Na blízko je vyšší pásmo rychlejší a méně rušené."
+      },
+      "hiddenNetwork": {
+        "title": "Skrytá síť",
+        "text": "Skrytí názvu sítě „{{ssid}}“ bezpečnost nezvyšuje – zařízení název stejně prozrazují. Spolehni se na silné šifrování a heslo."
+      }
     }
   },
   "scan": {

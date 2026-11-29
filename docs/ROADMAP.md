@@ -481,6 +481,21 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       `CAP_NET_ADMIN` allows it; message building/parsing is pure and
       tested on every OS (incl. truncated / lying lengths); BSSIDs with
       single-digit parts accepted
+- [x] Step 4 – Wi-Fi screen and advice: advice computed in core
+      (`wifi::advice`) for the connected network with severity and
+      confidence – open network, WEP (high), WPA/TKIP or WPA/WPA2 mixed
+      (medium), WPS, weak signal (< -70 dBm), hidden SSID, 5/6 GHz of the
+      same network available, 2.4 GHz channel outside 1/6/11, crowded
+      channel (≥ 3 overlapping neighbours) with the least-interfered of
+      1/6/11 suggested (neighbours weighted by signal); channel usage per
+      band; "Wi-Fi" screen: connection card (SSID, BSSID, signal, band,
+      channel, standard, security, link speed), advice cards (texts in
+      cs/en by code), channel chart per band with the own channel
+      highlighted, network table grouped by SSID or per access point,
+      sortable by name / channel / signal, security colours, WPS flag; a
+      missing adapter is a neutral note, other errors translated;
+      verified in the running app (no adapter on this PC) and with sample
+      data in tests
 - [ ] Wi-Fi on macOS/Linux verified by CI builds only – needs a manual
       check on real hardware (macOS also needs the location permission
       prompt, which NetScope does not request yet)
