@@ -30,6 +30,14 @@ export function useLastPortScan() {
   });
 }
 
+/** Coarse OS family from the latest SYN scan of a device (low confidence). */
+export function useHostOsGuess(ip: string) {
+  return useQuery({
+    queryKey: ["hostOsGuess", ip],
+    queryFn: () => commands.hostOsGuess(ip),
+  });
+}
+
 export function useHostServices(ip: string) {
   return useQuery({
     queryKey: ["hostServices", ip],

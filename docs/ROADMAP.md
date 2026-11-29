@@ -407,6 +407,31 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       on the Scan screen with an explanation and the fallback note;
       verified: CLI reports the missing Npcap, loopback falls back to
       connect, the Scan screen shows the locked option
+- [x] Step 6 – OS guess from the SYN-ACK: the SYN now offers the options
+      of a normal connect (MSS, SACK, timestamps, window scale) so the
+      reply shows the device's own option order; `portscan::os_guess`
+      infers the initial TTL (32/64/128/255) and renders the options as
+      letters (`M,S,T,N,W`), rules in the own table `data/os_hints.json`
+      (Windows, Linux, Unix-like, network device; nothing from Nmap);
+      always low confidence with the evidence (TTL, window, options);
+      migration `0011` (`host_os`, latest guess per address), saved after
+      every SYN scan from the first SYN-ACK of each host; command
+      `host_os_guess`; device detail shows "OS guess: … · low confidence"
+      with the evidence and a caveat; verified: the command answers in the
+      running app after the migration
+- [ ] Manual check with Npcap on real hardware (ARP sweep and SYN scan on
+      192.168.33.0/24, compare SYN vs. connect results on 192.168.33.1) and
+      "Restart as administrator" with a real UAC prompt – not possible
+      unattended (Npcap not installed, nobody to answer UAC)
+
+Known limitations / follow-ups:
+
+- [ ] Linux/macOS: the libpcap loader, `geteuid` check and raw frames are
+      covered by CI builds and the simulated network only
+- [ ] Restarting elevated cannot be tested in `pnpm tauri dev` (the dev
+      server stops with the old instance) – use a `tauri build --debug` exe
+- [ ] IPv6: no NDP sweep and no IPv6 SYN scan
+- [ ] Scheduled scans stay on TCP connect; the OS guess is not in reports
 
 ## M8 – Polish and release
 

@@ -44,6 +44,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::portscan::start_port_scan,
             commands::portscan::last_port_scan,
             commands::portscan::host_services,
+            commands::portscan::host_os_guess,
             commands::security::list_findings,
             commands::security::host_findings,
             commands::security::set_finding_status,

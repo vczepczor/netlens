@@ -380,7 +380,20 @@
       "openPorts": "Open ports",
       "noPorts": "Not scanned yet.",
       "findings": "Open findings: {{count}}",
-      "showFindings": "Show"
+      "showFindings": "Show",
+      "os": {
+        "label": "OS guess",
+        "family": {
+          "windows": "Windows",
+          "linux": "Linux",
+          "unixLike": "Linux / Unix / macOS / embedded device",
+          "networkDevice": "Network device (router, switch, printer…)",
+          "unknown": "Unknown"
+        },
+        "lowConfidence": "low confidence",
+        "evidence": "TTL {{ttl}} (initial {{initialTtl}}), window {{window}}, TCP options {{options}}",
+        "hint": "Guessed from the reply to a SYN scan (extended mode). TTL and TCP options can be changed on the device and rewritten by routers or firewalls – treat it as a hint only."
+      }
     },
     "confirm": {
       "title": "The range contains public addresses",

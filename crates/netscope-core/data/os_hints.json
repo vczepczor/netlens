@@ -1,0 +1,26 @@
+{
+  "_comment": "NetScope's own coarse OS-family hints from a SYN-ACK (initial TTL and the order of TCP options in the reply to a SYN that offers MSS, SACK, timestamps and window scaling). Written for NetScope; no data from Nmap or other fingerprint databases. First matching rule wins. A guess is always low confidence: TTLs and options can be changed and middleboxes rewrite them.",
+  "rules": [
+    {
+      "id": "windows",
+      "initialTtl": 128,
+      "family": "windows"
+    },
+    {
+      "id": "linux",
+      "initialTtl": 64,
+      "optionsPrefix": "M,S,T,N,W",
+      "family": "linux"
+    },
+    {
+      "id": "unix-like",
+      "initialTtl": 64,
+      "family": "unixLike"
+    },
+    {
+      "id": "network-device",
+      "initialTtl": 255,
+      "family": "networkDevice"
+    }
+  ]
+}

@@ -204,8 +204,18 @@ pub struct SynProbe {
     pub ip_id: u16,
 }
 
-/// Ethernet + IPv4 + TCP SYN with an MSS option (like a normal connect).
+/// Ethernet + IPv4 + TCP SYN with the options of a normal connect (MSS,
+/// SACK permitted, timestamps, window scale), so the reply shows the
+/// device's own option order (used for the OS guess).
 pub fn tcp_syn_frame(probe: &SynProbe) -> Vec<u8> {
+    let ts = probe.seq.to_be_bytes();
+    let options = [
+        2, 4, 0x05, 0xb4, // MSS 1460
+        4, 2, // SACK permitted
+        8, 10, ts[0], ts[1], ts[2], ts[3], 0, 0, 0, 0, // timestamps
+        1, // NOP
+        3, 3, 7, // window scale 7
+    ];
     let tcp = tcp_segment(
         probe.src_ip,
         probe.dst_ip,
@@ -216,7 +226,7 @@ pub fn tcp_syn_frame(probe: &SynProbe) -> Vec<u8> {
             ack: 0,
             flags: tcp_flags::SYN,
             window: 64_240,
-            options: &[2, 4, 0x05, 0xb4], // MSS 1460
+            options: &options,
         },
     );
     let ip = ipv4_packet(probe.src_ip, probe.dst_ip, probe.ip_id, PROBE_TTL, &tcp);
@@ -453,7 +463,8 @@ mod tests {
         assert!(parsed.has(tcp_flags::SYN));
         assert!(!parsed.has(tcp_flags::ACK));
         assert_eq!(parsed.ttl, PROBE_TTL);
-        assert_eq!(parsed.options, vec![2, 4, 0x05, 0xb4]);
+        assert_eq!(parsed.options.len(), 20);
+        assert_eq!(&parsed.options[..6], &[2, 4, 0x05, 0xb4, 4, 2]);
     }
 
     #[test]

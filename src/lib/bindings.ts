@@ -68,6 +68,11 @@ export const commands = {
 	lastPortScan: (options?: InvokeOptions) => __TAURI_INVOKE<PortScanResult | null>("last_port_scan", undefined, options),
 	/**  All known services of the host at `ip` (from every port scan). */
 	hostServices: (ip: string, options?: InvokeOptions) => __TAURI_INVOKE<PortService[]>("host_services", { ip }, options),
+	/**
+	 *  Coarse OS family of the host at `ip` from its latest SYN scan (always
+	 *  low confidence), if it was ever SYN-scanned.
+	 */
+	hostOsGuess: (ip: string, options?: InvokeOptions) => __TAURI_INVOKE<OsGuess | null>("host_os_guess", { ip }, options),
 	/**  All findings, most severe first; resolved ones only when asked. */
 	listFindings: (includeResolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Finding[]>("list_findings", { includeResolved }, options),
 	/**  Unresolved findings of one device. */
@@ -533,6 +538,34 @@ export type NetInterface = {
 	gateway: Gateway | null,
 	dnsServers: string[],
 	mtu: number | null,
+};
+
+/**  Operating-system family. */
+export type OsFamily = "windows" | "linux" | 
+/**
+ *  Linux, macOS, BSD, Android, iOS or embedded systems – TTL 64
+ *  without a more specific match.
+ */
+"unixLike" | 
+/**  Routers, switches, printers and similar (TTL 255). */
+"networkDevice" | "unknown";
+
+/**  The guess for one device, with the evidence it is based on. */
+export type OsGuess = {
+	family: OsFamily,
+	/**  Always `low` – shown so the UI states it. */
+	confidence: Confidence,
+	/**  Id of the matching rule, if any. */
+	rule: string | null,
+	/**  TTL as received and the inferred initial TTL. */
+	ttl: number,
+	initialTtl: number,
+	window: number,
+	/**
+	 *  TCP options of the reply, e.g. `M,S,T,N,W` (M = MSS, S = SACK
+	 *  permitted, T = timestamps, N = no-op, W = window scale, E = end).
+	 */
+	options: string,
 };
 
 /**  Progress events streamed to the UI. */

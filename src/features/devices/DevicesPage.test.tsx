@@ -20,6 +20,7 @@ vi.mock("@/lib/bindings", () => ({
     startDiscovery: vi.fn(),
     hostServices: vi.fn().mockResolvedValue([]),
     hostFindings: vi.fn().mockResolvedValue([]),
+    hostOsGuess: vi.fn().mockResolvedValue(null),
     cancelOperation: vi.fn().mockResolvedValue(true),
     getAppInfo: vi.fn(),
   },
@@ -92,6 +93,27 @@ describe("DevicesPage", () => {
     const detail = await screen.findByTestId("detail-192.168.1.1");
     expect(within(detail).getByText(/InternetGatewayDevice/)).toBeInTheDocument();
     expect(within(detail).getByRole("button", { name: /Skenovat porty/ })).toBeInTheDocument();
+    expect(within(detail).queryByTestId("device-os-192.168.1.1")).not.toBeInTheDocument();
+  });
+
+  it("shows the OS guess from a SYN scan with its evidence", async () => {
+    vi.mocked(commands.hostOsGuess).mockResolvedValue({
+      family: "windows",
+      confidence: "low",
+      rule: "windows",
+      ttl: 128,
+      initialTtl: 128,
+      window: 65535,
+      options: "M,N,W,N,N,S",
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByText("router.lan"));
+    const os = await screen.findByTestId("device-os-192.168.1.1");
+    expect(os).toHaveTextContent("Odhad systému");
+    expect(os).toHaveTextContent("Windows");
+    expect(os).toHaveTextContent("nízká jistota");
+    expect(os).toHaveTextContent("TTL 128 (výchozí 128), okno 65535, volby TCP M,N,W,N,N,S");
   });
 
   it("streams a running scan into the table", async () => {

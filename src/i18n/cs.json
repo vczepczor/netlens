@@ -380,7 +380,20 @@
       "openPorts": "Otevřené porty",
       "noPorts": "Zatím neskenováno.",
       "findings": "Otevřené nálezy: {{count}}",
-      "showFindings": "Zobrazit"
+      "showFindings": "Zobrazit",
+      "os": {
+        "label": "Odhad systému",
+        "family": {
+          "windows": "Windows",
+          "linux": "Linux",
+          "unixLike": "Linux / Unix / macOS / vestavěné zařízení",
+          "networkDevice": "Síťové zařízení (router, switch, tiskárna…)",
+          "unknown": "Neznámý"
+        },
+        "lowConfidence": "nízká jistota",
+        "evidence": "TTL {{ttl}} (výchozí {{initialTtl}}), okno {{window}}, volby TCP {{options}}",
+        "hint": "Odhad z odpovědi na SYN scan (rozšířený režim). TTL i volby TCP jde v systému změnit a routery nebo firewally je mohou přepsat – ber ho jen jako vodítko."
+      }
     },
     "confirm": {
       "title": "Rozsah obsahuje veřejné adresy",

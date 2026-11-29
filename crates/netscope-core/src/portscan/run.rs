@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::connect::{self, ConnectOptions, PortState};
 use super::model::PortService;
+use super::os_guess::{self, OsGuess};
 use super::ports::PortProfile;
 use super::probe::{self, ProbeConfig};
 use super::syn::{self, ScanTechnique, SynKey, SynOptions, SynPlan};
@@ -282,7 +283,7 @@ pub async fn scan_ports_with(
     }
 
     match run_phases(&hosts, &ports, options, syn_run, cancel, &mut emit).await {
-        Ok((services, cancelled)) => {
+        Ok((services, os_guesses, cancelled)) => {
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Saving,
                 done: 0,
@@ -290,6 +291,9 @@ pub async fn scan_ports_with(
             });
             for service in &services {
                 store.save_service(scan_id, service).await?;
+            }
+            for (ip, guess) in &os_guesses {
+                store.save_os_guess(scan_id, &ip.to_string(), guess).await?;
             }
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Evaluating,
@@ -375,10 +379,12 @@ async fn run_phases(
     syn_run: Option<SynRun>,
     cancel: &CancellationToken,
     emit: &mut (impl FnMut(PortScanEvent) + Send),
-) -> Result<(Vec<PortService>, bool), CoreError> {
+) -> Result<(Vec<PortService>, Vec<(Ipv4Addr, OsGuess)>, bool), CoreError> {
     let total = u32::try_from(hosts.len() * ports.len()).unwrap_or(u32::MAX);
     let progress_every = (total / 200).max(1);
     let mut services: Vec<PortService> = Vec::new();
+    // First SYN-ACK of every host: passive hints for the OS guess.
+    let mut os_guesses: Vec<(Ipv4Addr, OsGuess)> = Vec::new();
 
     // SYN scan for the hosts on the raw link; the rest is connect-scanned.
     let mut done_before: u32 = 0;
@@ -387,7 +393,7 @@ async fn run_phases(
         Some(run) => {
             let raw_probes =
                 u32::try_from(run.plan.raw_hosts.len() * ports.len()).unwrap_or(u32::MAX);
-            let shared = Mutex::new((&mut services, &mut *emit));
+            let shared = Mutex::new((&mut services, &mut *emit, &mut os_guesses));
             cancelled = syn::syn_scan(
                 run.link,
                 &run.info,
@@ -404,7 +410,12 @@ async fn run_phases(
                         return;
                     }
                     if let Ok(mut guard) = shared.lock() {
-                        let (services, emit) = &mut *guard;
+                        let (services, emit, guesses) = &mut *guard;
+                        if let IpAddr::V4(ip) = hit.addr.ip()
+                            && !guesses.iter().any(|(seen, _)| *seen == ip)
+                        {
+                            guesses.push((ip, os_guess::guess(hit.ttl, hit.window, &hit.options)));
+                        }
                         let service = PortService::open(
                             &hit.addr.ip().to_string(),
                             hit.addr.port(),
@@ -450,7 +461,8 @@ async fn run_phases(
         )
         .await?;
     }
-    identify_phase(services, options, cancelled, cancel, emit).await
+    let (services, cancelled) = identify_phase(services, options, cancelled, cancel, emit).await?;
+    Ok((services, os_guesses, cancelled))
 }
 
 /// TCP connect scan of `hosts` × `ports`; progress continues after
@@ -858,6 +870,10 @@ mod tests {
             Some("extended")
         );
         assert!(net.filters()[0].starts_with("arp or (tcp and dst host 192.168.1.10"));
+        // TTL 64 and only an MSS option in the reply: a Unix-like guess.
+        let os = store.os_guess("192.168.1.5").await.unwrap().unwrap();
+        assert_eq!(os.family, crate::portscan::OsFamily::UnixLike);
+        assert_eq!(os.initial_ttl, 64);
         assert!(
             !events
                 .iter()

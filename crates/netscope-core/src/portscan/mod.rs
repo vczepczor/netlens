@@ -4,6 +4,7 @@
 
 pub mod connect;
 pub mod model;
+pub mod os_guess;
 pub mod ports;
 pub mod probe;
 pub mod rules;
@@ -16,6 +17,7 @@ pub mod tls_legacy;
 
 pub use connect::{ConnectOptions, ConnectResult, PortState};
 pub use model::PortService;
+pub use os_guess::{OsFamily, OsGuess};
 pub use ports::{COMMON_PORTS, PortProfile, parse_ports};
 pub use probe::{HttpInfo, ProbeConfig, ProbeResult};
 pub use rules::{Confidence, ServiceInfo};

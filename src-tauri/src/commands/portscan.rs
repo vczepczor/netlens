@@ -97,3 +97,14 @@ pub async fn host_services(
 ) -> Result<Vec<PortService>, ErrorPayload> {
     Ok(store.host_services(&ip).await.map_err(CoreError::from)?)
 }
+
+/// Coarse OS family of the host at `ip` from its latest SYN scan (always
+/// low confidence), if it was ever SYN-scanned.
+#[tauri::command]
+#[specta::specta]
+pub async fn host_os_guess(
+    store: State<'_, Store>,
+    ip: String,
+) -> Result<Option<netscope_core::portscan::OsGuess>, ErrorPayload> {
+    Ok(store.os_guess(&ip).await.map_err(CoreError::from)?)
+}

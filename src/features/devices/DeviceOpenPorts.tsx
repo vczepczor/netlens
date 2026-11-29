@@ -1,11 +1,11 @@
-import { Radar, ShieldAlert } from "lucide-react";
+import { Cpu, Radar, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SeverityBadge } from "@/features/findings/SeverityBadge";
-import { useHostServices } from "@/lib/portscan";
+import { useHostOsGuess, useHostServices } from "@/lib/portscan";
 import { isOpen, severityRank, useHostFindings } from "@/lib/security";
 
 /** Open findings of a device with a link to the Findings screen. */
@@ -36,6 +36,30 @@ function DeviceFindings({ ip }: { ip: string }) {
   );
 }
 
+/** OS family guessed from a SYN scan reply, with its evidence and caveat. */
+function DeviceOsGuess({ ip }: { ip: string }) {
+  const { t } = useTranslation();
+  const guess = useHostOsGuess(ip).data;
+  if (!guess) return null;
+  const evidence = t("devices.detail.os.evidence", {
+    ttl: guess.ttl,
+    initialTtl: guess.initialTtl,
+    window: guess.window,
+    options: guess.options || "–",
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid={`device-os-${ip}`}>
+      <Cpu className="size-4 text-muted-foreground" />
+      <span className="font-medium">{t("devices.detail.os.label")}:</span>
+      <span>{t(`devices.detail.os.family.${guess.family}`)}</span>
+      <Badge variant="outline">{t("devices.detail.os.lowConfidence")}</Badge>
+      <span className="text-xs text-muted-foreground" title={t("devices.detail.os.hint")}>
+        {evidence}
+      </span>
+    </div>
+  );
+}
+
 /** Known open ports of a device plus a shortcut to scan it. */
 export function DeviceOpenPorts({ ip }: { ip: string }) {
   const { t } = useTranslation();
@@ -45,6 +69,7 @@ export function DeviceOpenPorts({ ip }: { ip: string }) {
   return (
     <div className="space-y-2">
       <DeviceFindings ip={ip} />
+      <DeviceOsGuess ip={ip} />
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{t("devices.detail.openPorts")}:</span>
         {services.data && services.data.length > 0 ? (
