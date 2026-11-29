@@ -512,7 +512,17 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       verified: `pnpm tauri build` on Windows produced
       `NetScope_0.1.0_x64-setup.exe` (6 MB) and `NetScope_0.1.0_x64_en-US.msi`
       (8 MB) – built only, not installed
+- [x] Step 6 – release workflow: `.github/workflows/release.yml` on a
+      `v*` tag or by hand; Windows, macOS Apple Silicon + Intel and Linux
+      via `tauri-action`; uploads to a **draft** release only (published by
+      hand); `contents: write` for the build job only; all actions pinned
+      to commit SHAs; macOS signing/notarization switched on only when the
+      Apple secrets exist, otherwise unsigned; `docs/RELEASING.md` (version
+      bump, tag, draft check, publish; how to add macOS / Windows signing;
+      updater as a follow-up)
+- [ ] First run of the release workflow on GitHub (needs the push)
 - [ ] Wi-Fi on macOS/Linux verified by CI builds only – needs a manual
       check on real hardware (macOS also needs the location permission
       prompt, which NetScope does not request yet)
-- [ ] Signing, installers, auto-update, release via GitHub Actions
+- [ ] Code signing (no certificates yet – see docs/RELEASING.md)
+- [ ] Automatic updates (tauri-plugin-updater + update signing key)
