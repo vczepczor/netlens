@@ -419,10 +419,13 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       `host_os_guess`; device detail shows "OS guess: … · low confidence"
       with the evidence and a caveat; verified: the command answers in the
       running app after the migration
-- [ ] Manual check with Npcap on real hardware (ARP sweep and SYN scan on
-      192.168.33.0/24, compare SYN vs. connect results on 192.168.33.1) and
-      "Restart as administrator" with a real UAC prompt – not possible
-      unattended (Npcap not installed, nobody to answer UAC)
+- [x] ARP sweep verified live with Npcap 1.90 (standard user, Npcap not
+      restricted to admins → extended mode without elevation): discovery of
+      192.168.33.0/24 with the sweep found 10 devices in 13 s, incl.
+      192.168.33.10 that answers ARP only; OS guesses from a SYN scan are
+      stored and shown
+- [ ] "Restart as administrator" with a real UAC prompt (Npcap here allows
+      standard users, so the button is not offered on this machine)
 
 Known limitations / follow-ups:
 
@@ -435,6 +438,22 @@ Known limitations / follow-ups:
 
 ## M8 – Polish and release
 
-- [ ] Network map (React Flow)
+Plan: (1) network map, (2) Wi-Fi model + Windows, (3) Wi-Fi macOS + Linux,
+(4) Wi-Fi screen and advice, (5) installers and metadata, (6) release
+workflow – one commit each. Code signing and auto-update are follow-ups
+(no certificates yet; updater later).
+
+- [x] Step 1 – network map: "Network map" screen (`@xyflow/react` 13,
+      MIT) built only from existing data (last discovery, interfaces,
+      security summary, last port scan) – no backend change; logical star
+      layout (gateway in the middle, devices on rings sorted by IP, this
+      computer highlighted, placeholder centre without a gateway); device
+      type guessed for the icon only (`classifyDevice`: router, printer,
+      media, phone, NAS, computer, IoT); node colour by risk level with a
+      legend; "only devices with findings" filter; detail panel (IP, MAC,
+      vendor, type, OS guess, risk, open ports, links to port scan and
+      findings); note that the switch topology is not detected; React
+      Flow's colour mode tied to the app theme (it follows the OS theme by
+      default); verified in the running app on 192.168.33.0/24
 - [ ] Wi-Fi analysis (Windows WLAN API, macOS CoreWLAN, Linux nl80211)
 - [ ] Signing, installers, auto-update, release via GitHub Actions

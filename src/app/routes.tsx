@@ -5,6 +5,7 @@ import { MyNetworkPage } from "@/features/dashboard/MyNetworkPage";
 import { DevicesPage } from "@/features/devices/DevicesPage";
 import { DiagnosticsPage } from "@/features/diagnostics/DiagnosticsPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
+import { MapPage } from "@/features/map/MapPage";
 import { HistoryPage } from "@/features/history/HistoryPage";
 import { ScanDetailPage } from "@/features/history/ScanDetailPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
@@ -18,6 +19,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, Component: MyNetworkPage },
       { path: "devices", Component: DevicesPage },
+      { path: "map", Component: MapPage },
       { path: "scan", Component: ScanPage },
       { path: "diagnostics", Component: DiagnosticsPage },
       { path: "findings", Component: FindingsPage },

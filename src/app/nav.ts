@@ -4,6 +4,7 @@ import {
   History,
   House,
   MonitorSmartphone,
+  Network,
   Radar,
   Settings,
   ShieldAlert,
@@ -16,6 +17,7 @@ export interface NavItem {
   labelKey:
     | "dashboard"
     | "devices"
+    | "map"
     | "scan"
     | "diagnostics"
     | "findings"
@@ -28,6 +30,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: "/", labelKey: "dashboard", icon: House },
   { path: "/devices", labelKey: "devices", icon: MonitorSmartphone },
+  { path: "/map", labelKey: "map", icon: Network },
   { path: "/scan", labelKey: "scan", icon: Radar },
   { path: "/diagnostics", labelKey: "diagnostics", icon: Activity },
   { path: "/findings", labelKey: "findings", icon: ShieldAlert },

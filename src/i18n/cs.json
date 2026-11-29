@@ -7,6 +7,7 @@
   "nav": {
     "dashboard": "Moje síť",
     "devices": "Zařízení",
+    "map": "Mapa sítě",
     "scan": "Skenování",
     "diagnostics": "Diagnostika",
     "findings": "Nálezy",
@@ -404,6 +405,36 @@
       "cancel": "Zrušit"
     },
     "scanPorts": "Skenovat porty"
+  },
+  "map": {
+    "title": "Mapa sítě",
+    "subtitle": "Zařízení z posledního hledání kolem brány, barva podle bezpečnostního rizika.",
+    "empty": "Zatím žádná zařízení. Nejdřív spusť hledání zařízení.",
+    "goDevices": "Přejít na Zařízení",
+    "riskyOnly": "Jen zařízení s nálezy",
+    "legend": "Legenda rizika",
+    "selectHint": "Klikni na zařízení pro podrobnosti. Kolečkem myši přibližuješ, tažením posouváš.",
+    "logicalNote": "Mapa je logická: všechna zařízení jsou nakreslená u brány. Skutečné zapojení switchů a Wi-Fi přístupových bodů NetScope nezjišťuje. Typ zařízení je jen odhad podle výrobce a služeb.",
+    "thisComputer": "Tento počítač",
+    "gateway": "Brána",
+    "network": "Síť",
+    "vendor": "Výrobce",
+    "kindLabel": "Typ (odhad)",
+    "risk": "Riziko",
+    "openPorts": "Otevřené porty",
+    "noPorts": "žádné známé (zkus sken portů)",
+    "scanPorts": "Skenovat porty",
+    "showFindings": "Zobrazit nálezy ({{count}})",
+    "kind": {
+      "router": "Router / brána",
+      "printer": "Tiskárna",
+      "media": "TV / multimédia",
+      "mobile": "Telefon nebo tablet",
+      "nas": "Síťové úložiště (NAS)",
+      "computer": "Počítač / server",
+      "iot": "Chytré zařízení (IoT)",
+      "unknown": "Neznámý"
+    }
   },
   "scan": {
     "title": "Skenování portů",

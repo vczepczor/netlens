@@ -7,6 +7,7 @@
   "nav": {
     "dashboard": "My network",
     "devices": "Devices",
+    "map": "Network map",
     "scan": "Scan",
     "diagnostics": "Diagnostics",
     "findings": "Findings",
@@ -404,6 +405,36 @@
       "cancel": "Cancel"
     },
     "scanPorts": "Scan ports"
+  },
+  "map": {
+    "title": "Network map",
+    "subtitle": "Devices from the last discovery around the gateway, coloured by security risk.",
+    "empty": "No devices yet. Run a device discovery first.",
+    "goDevices": "Go to Devices",
+    "riskyOnly": "Only devices with findings",
+    "legend": "Risk legend",
+    "selectHint": "Click a device for details. Zoom with the mouse wheel, drag to pan.",
+    "logicalNote": "The map is logical: every device is drawn next to the gateway. NetScope does not detect how switches and Wi-Fi access points are actually wired. The device type is only a guess from the vendor and services.",
+    "thisComputer": "This computer",
+    "gateway": "Gateway",
+    "network": "Network",
+    "vendor": "Vendor",
+    "kindLabel": "Type (guess)",
+    "risk": "Risk",
+    "openPorts": "Open ports",
+    "noPorts": "none known (try a port scan)",
+    "scanPorts": "Scan ports",
+    "showFindings": "Show findings ({{count}})",
+    "kind": {
+      "router": "Router / gateway",
+      "printer": "Printer",
+      "media": "TV / media",
+      "mobile": "Phone or tablet",
+      "nas": "Network storage (NAS)",
+      "computer": "Computer / server",
+      "iot": "Smart device (IoT)",
+      "unknown": "Unknown"
+    }
   },
   "scan": {
     "title": "Port scan",
