@@ -34,6 +34,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::app::set_autostart,
             commands::app::refresh_tray,
             commands::diag::list_interfaces,
+            commands::wifi::wifi_scan,
             commands::diag::start_ping,
             commands::diag::start_traceroute,
             commands::diag::dns_lookup,

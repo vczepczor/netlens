@@ -195,6 +195,13 @@
       "not_ethernet": "The interface is not Ethernet (e.g. a VPN tunnel); raw packets do not work on it.",
       "io": "Sending or receiving raw packets failed.",
       "not_on_link": "The range is not inside a network directly connected to this computer – the ARP sweep works on the local subnet only."
+    },
+    "wifi": {
+      "no_adapter": "This computer has no Wi-Fi adapter.",
+      "service_unavailable": "The operating system's Wi-Fi service is not running (on Windows \"WLAN AutoConfig\", on Linux NetworkManager / nl80211).",
+      "location_denied": "The system lists Wi-Fi networks only with the location permission. Windows: Settings → Privacy & security → Location → allow \"Let desktop apps access your location\". macOS: Settings → Privacy → Location Services → NetScope.",
+      "unsupported": "Wi-Fi analysis is not supported on this system yet.",
+      "os_error": "The Wi-Fi query failed."
     }
   },
   "myNetwork": {

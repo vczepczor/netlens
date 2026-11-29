@@ -63,6 +63,8 @@ windows = { workspace = true, features = [
     "Win32_System_Registry",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
+    # Wi-Fi analysis (Native Wifi / WLAN API).
+    "Win32_NetworkManagement_WiFi",
 ] }
 
 [dev-dependencies]

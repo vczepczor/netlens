@@ -455,5 +455,20 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       findings); note that the switch topology is not detected; React
       Flow's colour mode tied to the app theme (it follows the OS theme by
       default); verified in the running app on 192.168.33.0/24
+- [x] Step 2 – Wi-Fi model and Windows: `wifi` module (read-only: the OS
+      list of networks, optionally after asking for a fresh scan; never
+      connects or tries passwords); platforms only report raw BSS entries
+      (SSID, BSSID, frequency, RSSI, privacy bit, information elements),
+      shared code turns them into `WifiNetwork` (band and channel from the
+      frequency, 2.4/5/6 GHz; quality from RSSI; security Open / OWE / WEP
+      / WPA / WPA+WPA2 / WPA2 / WPA2+WPA3 / WPA3 and enterprise from the
+      RSN/WPA elements; ciphers; WPS; Wi-Fi 4–7 generation; the connected
+      access point); IE parser tested against truncated and hostile data;
+      Windows through the Native Wifi API (`WlanEnumInterfaces`,
+      `WlanGetNetworkBssList`, current connection, optional `WlanScan`),
+      service stopped / location permission (Windows 11 24H2+) mapped to
+      translated errors; command `wifi_scan`, CLI `wifi`; verified: this
+      PC has no Wi-Fi adapter → "no Wi-Fi adapter" (the API path itself is
+      covered by tests with sample IEs only)
 - [ ] Wi-Fi analysis (Windows WLAN API, macOS CoreWLAN, Linux nl80211)
 - [ ] Signing, installers, auto-update, release via GitHub Actions

@@ -24,6 +24,8 @@ pub mod privilege;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
+mod wifi_win;
+#[cfg(windows)]
 mod win;
 #[cfg(windows)]
 mod win_neighbors;
@@ -77,6 +79,32 @@ pub fn default_prober() -> Arc<dyn IcmpProber> {
     #[cfg(unix)]
     {
         Arc::new(unix::UnixIcmp)
+    }
+}
+
+/// The Wi-Fi implementation for the current OS.
+pub fn default_wifi_scanner() -> Arc<dyn crate::wifi::WifiScanner> {
+    #[cfg(windows)]
+    {
+        Arc::new(wifi_win::WindowsWifi)
+    }
+    #[cfg(not(windows))]
+    {
+        Arc::new(UnsupportedWifi)
+    }
+}
+
+/// Placeholder until the platform has a Wi-Fi implementation.
+#[cfg(not(windows))]
+struct UnsupportedWifi;
+
+#[cfg(not(windows))]
+impl crate::wifi::WifiScanner for UnsupportedWifi {
+    fn scan_blocking(
+        &self,
+        _refresh: bool,
+    ) -> Result<Vec<crate::wifi::RawAdapter>, crate::wifi::WifiError> {
+        Err(crate::wifi::WifiError::Unsupported)
     }
 }
 

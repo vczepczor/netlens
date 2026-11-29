@@ -9,3 +9,4 @@ pub mod portscan;
 pub mod report;
 pub mod schedules;
 pub mod security;
+pub mod wifi;

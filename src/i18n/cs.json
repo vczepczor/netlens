@@ -195,6 +195,13 @@
       "not_ethernet": "Rozhraní není ethernetové (např. VPN tunel), raw pakety na něm nefungují.",
       "io": "Odeslání nebo příjem raw paketů selhal.",
       "not_on_link": "Rozsah není v síti přímo připojené k tomuto počítači – ARP sweep funguje jen v místní podsíti."
+    },
+    "wifi": {
+      "no_adapter": "Tento počítač nemá Wi-Fi adaptér.",
+      "service_unavailable": "Služba Wi-Fi operačního systému neběží (ve Windows „Automatická konfigurace WLAN“, v Linuxu NetworkManager / nl80211).",
+      "location_denied": "Systém dovolí vypsat Wi-Fi sítě jen s povolením polohy. Ve Windows: Nastavení → Ochrana osobních údajů → Poloha → povolit „Klasickým aplikacím přístup k poloze“. V macOS: Nastavení → Soukromí → Polohové služby → NetScope.",
+      "unsupported": "Analýza Wi-Fi zatím na tomto systému není podporovaná.",
+      "os_error": "Dotaz na Wi-Fi selhal."
     }
   },
   "myNetwork": {

@@ -40,6 +40,11 @@ export const commands = {
 	refreshTray: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_tray", undefined, options),
 	/**  Network interfaces with addresses, gateway and DNS servers. */
 	listInterfaces: (options?: InvokeOptions) => __TAURI_INVOKE<NetInterface[]>("list_interfaces", undefined, options),
+	/**
+	 *  Nearby Wi-Fi networks and the current connection. `refresh` asks the OS
+	 *  for a fresh scan first (a few seconds); otherwise its cached list.
+	 */
+	wifiScan: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<WifiScan>("wifi_scan", { refresh }, options),
 	/**  Start a ping. Returns the operation id; events arrive on `on_event`. */
 	startPing: (target: string, options: PingOptions, onEvent: Channel<PingEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_ping", { target, options, onEvent }, _options),
 	/**  Start a traceroute. Returns the operation id; events arrive on `on_event`. */
@@ -210,6 +215,8 @@ export type CertificateInfo = {
 	serial: string,
 	sha256Fingerprint: string,
 };
+
+export type Cipher = "wep" | "tkip" | "ccmp" | "gcmp" | "other";
 
 export type Component = 
 /**  The network service itself (e.g. sshd). */
@@ -1040,6 +1047,79 @@ fetched: number;
 findings: number; 
 /**  Error code of the last failure (`network`, `rateLimited`, …). */
 error: string | null; cancelled: boolean } | { type: "failed"; error: ErrorPayload };
+
+/**  A Wi-Fi adapter of this computer. */
+export type WifiAdapter = {
+	name: string,
+	connection: WifiConnection | null,
+};
+
+/**  Wi-Fi frequency band. */
+export type WifiBand = 
+/**  2.4 GHz */
+"band2" | 
+/**  5 GHz */
+"band5" | 
+/**  6 GHz (Wi-Fi 6E / 7) */
+"band6";
+
+/**  The current connection of a Wi-Fi adapter. */
+export type WifiConnection = {
+	ssid: string | null,
+	bssid: string | null,
+	signalPercent: number | null,
+	/**  Link speed in Mbit/s, when the OS reports it. */
+	rxRateMbps: number | null,
+	txRateMbps: number | null,
+};
+
+/**  One access point (BSS) as seen by this computer. */
+export type WifiNetwork = {
+	/**  `None` for a hidden network. */
+	ssid: string | null,
+	/**  MAC address of the access point radio. */
+	bssid: string,
+	band: WifiBand | null,
+	channel: number | null,
+	frequencyMhz: number,
+	rssiDbm: number,
+	/**  0–100 % derived from the RSSI. */
+	signalPercent: number,
+	security: WifiSecurity,
+	/**  802.1X / EAP (company network). */
+	enterprise: boolean,
+	ciphers: Cipher[],
+	/**  WPS advertised. */
+	wps: boolean,
+	/**  "Wi-Fi 4" … "Wi-Fi 7", `None` for older or unknown. */
+	generation: string | null,
+	/**  This computer is connected to exactly this access point. */
+	connected: boolean,
+};
+
+/**  Result of one Wi-Fi scan. */
+export type WifiScan = {
+	adapters: WifiAdapter[],
+	/**  Strongest first. */
+	networks: WifiNetwork[],
+	/**  The OS was asked for a fresh scan (otherwise its cached list). */
+	refreshed: boolean,
+};
+
+/**  How a network is protected. */
+export type WifiSecurity = 
+/**  No encryption at all. */
+"open" | 
+/**  Opportunistic Wireless Encryption ("Enhanced Open"): encrypted, no password. */
+"owe" | 
+/**  WEP – broken since 2001. */
+"wep" | 
+/**  WPA (first generation, usually TKIP). */
+"wpa" | 
+/**  WPA and WPA2 side by side (mixed mode). */
+"wpaWpa2" | "wpa2" | 
+/**  WPA2 and WPA3 transition mode. */
+"wpa2Wpa3" | "wpa3" | "unknown";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

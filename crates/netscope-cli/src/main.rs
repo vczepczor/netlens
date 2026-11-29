@@ -89,6 +89,12 @@ enum Command {
     },
     /// List network interfaces, gateways and DNS servers.
     Interfaces,
+    /// Nearby Wi-Fi networks: channel, signal, security (read-only).
+    Wifi {
+        /// Ask the OS for a fresh scan first (takes a few seconds).
+        #[arg(long)]
+        refresh: bool,
+    },
     /// Ping a single host (ICMP, falls back to TCP when ICMP is unavailable).
     Ping {
         target: String,
@@ -429,6 +435,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Info => print_info(),
         Command::Privileges => print_privileges().await?,
         Command::Interfaces => print_interfaces().await?,
+        Command::Wifi { refresh } => print_wifi(refresh).await?,
         Command::Ping {
             target,
             count,
@@ -964,6 +971,39 @@ async fn print_privileges() -> anyhow::Result<()> {
         CaptureStatus::Failed { library, detail } => {
             println!("capture:  failed ({library}): {detail}");
         }
+    }
+    Ok(())
+}
+
+async fn print_wifi(refresh: bool) -> anyhow::Result<()> {
+    let scan = netscope_core::wifi::scan(platform::default_wifi_scanner(), refresh).await?;
+    for adapter in &scan.adapters {
+        match &adapter.connection {
+            Some(c) => println!(
+                "{}: connected to {} ({}, {}%)",
+                adapter.name,
+                c.ssid.as_deref().unwrap_or("<hidden>"),
+                c.bssid.as_deref().unwrap_or("?"),
+                c.signal_percent.unwrap_or(0)
+            ),
+            None => println!("{}: not connected", adapter.name),
+        }
+    }
+    let (h_ssid, h_bssid, h_ch, h_dbm, h_pct, h_sec, h_gen) =
+        ("SSID", "BSSID", "CH", "DBM", "%", "SECURITY", "GEN");
+    println!("{h_ssid:<32} {h_bssid:<17} {h_ch:>4} {h_dbm:>5} {h_pct:>5}  {h_sec:<10} {h_gen}");
+    for n in &scan.networks {
+        println!(
+            "{:<32} {:<17} {:>4} {:>5} {:>5}  {:<10} {}{}",
+            truncate(n.ssid.as_deref().unwrap_or("<hidden>"), 32),
+            n.bssid,
+            n.channel.map(|c| c.to_string()).unwrap_or_default(),
+            n.rssi_dbm,
+            n.signal_percent,
+            format!("{:?}", n.security),
+            n.generation.as_deref().unwrap_or(""),
+            if n.connected { "  *" } else { "" }
+        );
     }
     Ok(())
 }
