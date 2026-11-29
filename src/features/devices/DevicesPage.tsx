@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Info, Loader2, Play, Radar, Search, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { NativeSelect } from "@/components/NativeSelect";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,6 +26,8 @@ import {
   useLastDiscovery,
   useSuggestedTargets,
 } from "@/lib/discovery";
+import { EXTENDED_MODE_ANCHOR } from "@/lib/privilege";
+import { useAppInfo } from "@/lib/queries";
 
 const METHODS = ["ping", "arp", "mdns", "ssdp", "netbios", "reverseDns"] as const;
 type Method = (typeof METHODS)[number];
@@ -34,6 +38,7 @@ export function DevicesPage() {
   const suggestions = useSuggestedTargets();
   const last = useLastDiscovery();
   const discovery = useDiscovery();
+  const extended = useAppInfo().data?.privilegeMode === "extended";
 
   // `null` = not edited yet: follow the default suggestion.
   const [typedTarget, setTypedTarget] = useState<string | null>(null);
@@ -60,7 +65,8 @@ export function DevicesPage() {
   }, [hosts, filter]);
 
   const run = async (confirmPublic: boolean) => {
-    await discovery.run(target, options, confirmPublic);
+    // The raw ARP sweep needs extended mode; never send it otherwise.
+    await discovery.run(target, { ...options, arpSweep: extended && options.arpSweep === true }, confirmPublic);
   };
 
   // Reload the saved scan (with first/last seen times) once a run finishes.
@@ -153,6 +159,36 @@ export function DevicesPage() {
               </div>
             ))}
           </fieldset>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="method-arpSweep"
+              className="mt-0.5"
+              checked={extended && options.arpSweep === true}
+              disabled={!extended || discovery.running}
+              onCheckedChange={(v) => setOptions((o) => ({ ...o, arpSweep: v === true }))}
+            />
+            <div className="space-y-0.5">
+              <Label htmlFor="method-arpSweep" className="font-normal">
+                {t("devices.method.arpSweep")}
+                <Badge variant="outline">{t("privilegeMode.extended")}</Badge>
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {extended ? (
+                  t("devices.scan.arpSweepHint")
+                ) : (
+                  <>
+                    {t("devices.scan.arpSweepUnavailable")}{" "}
+                    <Link
+                      to={{ pathname: "/settings", hash: EXTENDED_MODE_ANCHOR }}
+                      className="text-primary underline-offset-4 hover:underline"
+                    >
+                      {t("devices.scan.extendedHow")}
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <Info className="size-3.5" />
             {t("devices.scan.methodsHint")}

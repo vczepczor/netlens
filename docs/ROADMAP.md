@@ -375,6 +375,20 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       once on cancel; `arp::resolve` (on-link targets only, optional retry
       of silent hosts, spoofed / unrelated / broadcast replies ignored);
       simulated network for tests; error codes `raw.*` in cs/en
+- [x] Step 4 – raw ARP sweep: `DiscoveryOptions.arpSweep` (default off,
+      older saved options still parse), new first phase `arpSweep`;
+      `discovery::arp_sweep::plan` accepts only ranges inside a subnet of
+      one interface (`raw.not_on_link` otherwise) and never asks this
+      computer's own address; the link is opened **before** the scan is
+      recorded, so a missing Npcap fails without a failed scan in the
+      history; ARP request to every address at the scan rate, one retry
+      for silent addresses, answers become hosts with source `arp` and MAC
+      (vendor via OUI); scans record privilege mode `extended`;
+      `DiscoveryContext.raw` (pcap, simulated network in tests); CLI
+      `discover --arp-sweep`; "ARP sweep (extended mode)" checkbox on the
+      Devices screen, disabled with a link to the explanation in standard
+      mode; verified: CLI reports the missing Npcap and an off-link range,
+      Devices screen shows the locked option
 
 ## M8 – Polish and release
 

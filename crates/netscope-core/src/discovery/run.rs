@@ -3,22 +3,25 @@
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio_util::sync::CancellationToken;
 
+use super::arp_sweep::{self, ArpSweepPlan};
 use super::sources::NameSources;
 use super::sweep::{self, SweepOptions};
 use super::{DiscoverySource, Host, HostBook, oui};
 use crate::diag::interfaces::NetInterface;
 use crate::diag::{DiagError, duration_ms};
 use crate::platform::{IcmpProber, NeighborTable};
+use crate::rawnet::arp::{self, ARP_FILTER, ArpOptions};
+use crate::rawnet::{Link, LinkOpener, PcapOpener, open_link};
 use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
 use crate::store::{ScanStatus, Store};
-use crate::{CoreError, ErrorPayload};
+use crate::{CoreError, ErrorPayload, PrivilegeMode};
 
 pub const SCAN_KIND: &str = "discovery";
 
@@ -32,6 +35,9 @@ pub struct DiscoveryOptions {
     pub ssdp: bool,
     pub netbios: bool,
     pub reverse_dns: bool,
+    /// Raw ARP request to every address (extended mode, local subnet only).
+    #[serde(default)]
+    pub arp_sweep: bool,
     pub concurrency: u32,
     pub rate_per_second: u32,
     pub timeout_ms: u32,
@@ -46,6 +52,7 @@ impl Default for DiscoveryOptions {
             ssdp: true,
             netbios: true,
             reverse_dns: true,
+            arp_sweep: false,
             concurrency: limits::DEFAULT_CONCURRENCY,
             rate_per_second: limits::DEFAULT_RATE_PER_SECOND,
             timeout_ms: limits::DEFAULT_TIMEOUT_MS,
@@ -70,6 +77,8 @@ impl DiscoveryOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum DiscoveryPhase {
+    /// Raw ARP requests (extended mode).
+    ArpSweep,
     Sweep,
     Neighbors,
     Mdns,
@@ -117,6 +126,8 @@ pub struct DiscoveryContext {
     pub interfaces: Vec<NetInterface>,
     /// Name/service sources (mDNS, SSDP, NetBIOS, reverse DNS).
     pub sources: Arc<dyn NameSources>,
+    /// Raw packet links for the ARP sweep (pcap; simulated in tests).
+    pub raw: Arc<dyn LinkOpener>,
 }
 
 impl DiscoveryContext {
@@ -139,6 +150,7 @@ impl DiscoveryContext {
             store,
             sources: Arc::new(super::NetworkSources::new(local)),
             interfaces,
+            raw: Arc::new(PcapOpener),
         })
     }
 }
@@ -173,10 +185,25 @@ pub async fn discover(
             .await?;
     }
 
+    // The ARP sweep fails before anything is recorded when the range is not
+    // on a local subnet or raw packets are unavailable.
+    let arp_link = if options.arp_sweep {
+        let plan = arp_sweep::plan(&target, &ctx.interfaces)?;
+        let link = open_link(ctx.raw.clone(), &plan.link, ARP_FILTER).await?;
+        Some((plan, link))
+    } else {
+        None
+    };
+    let mode = if arp_link.is_some() {
+        PrivilegeMode::Extended
+    } else {
+        PrivilegeMode::Standard
+    };
+
     let options_json = serde_json::to_string(options).unwrap_or_default();
     let scan_id = ctx
         .store
-        .begin_scan(SCAN_KIND, &target.to_string(), "standard", &options_json)
+        .begin_scan(SCAN_KIND, &target.to_string(), mode.as_str(), &options_json)
         .await?;
     let total = u32::try_from(target.len()).unwrap_or(u32::MAX);
     emit(DiscoveryEvent::Started {
@@ -185,7 +212,7 @@ pub async fn discover(
         total,
     });
 
-    let result = run_phases(&target, options, ctx, cancel, &mut emit).await;
+    let result = run_phases(&target, options, ctx, arp_link, cancel, &mut emit).await;
     let (book, cancelled) = match result {
         Ok(r) => r,
         Err(err) => {
@@ -239,6 +266,7 @@ async fn run_phases(
     target: &ScanTarget,
     options: &DiscoveryOptions,
     ctx: &DiscoveryContext,
+    arp_link: Option<(ArpSweepPlan, Link)>,
     cancel: &CancellationToken,
     emit: &mut (impl FnMut(DiscoveryEvent) + Send),
 ) -> Result<(HostBook, bool), CoreError> {
@@ -260,9 +288,48 @@ async fn run_phases(
         }
     }
 
-    // 1. Ping sweep.
+    // 0. Raw ARP sweep (extended mode).
     let mut cancelled = false;
-    if options.ping {
+    if let Some((plan, link)) = arp_link {
+        let shared = Mutex::new((&mut book, &mut *emit));
+        let outcome = arp::resolve(
+            link,
+            &plan.link,
+            &plan.targets,
+            ArpOptions {
+                rate_per_second: options.rate_per_second,
+                linger: Duration::from_millis(u64::from(options.timeout_ms)),
+                retry: true,
+            },
+            cancel,
+            |ip, mac| {
+                if let Ok(mut guard) = shared.lock() {
+                    let (book, emit) = &mut *guard;
+                    let host = book.entry(ip);
+                    host.add_source(DiscoverySource::Arp);
+                    host.set_mac(&mac.to_string());
+                    let host = host.clone();
+                    emit(DiscoveryEvent::Host { host });
+                }
+            },
+            |done, total| {
+                if (done % 16 == 0 || done == total)
+                    && let Ok(mut guard) = shared.lock()
+                {
+                    (guard.1)(DiscoveryEvent::Progress {
+                        phase: DiscoveryPhase::ArpSweep,
+                        done: u32::try_from(done).unwrap_or(u32::MAX),
+                        total: u32::try_from(total).unwrap_or(u32::MAX),
+                    });
+                }
+            },
+        )
+        .await?;
+        cancelled = outcome.cancelled;
+    }
+
+    // 1. Ping sweep.
+    if options.ping && !cancelled {
         let method = sweep::select_method(&ctx.prober).await?;
         let sweep_opts = SweepOptions {
             concurrency: options.concurrency,
@@ -422,6 +489,7 @@ mod tests {
             store: Store::in_memory().await.unwrap(),
             interfaces: vec![own_interface()],
             sources: Arc::new(NoSources),
+            raw: Arc::new(crate::rawnet::mock::UnavailableOpener),
         }
     }
 
@@ -574,5 +642,108 @@ mod tests {
         assert!(summary.cancelled);
         let last = ctx.store.last_scan(SCAN_KIND).await.unwrap().unwrap();
         assert_eq!(last.status, ScanStatus::Cancelled);
+    }
+
+    fn sweep_only() -> DiscoveryOptions {
+        DiscoveryOptions {
+            ping: false,
+            arp: false,
+            mdns: false,
+            ssdp: false,
+            netbios: false,
+            reverse_dns: false,
+            arp_sweep: true,
+            ..fast()
+        }
+    }
+
+    #[tokio::test]
+    async fn arp_sweep_finds_silent_hosts_in_extended_mode() {
+        use crate::rawnet::arp::tests::{arp_network, mac_of};
+
+        let net = arp_network(&["192.168.1.3", "192.168.1.6"]);
+        let ctx = DiscoveryContext {
+            raw: Arc::new(net.clone()),
+            ..context().await
+        };
+        let mut events = Vec::new();
+        let summary = discover(
+            "192.168.1.0/29",
+            &sweep_only(),
+            false,
+            &ctx,
+            &CancellationToken::new(),
+            |e| events.push(e),
+        )
+        .await
+        .unwrap();
+
+        let ips: Vec<&str> = summary.hosts.iter().map(|h| h.ip.as_str()).collect();
+        assert_eq!(ips, ["192.168.1.3", "192.168.1.4", "192.168.1.6"]);
+        let silent = &summary.hosts[0];
+        assert_eq!(silent.sources, vec![DiscoverySource::Arp]);
+        let expected_mac = mac_of("192.168.1.3".parse().unwrap()).to_string();
+        assert_eq!(silent.mac.as_deref(), Some(expected_mac.as_str()));
+        // Own address (.4) is never asked; network/broadcast neither.
+        assert_eq!(net.sent().len(), 5 + 3, "5 requests, then 3 retries");
+        assert_eq!(net.filters(), vec!["arp".to_owned()]);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            DiscoveryEvent::Progress {
+                phase: DiscoveryPhase::ArpSweep,
+                ..
+            }
+        )));
+        assert_eq!(
+            ctx.store
+                .scan_privilege_mode(summary.scan_id)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("extended")
+        );
+    }
+
+    #[tokio::test]
+    async fn arp_sweep_without_raw_packets_fails_before_the_scan_starts() {
+        let ctx = context().await;
+        let err = discover(
+            "192.168.1.0/29",
+            &sweep_only(),
+            false,
+            &ctx,
+            &CancellationToken::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "raw.unavailable");
+        assert!(ctx.store.last_scan(SCAN_KIND).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn arp_sweep_only_on_a_local_subnet() {
+        let ctx = DiscoveryContext {
+            raw: Arc::new(crate::rawnet::arp::tests::arp_network(&[])),
+            ..context().await
+        };
+        let err = discover(
+            "192.168.2.0/29",
+            &sweep_only(),
+            false,
+            &ctx,
+            &CancellationToken::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "raw.not_on_link");
+    }
+
+    #[test]
+    fn old_saved_options_without_arp_sweep_still_parse() {
+        let json = r#"{"ping":true,"arp":true,"mdns":true,"ssdp":true,"netbios":true,"reverseDns":true,"concurrency":64,"ratePerSecond":200,"timeoutMs":1000}"#;
+        let options: DiscoveryOptions = serde_json::from_str(json).unwrap();
+        assert!(!options.arp_sweep);
     }
 }

@@ -192,7 +192,8 @@
       "unavailable": "Raw packets are not available – extended mode is not active (see Settings → Extended mode).",
       "no_route": "No Ethernet or Wi-Fi interface reaches this target (e.g. it is an own address or behind a VPN).",
       "not_ethernet": "The interface is not Ethernet (e.g. a VPN tunnel); raw packets do not work on it.",
-      "io": "Sending or receiving raw packets failed."
+      "io": "Sending or receiving raw packets failed.",
+      "not_on_link": "The range is not inside a network directly connected to this computer – the ARP sweep works on the local subnet only."
     }
   },
   "myNetwork": {
@@ -319,7 +320,10 @@
       "methods": "Methods",
       "start": "Start scan",
       "cancel": "Cancel",
-      "methodsHint": "All methods are non-intrusive: they only ask, no password guessing or exploits."
+      "methodsHint": "All methods are non-intrusive: they only ask, no password guessing or exploits.",
+      "arpSweepHint": "Sends an ARP request to every address of the local subnet – also finds devices that ignore ping.",
+      "arpSweepUnavailable": "Requires extended mode.",
+      "extendedHow": "How to turn it on"
     },
     "method": {
       "ping": "Ping",
@@ -327,7 +331,8 @@
       "mdns": "mDNS",
       "ssdp": "SSDP / UPnP",
       "netbios": "NetBIOS",
-      "reverseDns": "Reverse DNS"
+      "reverseDns": "Reverse DNS",
+      "arpSweep": "ARP sweep"
     },
     "phase": {
       "sweep": "Ping sweep",
@@ -336,7 +341,8 @@
       "ssdp": "Listening for SSDP",
       "netbios": "Asking for NetBIOS names",
       "reverseDns": "Resolving names (DNS)",
-      "saving": "Saving"
+      "saving": "Saving",
+      "arpSweep": "ARP sweep (raw packets)"
     },
     "progress": "{{done}} / {{total}}",
     "lastScan": "Scan of {{target}} · {{date}} · {{count}} devices",

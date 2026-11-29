@@ -192,7 +192,8 @@
       "unavailable": "Raw pakety nejsou k dispozici – rozšířený režim není aktivní (viz Nastavení → Rozšířený režim).",
       "no_route": "K tomuto cíli nevede žádné ethernetové ani Wi-Fi rozhraní (např. jde o vlastní adresu nebo VPN).",
       "not_ethernet": "Rozhraní není ethernetové (např. VPN tunel), raw pakety na něm nefungují.",
-      "io": "Odeslání nebo příjem raw paketů selhal."
+      "io": "Odeslání nebo příjem raw paketů selhal.",
+      "not_on_link": "Rozsah není v síti přímo připojené k tomuto počítači – ARP sweep funguje jen v místní podsíti."
     }
   },
   "myNetwork": {
@@ -319,7 +320,10 @@
       "methods": "Metody",
       "start": "Spustit sken",
       "cancel": "Zrušit",
-      "methodsHint": "Všechny metody jsou neinvazivní: jen se ptají, žádné zkoušení hesel ani exploity."
+      "methodsHint": "Všechny metody jsou neinvazivní: jen se ptají, žádné zkoušení hesel ani exploity.",
+      "arpSweepHint": "Pošle ARP dotaz na každou adresu místní podsítě – najde i zařízení, která neodpovídají na ping.",
+      "arpSweepUnavailable": "Vyžaduje rozšířený režim.",
+      "extendedHow": "Jak ho zapnout"
     },
     "method": {
       "ping": "Ping",
@@ -327,7 +331,8 @@
       "mdns": "mDNS",
       "ssdp": "SSDP / UPnP",
       "netbios": "NetBIOS",
-      "reverseDns": "Reverzní DNS"
+      "reverseDns": "Reverzní DNS",
+      "arpSweep": "ARP sweep"
     },
     "phase": {
       "sweep": "Ping sweep",
@@ -336,7 +341,8 @@
       "ssdp": "Poslouchám SSDP",
       "netbios": "Ptám se na NetBIOS jména",
       "reverseDns": "Překládám názvy (DNS)",
-      "saving": "Ukládám"
+      "saving": "Ukládám",
+      "arpSweep": "ARP sweep (raw pakety)"
     },
     "progress": "{{done}} / {{total}}",
     "lastScan": "Sken {{target}} · {{date}} · {{count}} zařízení",

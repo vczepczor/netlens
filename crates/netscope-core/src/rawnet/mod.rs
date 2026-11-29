@@ -22,7 +22,7 @@ use std::net::Ipv4Addr;
 
 use thiserror::Error;
 
-pub use link::{Link, LinkOpener, PcapOpener};
+pub use link::{Link, LinkOpener, PcapOpener, open_link};
 pub use packet::MacAddr;
 pub use route::{LinkInfo, link_for_target};
 
@@ -40,6 +40,10 @@ pub enum RawError {
     NotEthernet(String),
     #[error("packet I/O failed: {0}")]
     Io(String),
+    /// ARP does not cross routers: the range must be inside a subnet of
+    /// one of this computer's interfaces.
+    #[error("{0} is not inside a network directly connected to this computer")]
+    NotOnLink(String),
 }
 
 impl RawError {
@@ -49,6 +53,7 @@ impl RawError {
             RawError::NoRoute(_) => "raw.no_route",
             RawError::NotEthernet(_) => "raw.not_ethernet",
             RawError::Io(_) => "raw.io",
+            RawError::NotOnLink(_) => "raw.not_on_link",
         }
     }
 }

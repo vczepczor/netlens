@@ -266,12 +266,16 @@ export type DiscoveryOptions = {
 	ssdp: boolean,
 	netbios: boolean,
 	reverseDns: boolean,
+	/**  Raw ARP request to every address (extended mode, local subnet only). */
+	arpSweep?: boolean,
 	concurrency: number,
 	ratePerSecond: number,
 	timeoutMs: number,
 };
 
-export type DiscoveryPhase = "sweep" | "neighbors" | "mdns" | "ssdp" | "netbios" | "reverseDns" | "saving";
+export type DiscoveryPhase = 
+/**  Raw ARP requests (extended mode). */
+"arpSweep" | "sweep" | "neighbors" | "mdns" | "ssdp" | "netbios" | "reverseDns" | "saving";
 
 /**  The last saved discovery with its hosts. */
 export type DiscoveryResult = {

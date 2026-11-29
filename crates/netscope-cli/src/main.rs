@@ -146,6 +146,11 @@ enum Command {
         no_netbios: bool,
         #[arg(long)]
         no_dns: bool,
+        /// Also send a raw ARP request to every address (extended mode:
+        /// needs Npcap / libpcap and usually administrator rights; local
+        /// subnet only).
+        #[arg(long)]
+        arp_sweep: bool,
         /// Probes started per second (1–500).
         #[arg(long, default_value_t = 200)]
         rate: u32,
@@ -469,9 +474,11 @@ async fn main() -> anyhow::Result<()> {
             no_ssdp,
             no_netbios,
             no_dns,
+            arp_sweep,
             rate,
         } => {
             let options = DiscoveryOptions {
+                arp_sweep,
                 ping: !no_ping,
                 arp: !no_arp,
                 mdns: !no_mdns,
@@ -586,6 +593,7 @@ async fn run_discover(
             &parsed,
         ))),
         interfaces,
+        raw: std::sync::Arc::new(netscope_core::rawnet::PcapOpener),
     };
 
     let mut last_phase = None;

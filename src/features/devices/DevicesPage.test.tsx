@@ -21,6 +21,7 @@ vi.mock("@/lib/bindings", () => ({
     hostServices: vi.fn().mockResolvedValue([]),
     hostFindings: vi.fn().mockResolvedValue([]),
     cancelOperation: vi.fn().mockResolvedValue(true),
+    getAppInfo: vi.fn(),
   },
 }));
 
@@ -68,6 +69,7 @@ describe("DevicesPage", () => {
     vi.mocked(commands.suggestedTargets).mockResolvedValue([
       { cidr: "192.168.1.0/24", interface: "Ethernet", address: "192.168.1.10", isDefault: true, isLocal: true },
     ]);
+    vi.mocked(commands.getAppInfo).mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "standard" });
     vi.mocked(commands.lastDiscovery).mockResolvedValue({
       scan: { id: 1, kind: "discovery", target: "192.168.1.0/24", status: "completed", startedMs: 1_700_000_000_000, finishedMs: 1_700_000_010_000 },
       hosts: [ROUTER, PHONE],
@@ -109,7 +111,7 @@ describe("DevicesPage", () => {
 
     expect(commands.startDiscovery).toHaveBeenCalledWith(
       "192.168.1.0/24",
-      expect.objectContaining({ netbios: false, ping: true }),
+      expect.objectContaining({ netbios: false, ping: true, arpSweep: false }),
       false,
       expect.anything(),
     );
@@ -149,5 +151,29 @@ describe("DevicesPage", () => {
     await user.click(run);
 
     expect(commands.startDiscovery).toHaveBeenLastCalledWith("8.8.8.0/30", expect.anything(), true, expect.anything());
+  });
+
+  it("offers the ARP sweep only in extended mode", async () => {
+    vi.mocked(commands.startDiscovery).mockResolvedValue(7);
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    const locked = await screen.findByRole("checkbox", { name: /ARP sweep/ });
+    expect(locked).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Jak ho zapnout" })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(commands.getAppInfo).mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "extended" });
+    renderPage();
+    const sweep = await screen.findByRole("checkbox", { name: /ARP sweep/ });
+    await vi.waitFor(() => expect(sweep).toBeEnabled());
+    await screen.findByDisplayValue("192.168.1.0/24");
+    await user.click(sweep);
+    await user.click(screen.getByRole("button", { name: /Spustit sken/ }));
+    expect(commands.startDiscovery).toHaveBeenCalledWith(
+      "192.168.1.0/24",
+      expect.objectContaining({ arpSweep: true }),
+      false,
+      expect.anything(),
+    );
   });
 });

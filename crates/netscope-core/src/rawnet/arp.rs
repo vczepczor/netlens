@@ -7,16 +7,15 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::Ipv4Addr;
-use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
+use super::RawError;
 use super::exchange::{ProbePlan, exchange};
 use super::link::Link;
 use super::packet::{Arp, MacAddr, arp_request, parse_arp};
 use super::route::LinkInfo;
-use super::{LinkOpener, RawError};
 
 /// BPF filter for the receiving handle.
 pub const ARP_FILTER: &str = "arp";
@@ -30,18 +29,25 @@ pub struct ArpOptions {
     pub retry: bool,
 }
 
-/// Resolve `targets` on `link`. `on_found(ip, mac)` is called once per
+/// Result of [`resolve`]; the link is handed back for further use.
+pub struct ArpOutcome {
+    pub found: HashMap<Ipv4Addr, MacAddr>,
+    pub cancelled: bool,
+    pub link: Link,
+}
+
+/// Resolve `targets` on an open `link` (its receive filter must let ARP
+/// through, see [`ARP_FILTER`]). `on_found(ip, mac)` is called once per
 /// answering address, `on_sent(n, total)` with the requests sent so far.
-/// Returns the found addresses and whether it was cancelled.
 pub async fn resolve(
-    opener: Arc<dyn LinkOpener>,
+    link: Link,
     info: &LinkInfo,
     targets: &[Ipv4Addr],
     options: ArpOptions,
     cancel: &CancellationToken,
     mut on_found: impl FnMut(Ipv4Addr, MacAddr),
     mut on_sent: impl FnMut(u64, u64),
-) -> Result<(HashMap<Ipv4Addr, MacAddr>, bool), RawError> {
+) -> Result<ArpOutcome, RawError> {
     let wanted: HashSet<Ipv4Addr> = targets
         .iter()
         .copied()
@@ -53,9 +59,12 @@ pub async fn resolve(
     }
     let mut found: HashMap<Ipv4Addr, MacAddr> = HashMap::new();
     if targets.is_empty() {
-        return Ok((found, false));
+        return Ok(ArpOutcome {
+            found,
+            cancelled: false,
+            link,
+        });
     }
-    let link = open_link(opener, info, ARP_FILTER).await?;
     let rounds = if options.retry { 2 } else { 1 };
     let total = targets.len() as u64 * rounds;
     let mut link = Some(link);
@@ -76,7 +85,9 @@ pub async fn resolve(
             .collect();
         let me = info.source_ip;
         let filter = wanted.clone();
-        let Some(current) = link.take() else { break };
+        let Some(current) = link.take() else {
+            break;
+        };
         let result = exchange(
             current,
             ProbePlan {
@@ -109,21 +120,12 @@ pub async fn resolve(
             on_sent(total, total);
         }
     }
-    Ok((found, cancelled))
-}
-
-/// Open a link off the async runtime (listing and opening pcap devices
-/// blocks for a moment).
-pub async fn open_link(
-    opener: Arc<dyn LinkOpener>,
-    info: &LinkInfo,
-    filter: &str,
-) -> Result<Link, RawError> {
-    let info = info.clone();
-    let filter = filter.to_owned();
-    tokio::task::spawn_blocking(move || opener.open(&info, &filter))
-        .await
-        .map_err(|e| RawError::Io(format!("open task failed: {e}")))?
+    let link = link.ok_or_else(|| RawError::Io("link lost".into()))?;
+    Ok(ArpOutcome {
+        found,
+        cancelled,
+        link,
+    })
 }
 
 #[cfg(test)]
@@ -133,7 +135,9 @@ pub(crate) mod tests {
     use ipnet::Ipv4Net;
 
     use super::*;
-    use crate::rawnet::mock::{MockNetwork, UnavailableOpener};
+    use std::sync::Arc;
+
+    use crate::rawnet::mock::MockNetwork;
     use crate::rawnet::packet::arp_reply;
 
     pub(crate) fn lan() -> LinkInfo {
@@ -184,8 +188,8 @@ pub(crate) mod tests {
         let net = arp_network(&["192.168.1.1", "192.168.1.50"]);
         let targets = ips(&["192.168.1.1", "192.168.1.2", "192.168.1.50"]);
         let mut events = Vec::new();
-        let (found, cancelled) = resolve(
-            Arc::new(net.clone()),
+        let outcome = resolve(
+            net.link(),
             &lan(),
             &targets,
             options(),
@@ -195,14 +199,14 @@ pub(crate) mod tests {
         )
         .await
         .unwrap();
-        assert!(!cancelled);
+        assert!(!outcome.cancelled);
+        let found = outcome.found;
         assert_eq!(found.len(), 2);
         assert_eq!(
             found[&ips(&["192.168.1.50"])[0]],
             mac_of(ips(&["192.168.1.50"])[0])
         );
         assert_eq!(events.len(), 2);
-        assert_eq!(net.filters(), vec![ARP_FILTER.to_owned()]);
     }
 
     #[tokio::test]
@@ -211,7 +215,7 @@ pub(crate) mod tests {
         let targets = ips(&["192.168.1.1", "192.168.1.2"]);
         let mut last = (0, 0);
         resolve(
-            Arc::new(net.clone()),
+            net.link(),
             &lan(),
             &targets,
             ArpOptions {
@@ -263,8 +267,8 @@ pub(crate) mod tests {
                 ),
             ]
         });
-        let (found, _) = resolve(
-            Arc::new(net.clone()),
+        let outcome = resolve(
+            net.link(),
             &me,
             &ips(&["192.168.1.5"]),
             options(),
@@ -274,7 +278,7 @@ pub(crate) mod tests {
         )
         .await
         .unwrap();
-        assert!(found.is_empty());
+        assert!(outcome.found.is_empty());
         assert_eq!(calls.load(Ordering::Relaxed), 1);
     }
 
@@ -282,7 +286,7 @@ pub(crate) mod tests {
     async fn off_link_targets_are_rejected() {
         let net = arp_network(&[]);
         let err = resolve(
-            Arc::new(net.clone()),
+            net.link(),
             &lan(),
             &ips(&["10.0.0.1"]),
             options(),
@@ -291,24 +295,9 @@ pub(crate) mod tests {
             |_, _| {},
         )
         .await
-        .unwrap_err();
+        .err()
+        .unwrap();
         assert_eq!(err.code(), "raw.no_route");
         assert!(net.sent().is_empty());
-    }
-
-    #[tokio::test]
-    async fn missing_capture_library_is_an_error() {
-        let err = resolve(
-            Arc::new(UnavailableOpener),
-            &lan(),
-            &ips(&["192.168.1.1"]),
-            options(),
-            &CancellationToken::new(),
-            |_, _| {},
-            |_, _| {},
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code(), "raw.unavailable");
     }
 }

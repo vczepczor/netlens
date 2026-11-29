@@ -2,6 +2,8 @@
 //! one only sends, one only receives (with a BPF filter) – so the two
 //! directions can run on different threads without sharing a `pcap_t`.
 
+use std::sync::Arc;
+
 use super::RawError;
 use super::route::LinkInfo;
 use crate::platform::pcap::{self, DLT_EN10MB, OpenError, PcapHandle};
@@ -89,5 +91,43 @@ struct PcapReceiver(PcapHandle);
 impl FrameReceiver for PcapReceiver {
     fn recv(&mut self) -> Result<Option<Vec<u8>>, RawError> {
         self.0.next_frame().map_err(RawError::Io)
+    }
+}
+
+/// Open a link off the async runtime (listing and opening pcap devices
+/// blocks for a moment).
+pub async fn open_link(
+    opener: Arc<dyn LinkOpener>,
+    info: &LinkInfo,
+    filter: &str,
+) -> Result<Link, RawError> {
+    let info = info.clone();
+    let filter = filter.to_owned();
+    tokio::task::spawn_blocking(move || opener.open(&info, &filter))
+        .await
+        .map_err(|e| RawError::Io(format!("open task failed: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rawnet::arp::tests::lan;
+    use crate::rawnet::mock::{MockNetwork, UnavailableOpener};
+
+    #[tokio::test]
+    async fn opens_with_the_requested_filter() {
+        let net = MockNetwork::new(|_| vec![]);
+        let opener: Arc<dyn LinkOpener> = Arc::new(net.clone());
+        assert!(open_link(opener, &lan(), "arp").await.is_ok());
+        assert_eq!(net.filters(), vec!["arp".to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn missing_capture_library_is_an_error() {
+        let err = open_link(Arc::new(UnavailableOpener), &lan(), "arp")
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(err.code(), "raw.unavailable");
     }
 }

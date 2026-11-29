@@ -17,6 +17,7 @@ export const DEFAULT_DISCOVERY_OPTIONS: DiscoveryOptions = {
   ssdp: true,
   netbios: true,
   reverseDns: true,
+  arpSweep: false,
   concurrency: 64,
   ratePerSecond: 200,
   timeoutMs: 1000,
