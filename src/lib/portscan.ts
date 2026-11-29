@@ -18,6 +18,7 @@ export const DEFAULT_PORT_SCAN_OPTIONS: PortScanOptions = {
   concurrency: 128,
   ratePerSecond: 300,
   timeoutMs: 1000,
+  technique: "connect",
 };
 
 export const LAST_PORT_SCAN_KEY = ["lastPortScan"] as const;

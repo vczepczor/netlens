@@ -51,15 +51,13 @@ pub fn link_for_target(
     if target.is_loopback() {
         return Err(RawError::NoRoute(target));
     }
-    let usable = interfaces
-        .iter()
-        .filter(|i| i.is_up && !i.is_loopback)
-        .filter_map(|i| {
-            let mac = i.mac.as_deref().and_then(MacAddr::parse)?;
-            mac.is_unicast().then_some((i, mac))
-        });
     let mut default_link = None;
-    for (iface, mac) in usable {
+    for iface in interfaces.iter().filter(|i| i.is_up && !i.is_loopback) {
+        let mac = iface
+            .mac
+            .as_deref()
+            .and_then(MacAddr::parse)
+            .filter(MacAddr::is_unicast);
         for addr in &iface.ipv4 {
             let Ok(ip) = addr.address.parse::<Ipv4Addr>() else {
                 continue;
@@ -70,6 +68,14 @@ pub fn link_for_target(
             if ip == target {
                 return Err(RawError::NoRoute(target));
             }
+            // A subnet behind a tunnel (no Ethernet address) is reached
+            // through that tunnel, never through the Ethernet gateway.
+            let Some(mac) = mac else {
+                if network.contains(&target) {
+                    return Err(RawError::NoRoute(target));
+                }
+                continue;
+            };
             let gateway = iface
                 .gateway
                 .as_ref()

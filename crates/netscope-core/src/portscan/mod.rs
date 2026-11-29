@@ -1,5 +1,6 @@
-//! TCP connect scanning, banner grabbing, service probes, TLS inspection.
-//! Every scan passes the scope guard first (see `run`).
+//! TCP connect scanning (or a SYN scan in extended mode), banner grabbing,
+//! service probes, TLS inspection. Every scan passes the scope guard first
+//! (see `run`).
 
 pub mod connect;
 pub mod model;
@@ -9,6 +10,7 @@ pub mod rules;
 pub mod run;
 pub mod smb;
 pub mod ssh;
+pub mod syn;
 pub mod tls;
 pub mod tls_legacy;
 
@@ -17,7 +19,10 @@ pub use model::PortService;
 pub use ports::{COMMON_PORTS, PortProfile, parse_ports};
 pub use probe::{HttpInfo, ProbeConfig, ProbeResult};
 pub use rules::{Confidence, ServiceInfo};
-pub use run::{PortScanEvent, PortScanOptions, PortScanPhase, PortScanSummary, scan_ports};
+pub use run::{
+    PortScanEvent, PortScanOptions, PortScanPhase, PortScanSummary, scan_ports, scan_ports_with,
+};
 pub use smb::SmbInfo;
 pub use ssh::{KexInit, SshIdent, SshInfo};
+pub use syn::ScanTechnique;
 pub use tls::{CertificateInfo, TlsInfo, TrustProblem};

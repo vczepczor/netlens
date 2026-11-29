@@ -412,7 +412,10 @@
       "identify": "Identify services (banner, HTTP, TLS)",
       "start": "Start scan",
       "cancel": "Cancel",
-      "hint": "Only ordinary TCP connections and reading the services' greetings. Nothing is ever sent to printer ports (9100, 515)."
+      "hint": "Only ordinary TCP connections and reading the services' greetings. Nothing is ever sent to printer ports (9100, 515).",
+      "syn": "SYN scan",
+      "synHint": "The SYN scan sends only the first packet of a TCP connection and never completes it – faster, and services do not log a connection. Banners and TLS are then read with a normal connection on open ports only.",
+      "extendedHow": "How to turn on extended mode"
     },
     "phase": {
       "connect": "Trying ports",
@@ -497,7 +500,8 @@
     },
     "findingsResult": "Security check: open findings {{count}}",
     "findingsNone": "Security check: no open findings",
-    "viewFindings": "Show findings"
+    "viewFindings": "Show findings",
+    "synFallback": "Addresses scanned with a normal connection instead of SYN (own address, loopback or VPN): {{count}}"
   },
   "findings": {
     "title": "Findings",

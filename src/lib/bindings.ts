@@ -569,7 +569,12 @@ export type PortProfile =
 /**  User list such as `22,80,443,8000-8100`. */
 { kind: "custom"; ports: string };
 
-export type PortScanEvent = { type: "started"; scanId: number; target: string; hosts: number; ports: number } | { type: "progress"; phase: PortScanPhase; done: number; total: number } | 
+export type PortScanEvent = { type: "started"; scanId: number; target: string; hosts: number; ports: number } | 
+/**
+ *  SYN scan requested, but these addresses were connect-scanned
+ *  (loopback, own address, VPN tunnel or another interface).
+ */
+{ type: "techniqueFallback"; hosts: number } | { type: "progress"; phase: PortScanPhase; done: number; total: number } | 
 /**  An open port was found or identified (replace by ip+port). */
 { type: "port"; service: PortService } | 
 /**  Security checks done (see the Findings screen for details). */
@@ -589,6 +594,8 @@ export type PortScanOptions = {
 	concurrency: number,
 	ratePerSecond: number,
 	timeoutMs: number,
+	/**  TCP connect (default) or SYN scan (extended mode). */
+	technique?: ScanTechnique,
 };
 
 export type PortScanPhase = "connect" | "identify" | "saving" | 
@@ -751,6 +758,13 @@ export type ScanSummary = {
 	/**  Security findings observed by the scan. */
 	findingCount: number,
 };
+
+/**  How open ports are found. */
+export type ScanTechnique = 
+/**  Normal `connect()` – works without administrator rights. */
+"connect" | 
+/**  Raw SYN packets – extended mode only. */
+"syn";
 
 /**  A stored schedule with its run state. */
 export type Schedule = {

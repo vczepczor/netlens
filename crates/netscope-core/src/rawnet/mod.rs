@@ -19,8 +19,11 @@ pub mod packet;
 pub mod route;
 
 use std::net::Ipv4Addr;
+use std::sync::Arc;
 
 use thiserror::Error;
+
+use crate::diag::interfaces::NetInterface;
 
 pub use link::{Link, LinkOpener, PcapOpener, open_link};
 pub use packet::MacAddr;
@@ -54,6 +57,34 @@ impl RawError {
             RawError::NotEthernet(_) => "raw.not_ethernet",
             RawError::Io(_) => "raw.io",
             RawError::NotOnLink(_) => "raw.not_on_link",
+        }
+    }
+}
+
+/// What a scan needs for raw packets: a link opener and this computer's
+/// interfaces. Real pcap and interfaces in the app, simulated in tests.
+#[derive(Clone)]
+pub struct RawEnv {
+    pub opener: Arc<dyn LinkOpener>,
+    /// `None` = read the system's interfaces when needed.
+    pub interfaces: Option<Vec<NetInterface>>,
+}
+
+impl RawEnv {
+    /// libpcap / Npcap and the real interfaces.
+    pub fn system() -> Self {
+        Self {
+            opener: Arc::new(PcapOpener),
+            interfaces: None,
+        }
+    }
+
+    pub async fn interfaces(&self) -> Result<Vec<NetInterface>, RawError> {
+        match &self.interfaces {
+            Some(list) => Ok(list.clone()),
+            None => tokio::task::spawn_blocking(crate::diag::interfaces::list_interfaces)
+                .await
+                .map_err(|e| RawError::Io(e.to_string())),
         }
     }
 }

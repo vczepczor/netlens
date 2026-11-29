@@ -2,6 +2,7 @@
 //! scan → identify open ports → save → security checks. Streams progress events.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use futures::stream::{self, StreamExt};
@@ -13,15 +14,17 @@ use super::connect::{self, ConnectOptions, PortState};
 use super::model::PortService;
 use super::ports::PortProfile;
 use super::probe::{self, ProbeConfig};
+use super::syn::{self, ScanTechnique, SynKey, SynOptions, SynPlan};
 use crate::diag::duration_ms;
 use crate::history::ScanCoverageRecord;
 use crate::portscan::ports::format_port_ranges;
+use crate::rawnet::{Link, LinkInfo, RawEnv, open_link};
 use crate::scope::diagnostic::check_range;
 use crate::scope::{ScanTarget, ScopeDecision, ScopeError, ScopeGuard, scan as limits};
 use crate::security::cve::{self, CveConfig};
 use crate::security::{self, EvalContext, Finding, Severity};
 use crate::store::{ScanCoverage, ScanStatus, Store};
-use crate::{CoreError, ErrorPayload};
+use crate::{CoreError, ErrorPayload, PrivilegeMode};
 
 pub const PORT_SCAN_KIND: &str = "ports";
 
@@ -40,6 +43,9 @@ pub struct PortScanOptions {
     pub concurrency: u32,
     pub rate_per_second: u32,
     pub timeout_ms: u32,
+    /// TCP connect (default) or SYN scan (extended mode).
+    #[serde(default)]
+    pub technique: ScanTechnique,
 }
 
 impl Default for PortScanOptions {
@@ -51,6 +57,7 @@ impl Default for PortScanOptions {
             concurrency: limits::DEFAULT_PORT_CONCURRENCY,
             rate_per_second: limits::DEFAULT_PORT_RATE_PER_SECOND,
             timeout_ms: limits::DEFAULT_PORT_TIMEOUT_MS,
+            technique: ScanTechnique::Connect,
         }
     }
 }
@@ -90,6 +97,10 @@ pub enum PortScanEvent {
         hosts: u32,
         ports: u32,
     },
+    /// SYN scan requested, but these addresses were connect-scanned
+    /// (loopback, own address, VPN tunnel or another interface).
+    #[serde(rename_all = "camelCase")]
+    TechniqueFallback { hosts: u32 },
     #[serde(rename_all = "camelCase")]
     Progress {
         phase: PortScanPhase,
@@ -152,13 +163,47 @@ pub async fn select_hosts(
 
 /// Validate (scope guard + limits), audit a confirmed public scan, then scan.
 /// With `cve`, identified software versions are matched against known
-/// vulnerabilities (NVD + KEV, offline cache).
+/// vulnerabilities (NVD + KEV, offline cache). A SYN scan uses the system's
+/// packet capture (see [`scan_ports_with`]).
 pub async fn scan_ports(
     target_text: &str,
     options: &PortScanOptions,
     public_confirmed: bool,
     store: &Store,
     cve: Option<&CveConfig>,
+    cancel: &CancellationToken,
+    emit: impl FnMut(PortScanEvent) + Send,
+) -> Result<PortScanSummary, CoreError> {
+    scan_ports_with(
+        target_text,
+        options,
+        public_confirmed,
+        store,
+        cve,
+        &RawEnv::system(),
+        cancel,
+        emit,
+    )
+    .await
+}
+
+/// Everything a SYN scan prepared before the scan is recorded.
+struct SynRun {
+    plan: SynPlan,
+    info: LinkInfo,
+    link: Link,
+    key: SynKey,
+}
+
+/// [`scan_ports`] with an explicit raw-packet environment (tests).
+#[allow(clippy::too_many_arguments)]
+pub async fn scan_ports_with(
+    target_text: &str,
+    options: &PortScanOptions,
+    public_confirmed: bool,
+    store: &Store,
+    cve: Option<&CveConfig>,
+    raw: &RawEnv,
     cancel: &CancellationToken,
     mut emit: impl FnMut(PortScanEvent) + Send,
 ) -> Result<PortScanSummary, CoreError> {
@@ -185,12 +230,42 @@ pub async fn scan_ports(
             .await?;
     }
 
+    // SYN scan: choose the link and open it before anything is recorded,
+    // so a missing Npcap fails without a failed scan in the history.
+    let mut fallback = 0;
+    let syn_run = if options.technique == ScanTechnique::Syn {
+        let interfaces = raw.interfaces().await?;
+        let plan = syn::plan(&hosts, &interfaces);
+        fallback = plan.fallback_hosts.len();
+        match plan.link.clone() {
+            Some(info) => {
+                let key = SynKey::new();
+                let filter = syn::capture_filter(&info, key.source_port());
+                let link = open_link(raw.opener.clone(), &info, &filter).await?;
+                Some(SynRun {
+                    plan,
+                    info,
+                    link,
+                    key,
+                })
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let mode = if syn_run.is_some() {
+        PrivilegeMode::Extended
+    } else {
+        PrivilegeMode::Standard
+    };
+
     let options_json = serde_json::to_string(options).unwrap_or_default();
     let scan_id = store
         .begin_scan(
             PORT_SCAN_KIND,
             &target.to_string(),
-            "standard",
+            mode.as_str(),
             &options_json,
         )
         .await?;
@@ -200,8 +275,13 @@ pub async fn scan_ports(
         hosts: u32::try_from(hosts.len()).unwrap_or(u32::MAX),
         ports: u32::try_from(ports.len()).unwrap_or(u32::MAX),
     });
+    if fallback > 0 {
+        emit(PortScanEvent::TechniqueFallback {
+            hosts: u32::try_from(fallback).unwrap_or(u32::MAX),
+        });
+    }
 
-    match run_phases(&hosts, &ports, options, cancel, &mut emit).await {
+    match run_phases(&hosts, &ports, options, syn_run, cancel, &mut emit).await {
         Ok((services, cancelled)) => {
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Saving,
@@ -292,10 +372,101 @@ async fn run_phases(
     hosts: &[Ipv4Addr],
     ports: &[u16],
     options: &PortScanOptions,
+    syn_run: Option<SynRun>,
     cancel: &CancellationToken,
     emit: &mut (impl FnMut(PortScanEvent) + Send),
 ) -> Result<(Vec<PortService>, bool), CoreError> {
     let total = u32::try_from(hosts.len() * ports.len()).unwrap_or(u32::MAX);
+    let progress_every = (total / 200).max(1);
+    let mut services: Vec<PortService> = Vec::new();
+
+    // SYN scan for the hosts on the raw link; the rest is connect-scanned.
+    let mut done_before: u32 = 0;
+    let mut cancelled = false;
+    let connect_hosts: Vec<Ipv4Addr> = match syn_run {
+        Some(run) => {
+            let raw_probes =
+                u32::try_from(run.plan.raw_hosts.len() * ports.len()).unwrap_or(u32::MAX);
+            let shared = Mutex::new((&mut services, &mut *emit));
+            cancelled = syn::syn_scan(
+                run.link,
+                &run.info,
+                &run.key,
+                &run.plan.raw_hosts,
+                ports,
+                SynOptions {
+                    rate_per_second: options.rate_per_second,
+                    timeout: Duration::from_millis(u64::from(options.timeout_ms)),
+                },
+                cancel,
+                |hit| {
+                    if hit.state != PortState::Open {
+                        return;
+                    }
+                    if let Ok(mut guard) = shared.lock() {
+                        let (services, emit) = &mut *guard;
+                        let service = PortService::open(
+                            &hit.addr.ip().to_string(),
+                            hit.addr.port(),
+                            duration_ms(hit.rtt),
+                        );
+                        emit(PortScanEvent::Port {
+                            service: Box::new(service.clone()),
+                        });
+                        services.push(service);
+                    }
+                },
+                |done| {
+                    let done = u32::try_from(done).unwrap_or(u32::MAX);
+                    if (done % progress_every == 0 || done == raw_probes)
+                        && let Ok(mut guard) = shared.lock()
+                    {
+                        (guard.1)(PortScanEvent::Progress {
+                            phase: PortScanPhase::Connect,
+                            done,
+                            total,
+                        });
+                    }
+                },
+            )
+            .await?;
+            done_before = raw_probes;
+            run.plan.fallback_hosts
+        }
+        None => hosts.to_vec(),
+    };
+
+    if !cancelled && !connect_hosts.is_empty() {
+        cancelled = connect_phase(
+            &connect_hosts,
+            ports,
+            options,
+            done_before,
+            total,
+            progress_every,
+            &mut services,
+            cancel,
+            emit,
+        )
+        .await?;
+    }
+    identify_phase(services, options, cancelled, cancel, emit).await
+}
+
+/// TCP connect scan of `hosts` × `ports`; progress continues after
+/// `done_before` probes of an earlier SYN phase.
+#[allow(clippy::too_many_arguments)]
+async fn connect_phase(
+    hosts: &[Ipv4Addr],
+    ports: &[u16],
+    options: &PortScanOptions,
+    done_before: u32,
+    total: u32,
+    progress_every: u32,
+    services: &mut Vec<PortService>,
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<bool, CoreError> {
     // Port-major order spreads the load over hosts instead of hammering one.
     // Built from an index over owned copies: nested borrowing closures here
     // would make the future fail the `Send` check (higher-ranked lifetimes).
@@ -311,8 +482,6 @@ async fn run_phases(
         timeout: Duration::from_millis(u64::from(options.timeout_ms)),
     };
 
-    let mut services: Vec<PortService> = Vec::new();
-    let progress_every = (total / 200).max(1);
     let cancelled = connect::connect_scan(targets, connect_opts, cancel, |result, done| {
         if result.state == PortState::Open {
             let service = PortService::open(
@@ -325,7 +494,7 @@ async fn run_phases(
             });
             services.push(service);
         }
-        let done = u32::try_from(done).unwrap_or(u32::MAX);
+        let done = done_before.saturating_add(u32::try_from(done).unwrap_or(u32::MAX));
         if done % progress_every == 0 || done == total {
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Connect,
@@ -335,7 +504,18 @@ async fn run_phases(
         }
     })
     .await?;
+    Ok(cancelled)
+}
 
+/// Read banners, HTTP and TLS on the open ports (unless cancelled), then
+/// sort the services by address and port.
+async fn identify_phase(
+    mut services: Vec<PortService>,
+    options: &PortScanOptions,
+    cancelled: bool,
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<(Vec<PortService>, bool), CoreError> {
     let mut cancelled = cancelled;
     if options.identify && !cancelled && !services.is_empty() {
         let total = u32::try_from(services.len()).unwrap_or(u32::MAX);
@@ -415,6 +595,7 @@ mod tests {
             concurrency: 32,
             rate_per_second: 1_000,
             timeout_ms: 1_000,
+            technique: ScanTechnique::Connect,
         }
     }
 
@@ -624,5 +805,137 @@ mod tests {
         assert!(summary.cancelled);
         let last = store.last_scan(PORT_SCAN_KIND).await.unwrap().unwrap();
         assert_eq!(last.status, ScanStatus::Cancelled);
+    }
+
+    fn syn_env(net: crate::rawnet::mock::MockNetwork) -> RawEnv {
+        use crate::rawnet::route::tests::iface;
+        RawEnv {
+            opener: std::sync::Arc::new(net),
+            interfaces: Some(vec![iface(
+                "Ethernet",
+                "192.168.1.10",
+                24,
+                Some("02:00:00:00:00:10"),
+                Some("192.168.1.1"),
+            )]),
+        }
+    }
+
+    fn syn_options(ports: &str) -> PortScanOptions {
+        PortScanOptions {
+            identify: false,
+            technique: ScanTechnique::Syn,
+            timeout_ms: 200,
+            ..options(ports.to_owned())
+        }
+    }
+
+    #[tokio::test]
+    async fn syn_scan_finds_open_ports_and_records_extended_mode() {
+        let net = crate::portscan::syn::tests::lan_network(&["192.168.1.5"], &[22, 443], &[], 64);
+        let store = Store::in_memory().await.unwrap();
+        let mut events = Vec::new();
+        let summary = scan_ports_with(
+            "192.168.1.5",
+            &syn_options("22,80,443"),
+            false,
+            &store,
+            None,
+            &syn_env(net.clone()),
+            &CancellationToken::new(),
+            |e| events.push(e),
+        )
+        .await
+        .unwrap();
+        let ports: Vec<u16> = summary.services.iter().map(|s| s.port).collect();
+        assert_eq!(ports, [22, 443]);
+        assert_eq!(
+            store
+                .scan_privilege_mode(summary.scan_id)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("extended")
+        );
+        assert!(net.filters()[0].starts_with("arp or (tcp and dst host 192.168.1.10"));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, PortScanEvent::TechniqueFallback { .. }))
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            PortScanEvent::Progress {
+                phase: PortScanPhase::Connect,
+                done: 3,
+                total: 3
+            }
+        )));
+    }
+
+    #[tokio::test]
+    async fn syn_scan_falls_back_to_connect_for_loopback() {
+        let port = ssh_server().await;
+        let net = crate::portscan::syn::tests::lan_network(&[], &[], &[], 64);
+        let store = Store::in_memory().await.unwrap();
+        let mut events = Vec::new();
+        let summary = scan_ports_with(
+            "127.0.0.1",
+            &syn_options(&port.to_string()),
+            false,
+            &store,
+            None,
+            &syn_env(net.clone()),
+            &CancellationToken::new(),
+            |e| events.push(e),
+        )
+        .await
+        .unwrap();
+        assert_eq!(summary.services.len(), 1);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, PortScanEvent::TechniqueFallback { hosts: 1 }))
+        );
+        // Nothing raw was needed: no link opened, standard mode recorded.
+        assert!(net.filters().is_empty());
+        assert_eq!(
+            store
+                .scan_privilege_mode(summary.scan_id)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("standard")
+        );
+    }
+
+    #[tokio::test]
+    async fn syn_scan_without_raw_packets_fails_before_the_scan_starts() {
+        let store = Store::in_memory().await.unwrap();
+        let env = RawEnv {
+            opener: std::sync::Arc::new(crate::rawnet::mock::UnavailableOpener),
+            ..syn_env(crate::rawnet::mock::MockNetwork::new(|_| vec![]))
+        };
+        let err = scan_ports_with(
+            "192.168.1.5",
+            &syn_options("22"),
+            false,
+            &store,
+            None,
+            &env,
+            &CancellationToken::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "raw.unavailable");
+        assert!(store.last_scan(PORT_SCAN_KIND).await.unwrap().is_none());
+    }
+
+    #[test]
+    fn old_saved_options_default_to_connect() {
+        let json = r#"{"profile":{"kind":"common"},"knownHostsOnly":true,"identify":true,"concurrency":100,"ratePerSecond":300,"timeoutMs":1500}"#;
+        let options: PortScanOptions = serde_json::from_str(json).unwrap();
+        assert_eq!(options.technique, ScanTechnique::Connect);
     }
 }

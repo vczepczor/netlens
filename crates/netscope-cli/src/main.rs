@@ -181,6 +181,10 @@ enum Command {
         /// An NVD API key can be given in the NVD_API_KEY environment variable.
         #[arg(long)]
         offline: bool,
+        /// SYN scan instead of TCP connect (extended mode: needs Npcap /
+        /// libpcap and usually administrator rights).
+        #[arg(long)]
+        syn: bool,
     },
 }
 
@@ -539,6 +543,7 @@ async fn main() -> anyhow::Result<()> {
             db,
             rate,
             offline,
+            syn,
         } => {
             let profile = match (ports, profile) {
                 (Some(ports), _) => PortProfile::Custom { ports },
@@ -550,6 +555,11 @@ async fn main() -> anyhow::Result<()> {
                 known_hosts_only: !all_hosts,
                 identify: !no_identify,
                 rate_per_second: rate,
+                technique: if syn {
+                    netscope_core::portscan::ScanTechnique::Syn
+                } else {
+                    netscope_core::portscan::ScanTechnique::Connect
+                },
                 ..Default::default()
             };
             let cve = CveConfig {
@@ -688,6 +698,11 @@ async fn run_ports(
                 ..
             } => {
                 println!("Scanning {target}: {hosts} host(s) x {ports} port(s)…");
+            }
+            PortScanEvent::TechniqueFallback { hosts } => {
+                eprintln!(
+                    "{hosts} address(es) cannot be SYN-scanned (own address, loopback, VPN); using TCP connect for them"
+                );
             }
             PortScanEvent::Progress {
                 phase: PortScanPhase::Vulnerabilities,

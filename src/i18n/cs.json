@@ -412,7 +412,10 @@
       "identify": "Rozpoznat služby (banner, HTTP, TLS)",
       "start": "Spustit sken",
       "cancel": "Zrušit",
-      "hint": "Jen běžná TCP spojení a čtení úvodních zpráv služeb. Na tiskárnové porty (9100, 515) se nikdy nic neposílá."
+      "hint": "Jen běžná TCP spojení a čtení úvodních zpráv služeb. Na tiskárnové porty (9100, 515) se nikdy nic neposílá.",
+      "syn": "SYN scan",
+      "synHint": "SYN scan posílá jen první paket TCP spojení a spojení nikdy nedokončí – je rychlejší a služby nic nezaznamenají. Bannery a TLS se pak čtou běžným připojením jen u otevřených portů.",
+      "extendedHow": "Jak zapnout rozšířený režim"
     },
     "phase": {
       "connect": "Zkouším porty",
@@ -497,7 +500,8 @@
     },
     "findingsResult": "Bezpečnostní kontrola: otevřené nálezy {{count}}",
     "findingsNone": "Bezpečnostní kontrola: žádné otevřené nálezy",
-    "viewFindings": "Zobrazit nálezy"
+    "viewFindings": "Zobrazit nálezy",
+    "synFallback": "Adresy skenované běžným připojením místo SYN (vlastní adresa, loopback nebo VPN): {{count}}"
   },
   "findings": {
     "title": "Nálezy",

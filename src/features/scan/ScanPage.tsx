@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { NativeSelect } from "@/components/NativeSelect";
 import { PublicConfirmDialog } from "@/components/PublicConfirmDialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,6 +26,8 @@ import {
   useLastPortScan,
   usePortScan,
 } from "@/lib/portscan";
+import { EXTENDED_MODE_ANCHOR } from "@/lib/privilege";
+import { useAppInfo } from "@/lib/queries";
 import { invalidateSecurity } from "@/lib/security";
 
 type ProfileKind = PortProfile["kind"];
@@ -43,6 +46,8 @@ export function ScanPage() {
   const [customPorts, setCustomPorts] = useState("");
   const [knownHostsOnly, setKnownHostsOnly] = useState(true);
   const [identify, setIdentify] = useState(true);
+  const [syn, setSyn] = useState(false);
+  const extended = useAppInfo().data?.privilegeMode === "extended";
   const [dismissedError, setDismissedError] = useState<unknown>(null);
 
   const target = typedTarget ?? suggestions.data?.[0]?.cidr ?? "";
@@ -50,6 +55,7 @@ export function ScanPage() {
   const started = events.find((e) => e.type === "started");
   const finished = events.find((e) => e.type === "finished");
   const failed = events.find((e) => e.type === "failed");
+  const fallback = events.find((e) => e.type === "techniqueFallback");
   const findings = events.find((e) => e.type === "findings");
   const progress = latestPortProgress(events);
 
@@ -77,7 +83,9 @@ export function ScanPage() {
   const run = (confirmPublic: boolean) => {
     const profile: PortProfile =
       profileKind === "custom" ? { kind: "custom", ports: customPorts } : { kind: profileKind };
-    void scan.run(target, { ...DEFAULT_PORT_SCAN_OPTIONS, profile, knownHostsOnly, identify }, confirmPublic);
+    // The SYN scan needs extended mode; never request it otherwise.
+    const technique = extended && syn ? "syn" : "connect";
+    void scan.run(target, { ...DEFAULT_PORT_SCAN_OPTIONS, profile, knownHostsOnly, identify, technique }, confirmPublic);
   };
 
   const submit = (e: FormEvent) => {
@@ -166,10 +174,30 @@ export function ScanPage() {
                 {t("scan.form.identify")}
               </Label>
             </div>
+            <div className="flex items-center gap-2" title={t("scan.form.synHint")}>
+              <Checkbox
+                id="syn-scan"
+                checked={extended && syn}
+                disabled={!extended || scan.running}
+                onCheckedChange={(v) => setSyn(v === true)}
+              />
+              <Label htmlFor="syn-scan" className="font-normal">
+                {t("scan.form.syn")}
+                <Badge variant="outline">{t("privilegeMode.extended")}</Badge>
+              </Label>
+              {!extended && (
+                <Link
+                  to={{ pathname: "/settings", hash: EXTENDED_MODE_ANCHOR }}
+                  className="text-xs text-primary underline-offset-4 hover:underline"
+                >
+                  {t("scan.form.extendedHow")}
+                </Link>
+              )}
+            </div>
           </div>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <Info className="size-3.5 shrink-0" />
-            {t("scan.form.hint")}
+            {t(extended && syn ? "scan.form.synHint" : "scan.form.hint")}
           </p>
 
           {scan.running && progress && (
@@ -199,6 +227,9 @@ export function ScanPage() {
 
           {scan.startError != null && !needsPublicConfirmation(scan.startError) && <ErrorAlert error={scan.startError} />}
           {failed?.type === "failed" && <ErrorAlert error={failed.error} />}
+          {fallback?.type === "techniqueFallback" && (
+            <p className="text-sm text-muted-foreground">{t("scan.synFallback", { count: fallback.hosts })}</p>
+          )}
           {finished?.type === "finished" && finished.cancelled && (
             <p className="text-sm text-muted-foreground">{t("scan.cancelled")}</p>
           )}

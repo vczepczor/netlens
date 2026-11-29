@@ -20,6 +20,7 @@ vi.mock("@/lib/bindings", () => ({
     lastPortScan: vi.fn(),
     startPortScan: vi.fn(),
     cancelOperation: vi.fn().mockResolvedValue(true),
+    getAppInfo: vi.fn(),
   },
 }));
 
@@ -82,6 +83,7 @@ describe("ScanPage", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     await i18n.changeLanguage("cs");
+    vi.mocked(commands.getAppInfo).mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "standard" });
     vi.mocked(commands.suggestedTargets).mockResolvedValue([
       { cidr: "192.168.1.0/24", interface: "Ethernet", address: "192.168.1.10", isDefault: true, isLocal: true },
     ]);
@@ -142,7 +144,11 @@ describe("ScanPage", () => {
 
     expect(commands.startPortScan).toHaveBeenCalledWith(
       "192.168.1.20",
-      expect.objectContaining({ profile: { kind: "custom", ports: "22,8000-8010" }, knownHostsOnly: true }),
+      expect.objectContaining({
+        profile: { kind: "custom", ports: "22,8000-8010" },
+        knownHostsOnly: true,
+        technique: "connect",
+      }),
       false,
       expect.anything(),
     );
@@ -157,5 +163,37 @@ describe("ScanPage", () => {
 
     await user.click(screen.getByRole("button", { name: /Zrušit/ }));
     expect(commands.cancelOperation).toHaveBeenCalledWith(4);
+  });
+
+  it("offers the SYN scan only in extended mode and reports connect fallbacks", async () => {
+    let channel: FakeChannel<PortScanEvent> | undefined;
+    vi.mocked(commands.startPortScan).mockImplementation(async (_t, _o, _c, ch) => {
+      channel = ch as unknown as FakeChannel<PortScanEvent>;
+      return 8;
+    });
+    const user = userEvent.setup();
+    const { unmount } = renderPage("/scan?target=192.168.1.0/24");
+    expect(await screen.findByRole("checkbox", { name: /SYN scan/ })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Jak zapnout rozšířený režim" })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(commands.getAppInfo).mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "extended" });
+    renderPage("/scan?target=192.168.1.0/24");
+    const syn = await screen.findByRole("checkbox", { name: /SYN scan/ });
+    await vi.waitFor(() => expect(syn).toBeEnabled());
+    await user.click(syn);
+    expect(screen.getByText(/posílá jen první paket TCP spojení/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Spustit sken/ }));
+    expect(commands.startPortScan).toHaveBeenCalledWith(
+      "192.168.1.0/24",
+      expect.objectContaining({ technique: "syn" }),
+      false,
+      expect.anything(),
+    );
+    act(() => {
+      channel?.emit({ type: "started", scanId: 9, target: "192.168.1.0/24", hosts: 3, ports: 150 });
+      channel?.emit({ type: "techniqueFallback", hosts: 1 });
+    });
+    expect(await screen.findByText(/místo SYN .*: 1/)).toBeInTheDocument();
   });
 });

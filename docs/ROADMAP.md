@@ -389,6 +389,24 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       Devices screen, disabled with a link to the explanation in standard
       mode; verified: CLI reports the missing Npcap and an off-link range,
       Devices screen shows the locked option
+- [x] Step 5 – SYN scan: `PortScanOptions.technique` (`connect` default,
+      `syn`; older saved options still parse); `portscan::syn` sends only
+      the SYN, SYN-ACK = open, RST = closed, silence = filtered after one
+      retry; the sequence number is a keyed per-scan hash of address and
+      port ("cookie") and only replies acknowledging exactly that number
+      count (spoofed / stray packets ignored); one random source port per
+      scan and a BPF filter `arp or (tcp and dst host <me> and dst port
+      <port>)`; next-hop MACs (target or gateway) resolved with ARP on the
+      same link, hosts that do not answer ARP count as done; the OS answers
+      SYN-ACKs with RST, no connection is ever completed; loopback, own
+      addresses and tunnel subnets (interfaces without a MAC) are
+      connect-scanned instead (`techniqueFallback` event); identification
+      (banners, TLS, …) is unchanged; link opened before the scan is
+      recorded, privilege mode `extended` stored; scheduled scans stay on
+      TCP connect; CLI `ports --syn`; "SYN scan (extended mode)" checkbox
+      on the Scan screen with an explanation and the fallback note;
+      verified: CLI reports the missing Npcap, loopback falls back to
+      connect, the Scan screen shows the locked option
 
 ## M8 – Polish and release
 
