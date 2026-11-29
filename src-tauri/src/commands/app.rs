@@ -22,6 +22,29 @@ pub async fn get_privilege_status(
     privilege_status(&state, refresh).await
 }
 
+/// Start NetScope again as administrator (Windows UAC prompt) and quit
+/// this instance once the user agreed. Running scans stop with it.
+#[tauri::command]
+#[specta::specta]
+pub async fn restart_elevated(app: tauri::AppHandle) -> Result<(), ErrorPayload> {
+    use netscope_core::CoreError;
+    use netscope_core::platform::elevate;
+
+    let current: Vec<String> = std::env::args().skip(1).collect();
+    let args = elevate::relaunch_args(&current, std::process::id());
+    // The UAC prompt blocks until it is answered.
+    tauri::async_runtime::spawn_blocking(move || elevate::relaunch_elevated(&args))
+        .await
+        .map_err(|e| {
+            ErrorPayload::from(CoreError::from(elevate::ElevateError::Failed(
+                e.to_string(),
+            )))
+        })?
+        .map_err(|e| ErrorPayload::from(CoreError::from(e)))?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Cached privilege probe. Two concurrent first calls may both probe; that
 /// is harmless and avoids holding a lock across the blocking probe.
 async fn privilege_status(

@@ -93,7 +93,7 @@
       "detail": "Details: {{detail}}",
       "hint": {
         "windowsNpcap": "Install Npcap (free for personal use). Its license does not allow NetScope to bundle it. After installing, click Check again.",
-        "windowsPermission": "Npcap is installed but allows capturing for administrators only. Run NetScope as administrator (right-click the shortcut → Run as administrator).",
+        "windowsPermission": "Npcap is installed but allows capturing for administrators only. Run NetScope as administrator – with the button below or by right-clicking the shortcut → Run as administrator.",
         "linuxLibrary": "Install libpcap with your package manager, e.g. sudo apt install libpcap0.8 or sudo dnf install libpcap. Then click Check again.",
         "linuxPermission": "Allow the program to use raw packets without running the whole app as root, then start NetScope again:",
         "macosLibrary": "The system libpcap library was not found. Check your macOS installation.",
@@ -103,7 +103,17 @@
       },
       "openNpcap": "Download Npcap from npcap.com",
       "recheck": "Check again",
-      "checking": "Checking…"
+      "checking": "Checking…",
+      "restart": {
+        "button": "Restart as administrator",
+        "title": "Restart NetScope as administrator?",
+        "description": "NetScope closes and starts again with administrator rights. Windows asks for permission first.",
+        "scans": "Scans that are running now will stop.",
+        "otherAccount": "If you enter a different administrator account in the Windows prompt, NetScope uses that account's history and settings.",
+        "cancel": "Cancel",
+        "confirm": "Restart",
+        "waiting": "Waiting for Windows…"
+      }
     }
   },
   "languages": {
@@ -173,7 +183,10 @@
       "open": "The file could not be opened."
     },
     "privilege": {
-      "check_failed": "The privilege status could not be determined."
+      "check_failed": "The privilege status could not be determined.",
+      "elevation_cancelled": "Starting as administrator was cancelled.",
+      "elevation_failed": "NetScope could not be started as administrator.",
+      "elevation_unsupported": "Restarting as administrator is not supported on this system."
     }
   },
   "myNetwork": {

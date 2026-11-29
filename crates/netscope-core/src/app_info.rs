@@ -5,6 +5,7 @@
 use serde::Serialize;
 use specta::Type;
 
+use crate::platform::elevate::can_relaunch_elevated;
 use crate::platform::pcap::{CaptureStatus, capture_status};
 use crate::platform::privilege::is_elevated;
 
@@ -88,8 +89,7 @@ pub fn privilege_status() -> PrivilegeStatus {
         mode: mode_for(&capture),
         elevated,
         capture,
-        // Relaunching elevated arrives in the next step (Windows only).
-        can_restart_elevated: false,
+        can_restart_elevated: can_relaunch_elevated(elevated),
         os: std::env::consts::OS.to_owned(),
         executable,
     }

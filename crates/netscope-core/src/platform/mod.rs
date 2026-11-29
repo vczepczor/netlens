@@ -15,6 +15,7 @@ use crate::diag::DiagError;
 
 // Packet building/parsing is used by the socket implementation on unix; on
 // Windows the OS API parses replies, so there it is only exercised by tests.
+pub mod elevate;
 #[cfg_attr(not(unix), allow(dead_code))]
 mod icmp_packet;
 pub mod neighbors;

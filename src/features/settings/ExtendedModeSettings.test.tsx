@@ -7,13 +7,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExtendedModeSettings } from "@/features/settings/ExtendedModeSettings";
 import i18n from "@/i18n";
 import { commands, type PrivilegeStatus } from "@/lib/bindings";
-import { hintKey } from "@/lib/privilege";
+import { canOfferRestart, hintKey } from "@/lib/privilege";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/bindings", () => ({
   commands: {
     getPrivilegeStatus: vi.fn(),
     getAppInfo: vi.fn(),
+    restartElevated: vi.fn(),
   },
 }));
 
@@ -86,5 +87,43 @@ describe("ExtendedModeSettings", () => {
     expect(hintKey("macos", { state: "libraryMissing", detail: "" })).toBe("macosLibrary");
     expect(hintKey("linux", { state: "noInterface", library: "libpcap" })).toBe("noInterface");
     expect(hintKey("linux", AVAILABLE.capture)).toBeNull();
+  });
+});
+
+describe("restart as administrator", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+    vi.mocked(commands.getPrivilegeStatus).mockReset();
+  });
+
+  it("asks for confirmation and shows a cancelled UAC prompt as an error", async () => {
+    vi.mocked(commands.getPrivilegeStatus).mockResolvedValue({
+      ...MISSING,
+      canRestartElevated: true,
+      capture: { state: "permissionDenied", library: "Npcap version 1.80", detail: "" },
+    });
+    vi.mocked(commands.restartElevated).mockRejectedValue({
+      code: "privilege.elevation_cancelled",
+      message: "the administrator prompt was cancelled",
+    });
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(await screen.findByRole("button", { name: "Restart as administrator" }));
+    expect(screen.getByText("Scans that are running now will stop.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Restart" }));
+    expect(await screen.findByText("Starting as administrator was cancelled.")).toBeInTheDocument();
+    expect(commands.restartElevated).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not offered without Npcap or when already elevated", () => {
+    expect(canOfferRestart({ ...MISSING, canRestartElevated: true })).toBe(false);
+    expect(canOfferRestart({ ...AVAILABLE, canRestartElevated: false })).toBe(false);
+    expect(
+      canOfferRestart({
+        ...MISSING,
+        canRestartElevated: true,
+        capture: { state: "permissionDenied", library: "Npcap", detail: "" },
+      }),
+    ).toBe(true);
   });
 });

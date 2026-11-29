@@ -17,6 +17,11 @@ export const commands = {
 	 */
 	getPrivilegeStatus: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PrivilegeStatus>("get_privilege_status", { refresh }, options),
 	/**
+	 *  Start NetScope again as administrator (Windows UAC prompt) and quit
+	 *  this instance once the user agreed. Running scans stop with it.
+	 */
+	restartElevated: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_elevated", undefined, options),
+	/**
 	 *  Show a sample notification, so the user can check that the OS allows
 	 *  NetScope's alerts (Focus Assist, notification settings).
 	 */

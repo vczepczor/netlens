@@ -93,7 +93,7 @@
       "detail": "Podrobnosti: {{detail}}",
       "hint": {
         "windowsNpcap": "Nainstalujte Npcap (pro osobní použití zdarma). NetScope ho kvůli licenci nesmí přibalit. Po instalaci klikněte na Zkontrolovat znovu.",
-        "windowsPermission": "Npcap je nainstalovaný, ale zachytávání dovoluje jen správcům. Spusťte NetScope jako správce (pravým tlačítkem na zástupce → Spustit jako správce).",
+        "windowsPermission": "Npcap je nainstalovaný, ale zachytávání dovoluje jen správcům. Spusťte NetScope jako správce – tlačítkem níže nebo pravým tlačítkem na zástupce → Spustit jako správce.",
         "linuxLibrary": "Nainstalujte libpcap správcem balíčků, např. sudo apt install libpcap0.8 nebo sudo dnf install libpcap. Pak klikněte na Zkontrolovat znovu.",
         "linuxPermission": "Povolte programu raw pakety bez spouštění celé aplikace jako root a pak NetScope spusťte znovu:",
         "macosLibrary": "Systémová knihovna libpcap nebyla nalezena. Zkontrolujte instalaci macOS.",
@@ -103,7 +103,17 @@
       },
       "openNpcap": "Stáhnout Npcap z npcap.com",
       "recheck": "Zkontrolovat znovu",
-      "checking": "Kontroluji…"
+      "checking": "Kontroluji…",
+      "restart": {
+        "button": "Restartovat jako správce",
+        "title": "Restartovat NetScope jako správce?",
+        "description": "NetScope se zavře a spustí znovu s právy správce. Windows se nejdřív zeptá na povolení.",
+        "scans": "Právě běžící skeny se přeruší.",
+        "otherAccount": "Pokud v dialogu Windows zadáte jiný účet správce, NetScope použije jeho historii a nastavení.",
+        "cancel": "Zrušit",
+        "confirm": "Restartovat",
+        "waiting": "Čekám na Windows…"
+      }
     }
   },
   "languages": {
@@ -173,7 +183,10 @@
       "open": "Soubor se nepodařilo otevřít."
     },
     "privilege": {
-      "check_failed": "Stav oprávnění se nepodařilo zjistit."
+      "check_failed": "Stav oprávnění se nepodařilo zjistit.",
+      "elevation_cancelled": "Spuštění jako správce bylo zrušeno.",
+      "elevation_failed": "NetScope se nepodařilo spustit jako správce.",
+      "elevation_unsupported": "Restart jako správce není na tomto systému podporován."
     }
   },
   "myNetwork": {

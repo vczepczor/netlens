@@ -58,6 +58,11 @@ windows = { workspace = true, features = [
     "Win32_Security",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    # "Restart as administrator" (ShellExecuteExW "runas"); the struct
+    # needs the registry types.
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [dev-dependencies]

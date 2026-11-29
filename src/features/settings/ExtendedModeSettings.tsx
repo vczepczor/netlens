@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { RefreshCw, ShieldPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 
@@ -8,8 +8,9 @@ import { ExternalLink } from "@/components/ExternalLink";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { RestartElevatedDialog } from "@/features/settings/RestartElevatedDialog";
 import type { PrivilegeStatus } from "@/lib/bindings";
-import { EXTENDED_MODE_ANCHOR, hintKey } from "@/lib/privilege";
+import { EXTENDED_MODE_ANCHOR, canOfferRestart, hintKey } from "@/lib/privilege";
 import { usePrivilegeStatus, useRecheckPrivileges } from "@/lib/queries";
 
 const NPCAP_URL = "https://npcap.com/#download";
@@ -21,6 +22,7 @@ export function ExtendedModeSettings() {
   const recheck = useRecheckPrivileges();
   const cardRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
+  const [confirmRestart, setConfirmRestart] = useState(false);
 
   // The header badge opens Settings at this card.
   useEffect(() => {
@@ -48,10 +50,19 @@ export function ExtendedModeSettings() {
         {data && <StatusRows status={data} />}
         {data && !active && <Instructions status={data} />}
         {(status.error ?? recheck.error) != null && <ErrorAlert error={status.error ?? recheck.error} />}
-        <Button variant="outline" size="sm" disabled={recheck.isPending} onClick={() => recheck.mutate()}>
-          <RefreshCw className={recheck.isPending ? "animate-spin" : undefined} />
-          {t(recheck.isPending ? "settings.extendedMode.checking" : "settings.extendedMode.recheck")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {data && canOfferRestart(data) && (
+            <Button size="sm" onClick={() => setConfirmRestart(true)}>
+              <ShieldPlus />
+              {t("settings.extendedMode.restart.button")}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" disabled={recheck.isPending} onClick={() => recheck.mutate()}>
+            <RefreshCw className={recheck.isPending ? "animate-spin" : undefined} />
+            {t(recheck.isPending ? "settings.extendedMode.checking" : "settings.extendedMode.recheck")}
+          </Button>
+        </div>
+        <RestartElevatedDialog open={confirmRestart} onClose={() => setConfirmRestart(false)} />
       </CardContent>
     </Card>
   );

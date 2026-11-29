@@ -28,6 +28,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::app::get_app_info,
             commands::app::get_privilege_status,
+            commands::app::restart_elevated,
             commands::app::send_test_notification,
             commands::app::get_autostart,
             commands::app::set_autostart,
@@ -83,6 +84,16 @@ fn export_bindings(builder: &Builder<tauri::Wry>) -> Result<(), specta_typescrip
 
 /// Start the desktop application (desktop-only; NetScope has no mobile target).
 pub fn run() -> Result<(), tauri::Error> {
+    // Started by "Restart as administrator": let the old instance exit
+    // first, or the single-instance plugin below would hand over to it.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pid) = netscope_core::platform::elevate::wait_for_pid_arg(&args) {
+        netscope_core::platform::elevate::wait_for_process_exit(
+            pid,
+            netscope_core::platform::elevate::WAIT_FOR_PREVIOUS,
+        );
+    }
+
     let specta = specta_builder();
 
     // Keep the frontend types in sync on every debug start.

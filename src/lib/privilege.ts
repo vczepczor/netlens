@@ -1,4 +1,4 @@
-import type { CaptureStatus } from "@/lib/bindings";
+import type { CaptureStatus, PrivilegeStatus } from "@/lib/bindings";
 
 /** Anchor of the extended mode card in Settings (the header badge links to it). */
 export const EXTENDED_MODE_ANCHOR = "extended-mode";
@@ -28,4 +28,13 @@ export function hintKey(os: string, capture: CaptureStatus): HintKey | null {
     case "failed":
       return "failed";
   }
+}
+
+/**
+ * Offer "Restart as administrator" when it can help: Windows, not elevated
+ * yet, not in extended mode, and Npcap is installed (without Npcap,
+ * administrator rights alone do not enable raw packets).
+ */
+export function canOfferRestart(status: PrivilegeStatus): boolean {
+  return status.canRestartElevated && status.mode !== "extended" && status.capture.state !== "libraryMissing";
 }

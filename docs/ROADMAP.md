@@ -352,6 +352,16 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       per-OS instructions (Npcap download link, `setcap` on Linux, `sudo` /
       ChmodBPF on macOS); verified in the running app (Npcap not installed
       → "Npcap není nainstalován" with the download link)
+- [x] Step 2 – restart as administrator (Windows): `platform::elevate`
+      starts the program again through `ShellExecuteExW("runas")` with
+      `--wait-for-pid <old pid>` (own Windows argument quoting); the new
+      instance waits for the old one to exit **before** the single-instance
+      plugin starts (otherwise it would hand over to the old one and quit);
+      a cancelled UAC prompt is a translated error; command
+      `restart_elevated` (UAC on a blocking thread, then `app.exit`);
+      "Restart as administrator" button with a confirmation (running scans
+      stop, another admin account means other app data), offered only when
+      it helps (Windows, not elevated, Npcap installed)
 
 ## M8 – Polish and release
 
