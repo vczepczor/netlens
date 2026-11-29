@@ -187,6 +187,12 @@
       "elevation_cancelled": "Spuštění jako správce bylo zrušeno.",
       "elevation_failed": "NetScope se nepodařilo spustit jako správce.",
       "elevation_unsupported": "Restart jako správce není na tomto systému podporován."
+    },
+    "raw": {
+      "unavailable": "Raw pakety nejsou k dispozici – rozšířený režim není aktivní (viz Nastavení → Rozšířený režim).",
+      "no_route": "K tomuto cíli nevede žádné ethernetové ani Wi-Fi rozhraní (např. jde o vlastní adresu nebo VPN).",
+      "not_ethernet": "Rozhraní není ethernetové (např. VPN tunel), raw pakety na něm nefungují.",
+      "io": "Odeslání nebo příjem raw paketů selhal."
     }
   },
   "myNetwork": {

@@ -13,7 +13,7 @@ use std::net::Ipv4Addr;
 use serde::Serialize;
 use specta::Type;
 
-pub use api::{OpenError, PcapApi, PcapDevice, PcapHandle};
+pub use api::{DLT_EN10MB, OpenError, PcapApi, PcapDevice, PcapHandle, load as load_library};
 
 use crate::diag::interfaces::{NetInterface, list_interfaces};
 

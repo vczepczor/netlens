@@ -362,6 +362,19 @@ administrator, (3) raw packet layer, (4) raw ARP sweep, (5) SYN scan,
       "Restart as administrator" button with a confirmation (running scans
       stop, another admin account means other app data), offered only when
       it helps (Windows, not elevated, Npcap installed)
+- [x] Step 3 – raw packet layer (`rawnet`): own Ethernet II / ARP /
+      IPv4 / TCP builders and parsers with checksums (bounds-checked, every
+      truncated prefix and hostile header length tested, one VLAN tag
+      skipped, fragments ignored); routing (`link_for_target`: interface
+      whose subnet contains the target, else the default gateway; loopback,
+      own addresses and interfaces without a MAC such as VPN tunnels are
+      rejected); links through pcap with separate send and receive handles
+      (BPF filter on the receiver, Ethernet only); `exchange` sends probes
+      at a fixed rate on one blocking thread while another collects
+      replies, streams progress, lingers for late answers and stops at
+      once on cancel; `arp::resolve` (on-link targets only, optional retry
+      of silent hosts, spoofed / unrelated / broadcast replies ignored);
+      simulated network for tests; error codes `raw.*` in cs/en
 
 ## M8 – Polish and release
 

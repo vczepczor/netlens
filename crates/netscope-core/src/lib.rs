@@ -16,6 +16,7 @@ pub mod discovery;
 pub mod history;
 pub mod platform;
 pub mod portscan;
+pub mod rawnet;
 pub mod report;
 pub mod scheduler;
 pub mod security;

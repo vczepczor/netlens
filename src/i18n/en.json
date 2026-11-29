@@ -187,6 +187,12 @@
       "elevation_cancelled": "Starting as administrator was cancelled.",
       "elevation_failed": "NetScope could not be started as administrator.",
       "elevation_unsupported": "Restarting as administrator is not supported on this system."
+    },
+    "raw": {
+      "unavailable": "Raw packets are not available – extended mode is not active (see Settings → Extended mode).",
+      "no_route": "No Ethernet or Wi-Fi interface reaches this target (e.g. it is an own address or behind a VPN).",
+      "not_ethernet": "The interface is not Ethernet (e.g. a VPN tunnel); raw packets do not work on it.",
+      "io": "Sending or receiving raw packets failed."
     }
   },
   "myNetwork": {

@@ -11,6 +11,7 @@ use thiserror::Error;
 use crate::diag::DiagError;
 use crate::history::HistoryError;
 use crate::platform::elevate::ElevateError;
+use crate::rawnet::RawError;
 use crate::report::ReportError;
 use crate::scheduler::SchedulerError;
 use crate::scope::ScopeError;
@@ -36,6 +37,8 @@ pub enum CoreError {
     Report(#[from] ReportError),
     #[error(transparent)]
     Elevate(#[from] ElevateError),
+    #[error(transparent)]
+    Raw(#[from] RawError),
 }
 
 impl CoreError {
@@ -50,6 +53,7 @@ impl CoreError {
             CoreError::Scheduler(err) => err.code(),
             CoreError::Report(err) => err.code(),
             CoreError::Elevate(err) => err.code(),
+            CoreError::Raw(err) => err.code(),
         }
     }
 }

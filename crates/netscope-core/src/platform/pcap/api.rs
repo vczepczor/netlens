@@ -50,6 +50,46 @@ type FnSetInt = unsafe extern "C" fn(*mut RawPcap, c_int) -> c_int;
 type FnActivate = unsafe extern "C" fn(*mut RawPcap) -> c_int;
 type FnGetErr = unsafe extern "C" fn(*mut RawPcap) -> *const c_char;
 type FnClose = unsafe extern "C" fn(*mut RawPcap);
+type FnDatalink = unsafe extern "C" fn(*mut RawPcap) -> c_int;
+type FnSendPacket = unsafe extern "C" fn(*mut RawPcap, *const u8, c_int) -> c_int;
+type FnNextEx = unsafe extern "C" fn(*mut RawPcap, *mut *mut PktHeader, *mut *const u8) -> c_int;
+type FnCompile =
+    unsafe extern "C" fn(*mut RawPcap, *mut BpfProgram, *const c_char, c_int, c_uint) -> c_int;
+type FnSetFilter = unsafe extern "C" fn(*mut RawPcap, *mut BpfProgram) -> c_int;
+type FnFreeCode = unsafe extern "C" fn(*mut BpfProgram);
+
+/// `struct timeval` as used in `pcap_pkthdr`: two 32-bit longs on Windows,
+/// the platform `timeval` elsewhere.
+#[cfg(windows)]
+#[repr(C)]
+#[allow(dead_code)] // layout only
+struct TimeVal {
+    sec: i32,
+    usec: i32,
+}
+#[cfg(unix)]
+type TimeVal = libc::timeval;
+
+/// `struct pcap_pkthdr`.
+#[repr(C)]
+#[allow(dead_code)] // `ts` and `len` exist for the layout only
+pub struct PktHeader {
+    ts: TimeVal,
+    caplen: u32,
+    len: u32,
+}
+
+/// `struct bpf_program`.
+#[repr(C)]
+pub struct BpfProgram {
+    bf_len: c_uint,
+    bf_insns: *mut c_void,
+}
+
+/// `PCAP_NETMASK_UNKNOWN`.
+const NETMASK_UNKNOWN: c_uint = 0xffff_ffff;
+/// `DLT_EN10MB`: Ethernet (and Wi-Fi adapters in Ethernet emulation).
+pub const DLT_EN10MB: i32 = 1;
 
 /// Resolved libpcap functions. The `Library` is kept alive for as long as
 /// the function pointers exist (the struct is never dropped while shared).
@@ -66,6 +106,12 @@ pub struct PcapApi {
     activate: FnActivate,
     geterr: FnGetErr,
     close: FnClose,
+    datalink: FnDatalink,
+    sendpacket: FnSendPacket,
+    next_ex: FnNextEx,
+    compile: FnCompile,
+    setfilter: FnSetFilter,
+    freecode: FnFreeCode,
 }
 
 /// A capture device as libpcap lists it.
@@ -176,6 +222,12 @@ impl PcapApi {
                 activate: sym(&library, "pcap_activate")?,
                 geterr: sym(&library, "pcap_geterr")?,
                 close: sym(&library, "pcap_close")?,
+                datalink: sym(&library, "pcap_datalink")?,
+                sendpacket: sym(&library, "pcap_sendpacket")?,
+                next_ex: sym(&library, "pcap_next_ex")?,
+                compile: sym(&library, "pcap_compile")?,
+                setfilter: sym(&library, "pcap_setfilter")?,
+                freecode: sym(&library, "pcap_freecode")?,
                 _library: library,
             })
         }
@@ -293,6 +345,72 @@ impl PcapHandle {
     fn last_error(&self) -> String {
         // SAFETY: valid handle; returns a NUL-terminated buffer it owns.
         unsafe { cstr((self.api.geterr)(self.raw)) }
+    }
+
+    /// Link-layer type (`DLT_*`), see [`DLT_EN10MB`].
+    pub fn datalink(&self) -> i32 {
+        // SAFETY: activated handle.
+        unsafe { (self.api.datalink)(self.raw) }
+    }
+
+    /// Only deliver packets matching a BPF filter expression (tcpdump syntax).
+    pub fn set_filter(&mut self, expression: &str) -> Result<(), String> {
+        let expr = CString::new(expression).map_err(|_| "filter contains NUL".to_owned())?;
+        let mut program = BpfProgram {
+            bf_len: 0,
+            bf_insns: std::ptr::null_mut(),
+        };
+        // SAFETY: activated handle, valid C string and program struct.
+        if unsafe { (self.api.compile)(self.raw, &mut program, expr.as_ptr(), 1, NETMASK_UNKNOWN) }
+            != 0
+        {
+            return Err(self.last_error());
+        }
+        // SAFETY: `program` was filled by pcap_compile and is freed once.
+        let result = unsafe { (self.api.setfilter)(self.raw, &mut program) };
+        // SAFETY: frees the code compiled above exactly once.
+        unsafe { (self.api.freecode)(&mut program) };
+        if result != 0 {
+            return Err(self.last_error());
+        }
+        Ok(())
+    }
+
+    /// Send one complete link-layer frame.
+    pub fn send(&mut self, frame: &[u8]) -> Result<(), String> {
+        let len = c_int::try_from(frame.len()).map_err(|_| "frame too large".to_owned())?;
+        // SAFETY: the buffer is valid for `len` bytes during the call.
+        if unsafe { (self.api.sendpacket)(self.raw, frame.as_ptr(), len) } != 0 {
+            return Err(self.last_error());
+        }
+        Ok(())
+    }
+
+    /// Next captured frame, or `None` when the read timeout of the handle
+    /// expired without a packet.
+    pub fn next_frame(&mut self) -> Result<Option<Vec<u8>>, String> {
+        let mut header: *mut PktHeader = std::ptr::null_mut();
+        let mut data: *const u8 = std::ptr::null();
+        // SAFETY: valid out-pointers; the returned buffers stay valid until
+        // the next call, and we copy them right away.
+        match unsafe { (self.api.next_ex)(self.raw, &mut header, &mut data) } {
+            1 => {
+                // SAFETY: on success both pointers are set by libpcap.
+                let Some(header) = (unsafe { header.as_ref() }) else {
+                    return Ok(None);
+                };
+                if data.is_null() {
+                    return Ok(None);
+                }
+                let len = header.caplen as usize;
+                // SAFETY: libpcap guarantees `caplen` readable bytes at `data`.
+                Ok(Some(
+                    unsafe { std::slice::from_raw_parts(data, len) }.to_vec(),
+                ))
+            }
+            0 => Ok(None),
+            _ => Err(self.last_error()),
+        }
     }
 }
 
