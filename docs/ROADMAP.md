@@ -496,6 +496,22 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       missing adapter is a neutral note, other errors translated;
       verified in the running app (no adapter on this PC) and with sample
       data in tests
+- [x] Step 5 – installers and metadata: own app icon (`src-tauri/icons/
+      app-icon.svg` → `pnpm tauri icon`, replaces the Tauri logo); bundle
+      metadata (publisher, copyright, licence, homepage, category, short /
+      long description); Windows NSIS per-user installer (no admin rights)
+      in English and Czech with own Czech texts for Tauri's installer
+      messages (`src-tauri/nsis/Czech.nsh`, UTF-8 without BOM – Tauri adds
+      one) and MSI; macOS minimum 11.0 (CoreWLAN), Info.plist from step 3;
+      Linux deb (section `net`), rpm, AppImage; version only in the
+      workspace `Cargo.toml` (removed from tauri.conf.json, test
+      `version_has_one_source` also checks package.json); repository URL
+      fixed to the real repo; bindings export compiled in debug/test only
+      (no release warnings); README: installation, unsigned-build warnings
+      (SmartScreen, Gatekeeper), Npcap, Windows 24H2 location permission;
+      verified: `pnpm tauri build` on Windows produced
+      `NetScope_0.1.0_x64-setup.exe` (6 MB) and `NetScope_0.1.0_x64_en-US.msi`
+      (8 MB) – built only, not installed
 - [ ] Wi-Fi on macOS/Linux verified by CI builds only – needs a manual
       check on real hardware (macOS also needs the location permission
       prompt, which NetScope does not request yet)

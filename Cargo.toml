@@ -11,7 +11,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["NetScope contributors"]
-repository = "https://github.com/VaclavCzepczor/NetScope"
+repository = "https://github.com/vczepczor/netlens"
 # Minimum supported Rust. Resolver v3 picks dependency versions compatible with
 # this. Raised to 1.94 for sqlx 0.9 (Tauri 2.12 itself needs 1.90).
 rust-version = "1.94"

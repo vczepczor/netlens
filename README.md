@@ -4,20 +4,50 @@ Cross-platform desktop network scanner for diagnostics and security checks —
 for home users, small-business IT admins and security enthusiasts.
 Built with [Tauri 2](https://tauri.app), Rust and React.
 
-> **Status:** in development – diagnostics, device discovery, port scanning,
-> security checks, history and reports work (milestones M0–M6); extended mode
-> and the first release are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** first release in preparation – diagnostics, device discovery,
+> port scanning, security checks, history, reports, extended mode, network map
+> and Wi-Fi analysis work (milestones M0–M8). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## What it will do
+## What it does
 
-- **Device discovery** – ping sweep, ARP cache, mDNS, SSDP/UPnP, NetBIOS, MAC vendor lookup.
-- **Ports & services** – TCP connect scan, banner grabbing, service/version detection, TLS certificate info.
+- **Device discovery** – ping sweep, ARP cache, mDNS, SSDP/UPnP, NetBIOS, MAC vendor lookup;
+  raw ARP sweep in extended mode.
+- **Ports & services** – TCP connect scan (SYN scan in extended mode), banner grabbing,
+  service/version detection, TLS certificate info, coarse OS guess.
+- **Network map** – logical map of the local network coloured by risk.
+- **Wi-Fi analysis** – nearby networks, channel usage, security of your network and advice
+  (read-only: never connects or tries passwords).
 - **Diagnostics** – interfaces & gateway, ping, traceroute, DNS lookup, latency/packet loss.
 - **Security checks** – risky exposed services, weak TLS, expired/self-signed certificates,
   known CVEs (NVD + CISA KEV), risk score and remediation advice.
 - **History & reports** – SQLite scan history, scan diffs, notifications, scheduled scans,
   HTML/PDF/JSON/CSV export.
 - UI in **Czech and English**.
+
+## Installation
+
+Download the installer for your system from the
+[GitHub releases](https://github.com/vczepczor/netlens/releases):
+
+| System | File |
+|---|---|
+| Windows 10/11 | `NetScope_<version>_x64-setup.exe` (recommended, no administrator rights needed) or `.msi` |
+| macOS 11+ | `NetScope_<version>_aarch64.dmg` (Apple Silicon) or `_x64.dmg` (Intel) |
+| Linux | `.AppImage`, `.deb` (Debian/Ubuntu) or `.rpm` (Fedora/openSUSE) |
+
+**The installers are not code-signed yet** (signing certificates cost money; see
+[docs/RELEASING.md](docs/RELEASING.md)). Your system will warn you:
+
+- **Windows SmartScreen** – "Windows protected your PC": click *More info* → *Run anyway*.
+- **macOS Gatekeeper** – "cannot be opened because the developer cannot be verified":
+  right-click the app → *Open*, or allow it in *System Settings → Privacy & Security*.
+- **Linux AppImage** – make it executable first: `chmod +x NetScope_*.AppImage`.
+
+Only install builds from the releases page of this repository.
+
+**Extended mode** (SYN scan, raw ARP sweep) is optional: on Windows install
+[Npcap](https://npcap.com) yourself (it cannot be bundled); on Linux/macOS libpcap is
+part of the system, see *Settings → Extended mode* in the app.
 
 ## Ethics and legal boundaries
 
@@ -102,6 +132,8 @@ times out but the device works, try the TCP method.
   needs no administrator rights.
 - **macOS:** reading the Wi-Fi SSID requires location permission; scanning the local
   network requires the "Local Network" permission.
+- **Windows 11 24H2+:** listing Wi-Fi networks requires *Settings → Privacy & security →
+  Location → Let desktop apps access your location*.
 - **Linux:** unprivileged ICMP depends on `net.ipv4.ping_group_range`; when it is not
   allowed, NetScope falls back to TCP ping.
 
