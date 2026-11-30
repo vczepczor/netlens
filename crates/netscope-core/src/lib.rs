@@ -21,4 +21,5 @@ pub mod report;
 pub mod scheduler;
 pub mod security;
 pub mod store;
+pub mod update;
 pub mod wifi;

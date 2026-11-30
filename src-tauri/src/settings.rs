@@ -54,6 +54,52 @@ pub fn language<R: Runtime>(app: &AppHandle<R>) -> String {
         .unwrap_or_else(|| "cs".to_owned())
 }
 
+/// Check for updates automatically (default: yes). Written by the frontend.
+const KEY_AUTO_UPDATE: &str = "autoUpdateCheck";
+/// Unix seconds of the last automatic update check. Written by the backend.
+const KEY_UPDATE_LAST_CHECK: &str = "updateLastCheck";
+/// Version the user was last notified about (one notification per version).
+const KEY_UPDATE_NOTIFIED: &str = "updateNotifiedVersion";
+
+/// Whether automatic update checks are on (default: yes).
+pub fn auto_update_check<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_AUTO_UPDATE))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
+}
+
+/// Unix seconds of the last automatic update check.
+pub fn update_last_check<R: Runtime>(app: &AppHandle<R>) -> Option<i64> {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_UPDATE_LAST_CHECK))
+        .and_then(|v| v.as_i64())
+}
+
+/// Version the user was last notified about.
+pub fn update_notified_version<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_UPDATE_NOTIFIED))
+        .and_then(|v| v.as_str().map(str::to_owned))
+}
+
+/// Remember an automatic update check (and the version notified about).
+pub fn record_update_check<R: Runtime>(app: &AppHandle<R>, now_secs: i64, notified: Option<&str>) {
+    let Ok(store) = app.store(SETTINGS_FILE) else {
+        return;
+    };
+    store.set(KEY_UPDATE_LAST_CHECK, now_secs);
+    if let Some(version) = notified {
+        store.set(KEY_UPDATE_NOTIFIED, version);
+    }
+    if let Err(err) = store.save() {
+        eprintln!("failed to save update check time: {err}");
+    }
+}
+
 /// Keep running in the tray when the window is closed (default: yes).
 pub fn hide_on_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.store(SETTINGS_FILE)

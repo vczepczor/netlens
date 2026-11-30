@@ -148,11 +148,23 @@ export const commands = {
 	 *  nothing was saved yet.
 	 */
 	revealLastReport: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("reveal_last_report", undefined, options),
+	/**  Ask the update server whether a newer published release exists. */
+	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateStatus>("update_check", undefined, options),
+	/**  The update found by the last check (no network request). */
+	updatePending: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo | null>("update_pending", undefined, options),
+	/**  Number of running scans and diagnostics an update restart would stop. */
+	updateRunningOperations: (options?: InvokeOptions) => __TAURI_INVOKE<number>("update_running_operations", undefined, options),
+	/**
+	 *  Download, verify and install the pending update, then restart.
+	 *  On Windows the installer closes NetScope itself.
+	 */
+	updateInstall: (onProgress: Channel<UpdateProgress>, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_install", { onProgress }, options),
 };
 
 /** Events */
 export const events = {
 	scheduleRunEvent: makeEvent<ScheduleRunEvent, ScheduleRunEvent>("schedule-run-event"),
+	updateAvailableEvent: makeEvent<UpdateAvailableEvent, UpdateAvailableEvent>("update-available-event"),
 };
 
 /* Types */
@@ -1029,6 +1041,43 @@ export type TrustProblem =
 "unknownIssuer" | "expired" | "notYetValid" | 
 /**  Valid, but not for the name/IP we connected to. */
 "nameMismatch" | "revoked" | "other";
+
+/**  Sent to the frontend when a background check found a newer version. */
+export type UpdateAvailableEvent = {
+	info: UpdateInfo,
+};
+
+/**  A newer release announced by the update server. */
+export type UpdateInfo = {
+	/**  Version running now. */
+	current: string,
+	/**  Version of the update. */
+	version: string,
+	/**  Publish date as Unix milliseconds, when announced. */
+	dateMs: number | null,
+	/**  Release notes as plain text (see [`sanitize_notes`]). */
+	notes: string,
+};
+
+/**  Download progress streamed to the UI while installing. */
+export type UpdateProgress = 
+/**  Download started; `total` bytes when the server sent the size. */
+{ event: "started"; total: number | null } | 
+/**  Bytes downloaded so far. */
+{ event: "progress"; downloaded: number | null } | 
+/**  Download verified; the installer runs and NetScope restarts. */
+{ event: "installing" };
+
+/**  Result of an update check. */
+export type UpdateStatus = 
+/**  Development build: updates are switched off. */
+{ state: "disabled"; current: string } | 
+/**  No newer published release. */
+{ state: "upToDate"; current: string } | 
+/**  A newer release can be installed. */
+{
+	state: "available",
+} & UpdateInfo;
 
 /**  How fresh the offline vulnerability data is (for the UI). */
 export type VulnDataStatus = {

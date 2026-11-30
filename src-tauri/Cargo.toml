@@ -26,6 +26,8 @@ tauri = { version = "2", features = ["tray-icon"] }
 netscope-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Timer of the daily background update check.
+tokio = { workspace = true }
 
 # Typed IPC: generates src/lib/bindings.ts from Rust commands/types.
 specta = { workspace = true }
@@ -47,9 +49,11 @@ tauri-plugin-fs = "2"
 # in src/lib.rs — release builds never use it.
 tauri-plugin-mcp-bridge = "0.13"
 
-# Desktop-only plugins: autostart, and single-instance so that launching
+# Desktop-only plugins: autostart, single-instance so that launching
 # NetScope again (e.g. while it runs in the tray) focuses the running app
-# instead of starting a second scheduler.
+# instead of starting a second scheduler, and the updater (downloads signed
+# releases from GitHub, see docs/RELEASING.md).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"

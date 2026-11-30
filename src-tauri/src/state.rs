@@ -16,6 +16,8 @@ pub struct AppState {
     /// Last privilege / packet-capture probe (see `commands::app`). Changes
     /// only on restart or when the user installs Npcap, so it is cached.
     pub privilege: Mutex<Option<PrivilegeStatus>>,
+    /// Update found by the last check, installed on the user's request.
+    pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
 }
 
 impl AppState {
@@ -25,6 +27,7 @@ impl AppState {
             prober: platform::default_prober(),
             neighbors: platform::default_neighbor_table(),
             privilege: Mutex::new(None),
+            pending_update: Mutex::new(None),
         }
     }
 }

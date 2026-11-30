@@ -70,8 +70,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::report::print_report,
             commands::report::open_last_report,
             commands::report::reveal_last_report,
+            commands::update::update_check,
+            commands::update::update_pending,
+            commands::update::update_running_operations,
+            commands::update::update_install,
         ])
-        .events(collect_events![scheduler_sink::ScheduleRunEvent])
+        .events(collect_events![
+            scheduler_sink::ScheduleRunEvent,
+            commands::update::UpdateAvailableEvent
+        ])
         .typ::<netscope_core::ErrorPayload>()
         // Stored by the frontend in settings.json, read by the backend.
         .typ::<netscope_core::scheduler::alerts::AlertSettings>()
@@ -136,6 +143,9 @@ pub fn run() -> Result<(), tauri::Error> {
             // Started at login: stay hidden in the tray.
             Some(vec![tray::MINIMIZED_ARG]),
         ));
+        // Checks and installs only through our commands (commands::update);
+        // the webview gets no updater permission.
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
     }
 
     // Debug-only: lets the Tauri MCP server introspect the running app.
@@ -208,6 +218,7 @@ pub fn run() -> Result<(), tauri::Error> {
             app.manage(store);
 
             tray::create(app.handle())?;
+            commands::update::spawn_auto_check(app.handle().clone());
             // The window starts hidden (tauri.conf.json) so that an
             // autostart launch does not flash it on screen.
             if !std::env::args().any(|a| a == tray::MINIMIZED_ARG) {

@@ -89,5 +89,16 @@
       },
       "rpm": {}
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGRjYyNTk3OTc5RDFDQ0QKUldUTkhKMlhseVgyZjIzYlRDU1pnZ3N5U1ZFcUx6S1lPSkNZM2dvS2doMDJCWXRjb3E3aVYrcloK",
+      "endpoints": [
+        "https://github.com/vczepczor/netlens/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
