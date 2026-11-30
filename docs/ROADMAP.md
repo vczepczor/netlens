@@ -539,4 +539,29 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       check on real hardware (macOS also needs the location permission
       prompt, which NetScope does not request yet)
 - [ ] Code signing (no certificates yet – see docs/RELEASING.md)
-- [ ] Automatic updates (tauri-plugin-updater + update signing key)
+- [x] Automatic updates – see the section below
+
+## Automatic updates (after M8)
+
+- [x] `tauri-plugin-updater` (Rust only – the webview gets no `updater:*`
+      permission): commands `update_check`, `update_pending`,
+      `update_running_operations`, `update_install` (progress through a
+      `Channel`), event `UpdateAvailableEvent`; pure logic in
+      `netscope-core::update` (daily interval, plain-text release notes,
+      notification texts) with tests; development builds report
+      "disabled"; a missing published release counts as "up to date"
+- [x] Background check 10 s after start, then at most once a day (also
+      while running in the tray); one notification per new version;
+      offline/errors only logged; switch `autoUpdateCheck` (default on)
+- [x] Settings → Updates: installed version, *Check now*, automatic-check
+      switch, found version with release notes (rendered as text),
+      install dialog warning about running scans, download progress;
+      header badge "New version X" → `/settings#updates`; cs/en texts and
+      `errors.update.*`
+- [x] Release workflow: `--config src-tauri/tauri.updater.conf.json`
+      (`createUpdaterArtifacts`) only when the secret
+      `TAURI_SIGNING_PRIVATE_KEY` exists, `updaterJsonPreferNsis`; local
+      builds need no key; `docs/RELEASING.md` (key setup, backup, checks)
+- [ ] Updater public key in `tauri.conf.json` (maintainer generates the key)
+- [ ] End-to-end: rebuild draft v0.1.0 with `latest.json`, publish, install,
+      then release v0.1.1 and update from the app

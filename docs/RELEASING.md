@@ -87,8 +87,46 @@ See the Tauri guide *Distribute → Windows → Code signing*.
 AppImage/deb/rpm are distributed unsigned; checksums on the release page are
 enough for now.
 
-## Not yet: automatic updates
+## Automatic updates
 
-`tauri-plugin-updater` needs its own signing key pair (`pnpm tauri signer
-generate`), the public key in `tauri.conf.json` and the private key as the
-secret `TAURI_SIGNING_PRIVATE_KEY`. Planned as a follow-up (docs/ROADMAP.md).
+Installed apps check
+`https://github.com/vczepczor/netlens/releases/latest/download/latest.json`
+once a day (users can switch this off in Settings → Updates) and offer the
+newer version; nothing is installed without the user's click. GitHub serves
+`releases/latest` only for a **published** release, so drafts and
+prereleases are never offered.
+
+Every update is verified against the minisign **public key** in
+`src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) before it is
+installed. This key pair is separate from code signing and free.
+
+### One-time setup (maintainer)
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.tauri"
+pnpm tauri signer generate -w "$HOME\.tauri\netscope-updater.key"
+Get-Content -Raw "$HOME\.tauri\netscope-updater.key" | gh secret set TAURI_SIGNING_PRIVATE_KEY
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+```
+
+- Put the content of `netscope-updater.key.pub` into `plugins.updater.pubkey`.
+- **Back up the private key file and its password** (e.g. in a password
+  manager). If they are lost, installed copies can never be updated again –
+  users would have to reinstall by hand from a release built with a new key.
+- Never commit the private key or paste it anywhere except GitHub Secrets.
+
+### What the workflow does
+
+When `TAURI_SIGNING_PRIVATE_KEY` exists, the release workflow builds with
+`--config src-tauri/tauri.updater.conf.json` (`createUpdaterArtifacts`), so
+every bundle gets a `.sig` file and `tauri-action` uploads `latest.json`
+(Windows entries point to the per-user NSIS setup). Without the secret the
+installers still build, with a warning in the log, but installed apps cannot
+update to that release. Local `pnpm tauri build` never needs the key.
+
+### Check before publishing
+
+The draft must contain `latest.json` and a `.sig` next to every installer.
+`latest.json` lists `windows-x86_64`, `darwin-aarch64`, `darwin-x86_64` and
+`linux-x86_64` with the new version. After publishing, an installed older
+version finds the update under Settings → Updates → *Check now*.

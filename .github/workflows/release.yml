@@ -93,6 +93,28 @@ jobs:
             echo "No Apple certificate configured – building unsigned"
           fi
 
+      # Automatic updates: with the updater key the bundles get minisign
+      # signatures (.sig) and the action uploads latest.json, which installed
+      # apps read. Without it the release still builds, but installed apps
+      # cannot update to it. See docs/RELEASING.md → Automatic updates.
+      - name: Enable updater artifacts when configured
+        id: updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+              delimiter="EOF_$RANDOM$RANDOM"
+              { echo "$name<<$delimiter"; printenv "$name"; echo "$delimiter"; } >> "$GITHUB_ENV"
+            done
+            echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+            echo "Updater artifacts enabled"
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set - building without updater files; installed apps cannot update to this release"
+          fi
+
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -108,4 +130,7 @@ jobs:
             Scan only networks you own or are authorized to scan.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }}
+          # The Windows updater installs the per-user NSIS setup (no admin
+          # rights), not the MSI.
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}

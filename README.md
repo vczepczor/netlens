@@ -45,6 +45,11 @@ Download the installer for your system from the
 
 Only install builds from the releases page of this repository.
 
+**Updates:** NetScope checks GitHub once a day for a new version and offers it in
+*Settings → Updates*; it installs only after you click and only if the download's
+signature matches. The check sends no data about your network; you can switch it off
+there.
+
 **Extended mode** (SYN scan, raw ARP sweep) is optional: on Windows install
 [Npcap](https://npcap.com) yourself (it cannot be bundled); on Linux/macOS libpcap is
 part of the system, see *Settings → Extended mode* in the app.
