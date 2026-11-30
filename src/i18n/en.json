@@ -118,6 +118,34 @@
       }
     }
   },
+  "updates": {
+    "title": "Updates",
+    "description": "NetScope can download and install a new version from GitHub. Every installer is signed and the app verifies the signature before installing, so a tampered file is rejected.",
+    "installed": "Installed version:",
+    "autoCheck": "Check for updates automatically",
+    "autoCheckHint": "Asks GitHub once a day whether a new version is out. Sends no data about your network or scans. Nothing is installed without your confirmation.",
+    "saveError": "The setting could not be saved.",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "upToDate": "You have the latest version.",
+    "disabled": "Updates are switched off in development builds.",
+    "available": "Version {{version}} is available",
+    "notes": "What's new",
+    "installButton": "Download and install",
+    "badge": "New version {{version}}",
+    "badgeHint": "An update is available – opens Settings → Updates",
+    "install": {
+      "title": "Install version {{version}}?",
+      "description": "NetScope downloads the installer, verifies its signature, installs it and starts again. Scan history and settings are kept.",
+      "running_one": "{{count}} scan or diagnostic is running – the restart stops it.",
+      "running_other": "{{count}} scans or diagnostics are running – the restart stops them.",
+      "downloading": "Downloading…",
+      "downloadingPercent": "Downloading… {{percent}} %",
+      "installing": "Signature verified, installing – NetScope restarts in a moment.",
+      "cancel": "Cancel",
+      "confirm": "Install and restart"
+    }
+  },
   "languages": {
     "cs": "Čeština",
     "en": "English"
@@ -203,6 +231,13 @@
       "location_denied": "The system lists Wi-Fi networks only with the location permission. Windows: Settings → Privacy & security → Location → allow \"Let desktop apps access your location\". macOS: Settings → Privacy → Location Services → NetScope.",
       "unsupported": "Wi-Fi analysis is not supported on this system yet.",
       "os_error": "The Wi-Fi query failed."
+    },
+    "update": {
+      "offline": "Could not reach GitHub. Check your internet connection and try again.",
+      "signature": "The update's signature does not match – installation stopped. Download NetScope from GitHub by hand.",
+      "unsupported": "No update is available for this system yet.",
+      "none_pending": "Nothing to install – check for updates first.",
+      "failed": "The update failed."
     }
   },
   "myNetwork": {

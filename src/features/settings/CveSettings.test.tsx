@@ -32,6 +32,7 @@ describe("CveSettings", () => {
       cveOnlineLookup: true,
       nvdApiKey: "",
       hideOnClose: true,
+      autoUpdateCheck: true,
       alerts: { enabled: true, newDevices: true, newPorts: true, findings: true, failures: true },
     });
   });

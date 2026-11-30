@@ -6,6 +6,7 @@ import { BackgroundSettings } from "@/features/settings/BackgroundSettings";
 import { CveSettings } from "@/features/settings/CveSettings";
 import { ExtendedModeSettings } from "@/features/settings/ExtendedModeSettings";
 import { NotificationSettings } from "@/features/settings/NotificationSettings";
+import { UpdateSettings } from "@/features/settings/UpdateSettings";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -26,6 +27,7 @@ export function SettingsPage() {
       <BackgroundSettings />
       <CveSettings />
       <ExtendedModeSettings />
+      <UpdateSettings />
     </div>
   );
 }

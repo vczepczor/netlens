@@ -16,6 +16,8 @@ export interface Settings {
   alerts: AlertSettings;
   /** Closing the window keeps NetScope in the tray while schedules are on. Read by the backend. */
   hideOnClose: boolean;
+  /** Check for updates once a day. Read by the backend. */
+  autoUpdateCheck: boolean;
 }
 
 /** Same defaults as `AlertSettings::default()` in Rust: everything on. */
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nvdApiKey: "",
   alerts: DEFAULT_ALERTS,
   hideOnClose: true,
+  autoUpdateCheck: true,
 };
 
 const SETTINGS_FILE = "settings.json";
@@ -71,6 +74,7 @@ export async function loadSettings(): Promise<Settings> {
   const nvdApiKey = await store.get<unknown>("nvdApiKey");
   const alerts = await store.get<unknown>("alerts");
   const hideOnClose = await store.get<unknown>("hideOnClose");
+  const autoUpdateCheck = await store.get<unknown>("autoUpdateCheck");
   return {
     language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
     disclaimerAccepted: disclaimerAccepted === true,
@@ -78,6 +82,7 @@ export async function loadSettings(): Promise<Settings> {
     nvdApiKey: typeof nvdApiKey === "string" ? nvdApiKey : DEFAULT_SETTINGS.nvdApiKey,
     alerts: parseAlerts(alerts),
     hideOnClose: typeof hideOnClose === "boolean" ? hideOnClose : DEFAULT_SETTINGS.hideOnClose,
+    autoUpdateCheck: typeof autoUpdateCheck === "boolean" ? autoUpdateCheck : DEFAULT_SETTINGS.autoUpdateCheck,
   };
 }
 

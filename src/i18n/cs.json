@@ -118,6 +118,35 @@
       }
     }
   },
+  "updates": {
+    "title": "Aktualizace",
+    "description": "NetScope umí stáhnout a nainstalovat novou verzi z GitHubu. Každý instalátor je podepsaný a aplikace před instalací ověří podpis, takže podvržený soubor odmítne.",
+    "installed": "Nainstalovaná verze:",
+    "autoCheck": "Kontrolovat aktualizace automaticky",
+    "autoCheckHint": "Jednou denně se zeptá GitHubu, jestli vyšla nová verze. Neposílá žádná data o tvé síti ani o skenech. Nic se nenainstaluje bez tvého potvrzení.",
+    "saveError": "Nastavení se nepodařilo uložit.",
+    "checkNow": "Zkontrolovat teď",
+    "checking": "Kontroluji…",
+    "upToDate": "Máš nejnovější verzi.",
+    "disabled": "Ve vývojové verzi jsou aktualizace vypnuté.",
+    "available": "Je dostupná verze {{version}}",
+    "notes": "Co je nového",
+    "installButton": "Stáhnout a nainstalovat",
+    "badge": "Nová verze {{version}}",
+    "badgeHint": "Je dostupná aktualizace – otevře Nastavení → Aktualizace",
+    "install": {
+      "title": "Nainstalovat verzi {{version}}?",
+      "description": "NetScope stáhne instalátor, ověří jeho podpis, nainstaluje ho a znovu se spustí. Historie skenů a nastavení zůstanou zachované.",
+      "running_one": "Právě běží {{count}} sken nebo diagnostika – restart ho přeruší.",
+      "running_few": "Právě běží {{count}} skeny nebo diagnostiky – restart je přeruší.",
+      "running_other": "Právě běží {{count}} skenů nebo diagnostik – restart je přeruší.",
+      "downloading": "Stahuji…",
+      "downloadingPercent": "Stahuji… {{percent}} %",
+      "installing": "Podpis ověřen, instaluji – NetScope se za chvíli restartuje.",
+      "cancel": "Zrušit",
+      "confirm": "Nainstalovat a restartovat"
+    }
+  },
   "languages": {
     "cs": "Čeština",
     "en": "English"
@@ -203,6 +232,13 @@
       "location_denied": "Systém dovolí vypsat Wi-Fi sítě jen s povolením polohy. Ve Windows: Nastavení → Ochrana osobních údajů → Poloha → povolit „Klasickým aplikacím přístup k poloze“. V macOS: Nastavení → Soukromí → Polohové služby → NetScope.",
       "unsupported": "Analýza Wi-Fi zatím na tomto systému není podporovaná.",
       "os_error": "Dotaz na Wi-Fi selhal."
+    },
+    "update": {
+      "offline": "Nepodařilo se spojit s GitHubem. Zkontroluj připojení k internetu a zkus to znovu.",
+      "signature": "Podpis aktualizace nesouhlasí – instalace byla zastavena. Stáhni NetScope ručně z GitHubu.",
+      "unsupported": "Pro tento systém zatím aktualizace není k dispozici.",
+      "none_pending": "Není co instalovat – nejdřív zkontroluj aktualizace.",
+      "failed": "Aktualizace se nezdařila."
     }
   },
   "myNetwork": {

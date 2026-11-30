@@ -4,15 +4,18 @@ import { NavLink, Outlet } from "react-router";
 
 import { FirstRunNotice } from "@/app/layout/FirstRunNotice";
 import { PrivilegeBadge } from "@/app/layout/PrivilegeBadge";
+import { UpdateBadge } from "@/app/layout/UpdateBadge";
 import { NAV_ITEMS } from "@/app/nav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useScheduleRunEvents } from "@/lib/schedules";
+import { useUpdateEvents } from "@/lib/update";
 import { cn } from "@/lib/utils";
 
 /** Main window shell: sidebar navigation, header and the active page. */
 export function AppLayout() {
   const { t } = useTranslation();
   useScheduleRunEvents();
+  useUpdateEvents();
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
@@ -47,6 +50,7 @@ export function AppLayout() {
         <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
           <p className="truncate text-sm text-muted-foreground">{t("app.tagline")}</p>
           <div className="flex items-center gap-3">
+            <UpdateBadge />
             <PrivilegeBadge />
             <LanguageSwitcher />
           </div>

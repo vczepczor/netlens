@@ -39,6 +39,7 @@ describe("NotificationSettings", () => {
       cveOnlineLookup: true,
       nvdApiKey: "",
       hideOnClose: true,
+      autoUpdateCheck: true,
       alerts: { ...ALL_ON, newDevices: false },
     });
   });
@@ -60,6 +61,7 @@ describe("NotificationSettings", () => {
       cveOnlineLookup: true,
       nvdApiKey: "",
       hideOnClose: true,
+      autoUpdateCheck: true,
       alerts: { ...ALL_ON, enabled: false },
     });
     renderCard();
