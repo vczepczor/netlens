@@ -516,6 +516,9 @@ mod tests {
     #[tokio::test]
     async fn opens_a_database_file() {
         let dir = std::env::temp_dir().join(format!("netscope-test-{}", std::process::id()));
+        // Windows reuses process ids: a database left by an earlier run
+        // would already hold an audit entry.
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("test.db");
         {
