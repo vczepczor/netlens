@@ -530,7 +530,11 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       Apple secrets exist, otherwise unsigned; `docs/RELEASING.md` (version
       bump, tag, draft check, publish; how to add macOS / Windows signing;
       updater as a follow-up)
-- [ ] First run of the release workflow on GitHub (needs the push)
+- [x] First run of the release workflow (2026-11-29, started by hand): all
+      four builds green; draft `v0.1.0` holds the Windows `.exe` + `.msi`,
+      macOS `.dmg` + `.app.tar.gz` (Apple Silicon and Intel) and Linux
+      `.AppImage`, `.deb`, `.rpm` – not published yet
+- [ ] Try the draft's installers on each system before publishing v0.1.0
 - [ ] Wi-Fi on macOS/Linux verified by CI builds only – needs a manual
       check on real hardware (macOS also needs the location permission
       prompt, which NetScope does not request yet)
