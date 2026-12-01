@@ -571,5 +571,8 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       (Windows points to the NSIS setup); macOS Intel needed a re-run
       because GitHub had no runner available
 - [x] Version 0.1.1 prepared to test the update (no functional change)
-- [ ] End-to-end: publish v0.1.0, install it, publish v0.1.1 and update
-      from Settings → Updates
+- [x] End-to-end (2026-12-01): v0.1.0 published and installed (Windows,
+      per-user NSIS), v0.1.1 published; the installed app found 0.1.1 under
+      Settings → Updates, downloaded, verified and installed it and restarted
+      as 0.1.1. macOS jobs again needed a re-run (no GitHub runner)
+- [ ] Updates on macOS/Linux verified by CI builds only (same as Wi-Fi)
