@@ -566,5 +566,10 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       in `tauri.conf.json`, private key + password as GitHub secrets;
       verified in `pnpm tauri dev` via Tauri MCP (card, badge, install
       dialog error)
-- [ ] End-to-end: rebuild draft v0.1.0 with `latest.json`, publish, install,
-      then release v0.1.1 and update from the app
+- [x] Draft v0.1.0 rebuilt with the updater (2026-11-30): 17 files, signed
+      `.sig` for every bundle, `latest.json` with all 11 platform keys
+      (Windows points to the NSIS setup); macOS Intel needed a re-run
+      because GitHub had no runner available
+- [x] Version 0.1.1 prepared to test the update (no functional change)
+- [ ] End-to-end: publish v0.1.0, install it, publish v0.1.1 and update
+      from Settings → Updates
