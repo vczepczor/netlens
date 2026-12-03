@@ -76,7 +76,7 @@ export function ScanDetailPage() {
             <span className="font-mono text-base">{scan.target}</span>
             <ScanStatusBadge status={scan.status} />
             <div className="ml-auto flex gap-2">
-              {scan.status !== "running" && (
+              {scan.status !== "running" && scan.kind !== "upnp" && (
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/reports?scan=${scan.id}`}>
                     <FileDown /> {t("reports.exportScan")}
@@ -106,7 +106,8 @@ export function ScanDetailPage() {
       >
         <TabsList>
           <TabsTrigger value="results">{t("history.tabs.results")}</TabsTrigger>
-          <TabsTrigger value="changes">{t("history.tabs.changes")}</TabsTrigger>
+          {/* Router checks mark new mappings themselves (Router and UPnP card). */}
+          {scan.kind !== "upnp" && <TabsTrigger value="changes">{t("history.tabs.changes")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="changes" className="pt-4">
           <ScanChanges key={scan.id} scan={scan} />
@@ -128,31 +129,32 @@ export function ScanDetailPage() {
           )}
 
           {scan.kind === "ports" && (
-            <>
-              <section className="space-y-3">
-                <h2 className="text-lg font-semibold">{t("history.detail.ports", { count: services.length })}</h2>
-                {groups.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("history.detail.noPorts")}</p>
-                ) : (
-                  <div className="space-y-4">
-                    {groups.map(([ip, list]) => (
-                      <HostServices key={ip} ip={ip} name={names.get(ip)} services={list} />
-                    ))}
-                  </div>
-                )}
-              </section>
-              <section className="space-y-3">
-                <h2 className="text-lg font-semibold">{t("history.detail.findings", { count: findings.length })}</h2>
-                <p className="text-sm text-muted-foreground">{t("history.detail.findingsHint")}</p>
-                {findings.length > 0 && (
-                  <Card className="py-0">
-                    <CardContent className="px-0">
-                      <FindingsTable findings={findings} rules={rules.data} names={names} />
-                    </CardContent>
-                  </Card>
-                )}
-              </section>
-            </>
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold">{t("history.detail.ports", { count: services.length })}</h2>
+              {groups.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("history.detail.noPorts")}</p>
+              ) : (
+                <div className="space-y-4">
+                  {groups.map(([ip, list]) => (
+                    <HostServices key={ip} ip={ip} name={names.get(ip)} services={list} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {scan.kind !== "discovery" && (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold">{t("history.detail.findings", { count: findings.length })}</h2>
+              <p className="text-sm text-muted-foreground">{t("history.detail.findingsHint")}</p>
+              {findings.length > 0 && (
+                <Card className="py-0">
+                  <CardContent className="px-0">
+                    <FindingsTable findings={findings} rules={rules.data} names={names} />
+                  </CardContent>
+                </Card>
+              )}
+            </section>
           )}
 
         </TabsContent>

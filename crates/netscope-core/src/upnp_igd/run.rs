@@ -23,19 +23,16 @@ pub struct UpnpCheck {
     pub router: RouterUpnp,
 }
 
-/// Outcome of a router check started from the app.
+/// Outcome of a router check started from the app. Like every streaming
+/// operation it ends with `finished` or `failed` (cancelled =
+/// `failed` with code `upnp.cancelled`).
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum UpnpCheckEvent {
     #[serde(rename_all = "camelCase")]
-    Finished {
-        check: UpnpCheck,
-    },
-    Cancelled,
+    Finished { check: UpnpCheck },
     #[serde(rename_all = "camelCase")]
-    Failed {
-        error: ErrorPayload,
-    },
+    Failed { error: ErrorPayload },
 }
 
 impl UpnpCheckEvent {
@@ -43,7 +40,6 @@ impl UpnpCheckEvent {
     pub fn from_result(result: Result<UpnpCheck, CoreError>) -> Self {
         match result {
             Ok(check) => UpnpCheckEvent::Finished { check },
-            Err(CoreError::Upnp(super::UpnpError::Cancelled)) => UpnpCheckEvent::Cancelled,
             Err(err) => UpnpCheckEvent::Failed { error: err.into() },
         }
     }

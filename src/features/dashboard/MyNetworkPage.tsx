@@ -3,6 +3,7 @@ import { Network, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { GatewayTest } from "@/features/dashboard/GatewayTest";
+import { RouterUpnpCard } from "@/features/dashboard/RouterUpnpCard";
 import { SecurityTile } from "@/features/dashboard/SecurityTile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,6 +147,7 @@ export function MyNetworkPage() {
           <p className="text-sm text-muted-foreground">{t("myNetwork.noDefault")}</p>
         ))}
       <SecurityTile />
+      <RouterUpnpCard />
       {data && <OtherInterfaces interfaces={others} />}
 
       {appInfo.data && (

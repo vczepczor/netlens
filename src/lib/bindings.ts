@@ -1145,8 +1145,12 @@ export type UpnpCheck = {
 	router: RouterUpnp,
 };
 
-/**  Outcome of a router check started from the app. */
-export type UpnpCheckEvent = { type: "finished"; check: UpnpCheck } | { type: "cancelled" } | { type: "failed"; error: ErrorPayload };
+/**
+ *  Outcome of a router check started from the app. Like every streaming
+ *  operation it ends with `finished` or `failed` (cancelled =
+ *  `failed` with code `upnp.cancelled`).
+ */
+export type UpnpCheckEvent = { type: "finished"; check: UpnpCheck } | { type: "failed"; error: ErrorPayload };
 
 /**  How fresh the offline vulnerability data is (for the UI). */
 export type VulnDataStatus = {

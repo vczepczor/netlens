@@ -119,7 +119,7 @@ export function HistoryPage() {
                         {scan.kind === "ports" ? serviceCount : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {scan.kind === "ports" ? findingCount : "—"}
+                        {scan.kind === "discovery" ? "—" : findingCount}
                       </TableCell>
                       <TableCell>
                         <Button

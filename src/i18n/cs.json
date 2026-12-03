@@ -239,6 +239,9 @@
       "unsupported": "Pro tento systém zatím aktualizace není k dispozici.",
       "none_pending": "Není co instalovat – nejdřív zkontroluj aktualizace.",
       "failed": "Aktualizace se nezdařila."
+    },
+    "upnp": {
+      "cancelled": "Kontrola routeru byla zrušena."
     }
   },
   "myNetwork": {
@@ -828,6 +831,45 @@
       "noData": "Zatím žádná bezpečnostní kontrola. Spusťte sken portů a najděte rizikové služby."
     }
   },
+  "upnp": {
+    "title": "Router a UPnP",
+    "check": "Zkontrolovat router",
+    "checking": "Kontroluji…",
+    "intro": "Zjistí, jestli si programy v síti samy otevřely porty na routeru do internetu (přes UPnP). Jen čte, nic na routeru nemění.",
+    "notFound": "Router neodpovídá na UPnP, takže programy v síti si nemůžou samy otevírat porty do internetu. Z pohledu bezpečnosti je to dobře.",
+    "router": "Router",
+    "wan": "Internetová adresa",
+    "checked": "Zkontrolováno",
+    "nat": {
+      "public": "Veřejná – přesměrované porty jsou dostupné z internetu",
+      "private": "Soukromá – router je za dalším routerem (dvojitý NAT)",
+      "cgnat": "Sdílená adresa poskytovatele (CGNAT)",
+      "unknown": "Router ji neoznámil"
+    },
+    "doubleNat": "Router nemá veřejnou IP adresu – je za dalším routerem nebo za NATem poskytovatele. Přesměrování z něj proto nejspíš z internetu nefungují a riziko je nižší.",
+    "wanUnknown": "Router nezná svou internetovou adresu. Bývá to tím, že běží v režimu přístupového bodu nebo internet jde přes jiné zařízení (např. modem poskytovatele). Zkontrolujte UPnP i na tom zařízení.",
+    "noMappings": "UPnP je zapnuté, ale žádný program si přes něj neotevřel port. Pokud UPnP nepotřebujete (herní konzole, videohovory), můžete ho v routeru vypnout.",
+    "advice": "Porty otevřené přes UPnP zavřete vypnutím UPnP v routeru nebo v programu, který je otevřel.",
+    "toFindings": "Zobrazit nálezy",
+    "incomplete": "Seznam nemusí být úplný – router přestal odpovídat nebo bylo dosaženo limitu záznamů.",
+    "col": {
+      "external": "Port do internetu",
+      "device": "Zařízení v síti",
+      "description": "Popis",
+      "lease": "Platnost",
+      "risk": "Riziko"
+    },
+    "lease": {
+      "permanent": "Trvale",
+      "hours": "{{hours}} h {{minutes}} min",
+      "minutes": "{{minutes}} min"
+    },
+    "badge": {
+      "risky": "Riziková služba",
+      "new": "Nové",
+      "disabled": "Vypnuté"
+    }
+  },
   "history": {
     "title": "Historie skenů",
     "subtitle": "Všechny uložené skeny – co který sken našel a kdy.",
@@ -837,7 +879,8 @@
     },
     "kind": {
       "discovery": "Hledání zařízení",
-      "ports": "Sken portů"
+      "ports": "Sken portů",
+      "upnp": "Kontrola routeru (UPnP)"
     },
     "status": {
       "running": "Běží",

@@ -18,6 +18,10 @@ vi.mock("@/lib/bindings", () => ({
     listInterfaces: vi.fn(),
     getAppInfo: vi.fn().mockResolvedValue({ version: "0.1.0", os: "windows", privilegeMode: "standard" }),
     startPing: vi.fn(),
+    lastUpnpCheck: vi.fn().mockResolvedValue(null),
+    startUpnpCheck: vi.fn(),
+    listFindings: vi.fn().mockResolvedValue([]),
+    lastDiscovery: vi.fn().mockResolvedValue(null),
     cancelOperation: vi.fn().mockResolvedValue(true),
     securitySummary: vi.fn().mockResolvedValue({
       score: 50,

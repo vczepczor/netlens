@@ -4,8 +4,11 @@ import { commands, type ScanRecord, type ServiceLabel } from "@/lib/bindings";
 import { LAST_DISCOVERY_KEY } from "@/lib/discovery";
 import { LAST_PORT_SCAN_KEY } from "@/lib/portscan";
 
+/** Same key as `LAST_UPNP_CHECK_KEY` in `@/lib/upnp` (not imported: that module imports this one). */
+const LAST_UPNP_CHECK = ["lastUpnpCheck"] as const;
+
 /** Scan kinds as stored by the backend (`scans.kind`). */
-export const SCAN_KINDS = ["discovery", "ports"] as const;
+export const SCAN_KINDS = ["discovery", "ports", "upnp"] as const;
 export type ScanKind = (typeof SCAN_KINDS)[number];
 
 export const HISTORY_PAGE_SIZE = 50;
@@ -49,7 +52,7 @@ export function useDeleteScan() {
   return useMutation({
     mutationFn: (scanId: number) => commands.deleteScan(scanId),
     onSettled: () => {
-      for (const key of [HISTORY_KEY, LAST_DISCOVERY_KEY, LAST_PORT_SCAN_KEY, ["scanDiff"]]) {
+      for (const key of [HISTORY_KEY, LAST_DISCOVERY_KEY, LAST_PORT_SCAN_KEY, LAST_UPNP_CHECK, ["scanDiff"]]) {
         void client.invalidateQueries({ queryKey: key });
       }
     },

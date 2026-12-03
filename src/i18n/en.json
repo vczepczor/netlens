@@ -238,6 +238,9 @@
       "unsupported": "No update is available for this system yet.",
       "none_pending": "Nothing to install – check for updates first.",
       "failed": "The update failed."
+    },
+    "upnp": {
+      "cancelled": "The router check was cancelled."
     }
   },
   "myNetwork": {
@@ -827,6 +830,45 @@
       "noData": "No security checks yet. Run a port scan to find risky services."
     }
   },
+  "upnp": {
+    "title": "Router and UPnP",
+    "check": "Check router",
+    "checking": "Checking…",
+    "intro": "Finds out whether programs on your network opened router ports to the internet by themselves (via UPnP). Read-only – nothing on the router is changed.",
+    "notFound": "The router does not answer UPnP, so programs on the network cannot open ports to the internet by themselves. That is good for security.",
+    "router": "Router",
+    "wan": "Internet address",
+    "checked": "Checked",
+    "nat": {
+      "public": "Public – mapped ports are reachable from the internet",
+      "private": "Private – the router is behind another router (double NAT)",
+      "cgnat": "Provider's shared address (CGNAT)",
+      "unknown": "Not reported by the router"
+    },
+    "doubleNat": "The router has no public IP address – it is behind another router or the provider's NAT. Its mappings are therefore probably not reachable from the internet and the risk is lower.",
+    "wanUnknown": "The router does not know its internet address. Usually it runs in access point mode or the internet goes through another device (e.g. the provider's modem). Check UPnP on that device too.",
+    "noMappings": "UPnP is on, but no program opened a port through it. If you do not need UPnP (game consoles, video calls), you can turn it off on the router.",
+    "advice": "Close ports opened via UPnP by turning UPnP off on the router or in the program that opened them.",
+    "toFindings": "Show findings",
+    "incomplete": "The list may be incomplete – the router stopped answering or the entry limit was reached.",
+    "col": {
+      "external": "Internet port",
+      "device": "Device on the network",
+      "description": "Description",
+      "lease": "Expires",
+      "risk": "Risk"
+    },
+    "lease": {
+      "permanent": "Never",
+      "hours": "{{hours}} h {{minutes}} min",
+      "minutes": "{{minutes}} min"
+    },
+    "badge": {
+      "risky": "Risky service",
+      "new": "New",
+      "disabled": "Disabled"
+    }
+  },
   "history": {
     "title": "Scan history",
     "subtitle": "Every saved scan – what each scan found and when.",
@@ -836,7 +878,8 @@
     },
     "kind": {
       "discovery": "Device discovery",
-      "ports": "Port scan"
+      "ports": "Port scan",
+      "upnp": "Router check (UPnP)"
     },
     "status": {
       "running": "Running",

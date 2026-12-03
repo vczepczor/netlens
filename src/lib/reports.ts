@@ -10,7 +10,8 @@ export function useReportableScans() {
     queryKey: ["reportableScans"],
     queryFn: async () => {
       const scans = await commands.listScans(null, 100, null);
-      return scans.filter((s) => s.scan.status !== "running");
+      // Router checks have no report template yet.
+      return scans.filter((s) => s.scan.status !== "running" && s.scan.kind !== "upnp");
     },
   });
 }
