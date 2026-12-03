@@ -606,7 +606,8 @@ workflow – one commit each. Code signing and auto-update are follow-ups
 - [x] Live check (2026-12-03) on a TP-Link Archer C80: found the router;
       it reports WAN 0.0.0.0 (access point mode) and ends an empty list with
       fault 501 instead of 713 – both handled and covered by a test
-- [ ] UI checked in the running app (Tauri MCP was not connected)
+- [x] UI checked in the running app by the user (2026-12-03; Tauri MCP was
+      not connected)
 - [ ] Follow-ups: router check in scheduled scans with an alert "new port
       mapping"; UPnP section in the HTML/PDF report and the history
       "Changes" tab; IPv6 pinholes (`WANIPv6FirewallControl`); NAT-PMP / PCP
