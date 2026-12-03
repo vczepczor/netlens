@@ -81,13 +81,35 @@ pub fn parse_description(xml: &str) -> Option<UpnpDevice> {
 
 /// Fetch and parse the description document.
 pub async fn fetch(addr: SocketAddr, path: &str, timeout: Duration) -> Option<UpnpDevice> {
-    let body = tokio::time::timeout(timeout, async {
+    parse_description(&fetch_text(addr, path, timeout).await?)
+}
+
+/// GET `path` and return the body of a `2xx` answer.
+pub async fn fetch_text(addr: SocketAddr, path: &str, timeout: Duration) -> Option<String> {
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: {addr}\r\nUser-Agent: {}\r\nConnection: close\r\n\r\n",
+        user_agent()
+    );
+    let (status, body) = http_exchange(addr, request.as_bytes(), timeout).await?;
+    (200..300).contains(&status).then_some(body)
+}
+
+/// `User-Agent` of NetScope's UPnP requests.
+pub fn user_agent() -> String {
+    format!("NetScope/{} UPnP/1.1", env!("CARGO_PKG_VERSION"))
+}
+
+/// Send one complete HTTP/1.0 request (`Connection: close`) and return the
+/// status code and body of the answer. Reads at most [`MAX_BODY`] bytes;
+/// `None` on timeout, connection errors or a malformed answer.
+pub async fn http_exchange(
+    addr: SocketAddr,
+    request: &[u8],
+    timeout: Duration,
+) -> Option<(u16, String)> {
+    let raw = tokio::time::timeout(timeout, async {
         let mut stream = TcpStream::connect(addr).await.ok()?;
-        let request = format!(
-            "GET {path} HTTP/1.0\r\nHost: {addr}\r\nUser-Agent: NetScope/{}\r\nConnection: close\r\n\r\n",
-            env!("CARGO_PKG_VERSION")
-        );
-        stream.write_all(request.as_bytes()).await.ok()?;
+        stream.write_all(request).await.ok()?;
         let mut buf = Vec::new();
         let mut chunk = [0u8; 4096];
         while buf.len() < MAX_BODY {
@@ -100,17 +122,18 @@ pub async fn fetch(addr: SocketAddr, path: &str, timeout: Duration) -> Option<Up
     })
     .await
     .ok()??;
-    let text = String::from_utf8_lossy(&body);
-    let (head, xml) = text.split_once("\r\n\r\n")?;
-    if !head.starts_with("HTTP/1.")
-        || !head
-            .split_whitespace()
-            .nth(1)
-            .is_some_and(|code| code.starts_with('2'))
-    {
+    parse_http_response(&String::from_utf8_lossy(&raw))
+}
+
+/// Split `HTTP/1.x <code> ...` headers from the body.
+fn parse_http_response(text: &str) -> Option<(u16, String)> {
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    let mut status_line = head.lines().next()?.split_whitespace();
+    if !status_line.next()?.starts_with("HTTP/1.") {
         return None;
     }
-    parse_description(xml)
+    let status = status_line.next()?.parse().ok()?;
+    Some((status, body.to_owned()))
 }
 
 #[cfg(test)]
@@ -178,5 +201,15 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(device.friendly_name.as_deref(), Some("Archer C80"));
+    }
+
+    #[test]
+    fn parses_status_and_body() {
+        assert_eq!(
+            parse_http_response("HTTP/1.1 500 Internal Server Error\r\nX: y\r\n\r\n<fault/>"),
+            Some((500, "<fault/>".to_owned()))
+        );
+        assert!(parse_http_response("SSH-2.0-x\r\n\r\n").is_none());
+        assert!(parse_http_response("HTTP/1.1 200 OK").is_none());
     }
 }

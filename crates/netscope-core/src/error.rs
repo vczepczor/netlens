@@ -17,6 +17,7 @@ use crate::scheduler::SchedulerError;
 use crate::scope::ScopeError;
 use crate::security::SecurityError;
 use crate::store::StoreError;
+use crate::upnp_igd::UpnpError;
 use crate::wifi::WifiError;
 
 /// Top-level error returned by `netscope-core` APIs.
@@ -42,6 +43,8 @@ pub enum CoreError {
     Raw(#[from] RawError),
     #[error(transparent)]
     Wifi(#[from] WifiError),
+    #[error(transparent)]
+    Upnp(#[from] UpnpError),
 }
 
 impl CoreError {
@@ -58,6 +61,7 @@ impl CoreError {
             CoreError::Elevate(err) => err.code(),
             CoreError::Raw(err) => err.code(),
             CoreError::Wifi(err) => err.code(),
+            CoreError::Upnp(err) => err.code(),
         }
     }
 }

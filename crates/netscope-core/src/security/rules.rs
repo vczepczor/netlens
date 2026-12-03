@@ -20,7 +20,12 @@ static RULES_JSON: &str = include_str!("../../data/security_rules.json");
 const DAY_MS: f64 = 86_400_000.0;
 /// Rules without a `when` condition: their findings are produced by code
 /// (texts and remediation still come from the JSON file).
-pub const ENGINE_RULES: &[&str] = &[super::cve::CVE_RULE_ID, super::ssh::WEAK_ALGORITHMS_RULE_ID];
+pub const ENGINE_RULES: &[&str] = &[
+    super::cve::CVE_RULE_ID,
+    super::ssh::WEAK_ALGORITHMS_RULE_ID,
+    crate::upnp_igd::assess::PORT_MAPPING_RULE_ID,
+    crate::upnp_igd::assess::RISKY_PORT_MAPPING_RULE_ID,
+];
 /// Longest banner excerpt kept as evidence.
 const MAX_EVIDENCE_LEN: usize = 200;
 

@@ -66,6 +66,9 @@
   "evidence.sshCipher": { "cs": "Slabé šifry", "en": "Weak ciphers" },
   "evidence.sshMac": { "cs": "Slabé MAC", "en": "Weak MACs" },
   "evidence.sshCompression": { "cs": "Komprese před přihlášením", "en": "Compression before sign-in" },
+  "evidence.upnpMapping": { "cs": "Přesměrování portu", "en": "Port mapping" },
+  "evidence.upnpDescription": { "cs": "Popis od programu", "en": "Description from the program" },
+  "evidence.upnpRemoteHost": { "cs": "Povolená vzdálená adresa", "en": "Allowed remote address" },
 
   "col.ip": { "cs": "IP adresa", "en": "IP address" },
   "col.name": { "cs": "Název", "en": "Name" },

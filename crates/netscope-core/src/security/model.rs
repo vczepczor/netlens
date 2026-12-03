@@ -128,6 +128,12 @@ pub enum EvidenceKey {
     SshCipher,
     SshMac,
     SshCompression,
+    /// UPnP port mapping: protocol, external port → internal client:port.
+    UpnpMapping,
+    /// Text the program gave when it opened the port.
+    UpnpDescription,
+    /// The only internet address allowed to use the mapping.
+    UpnpRemoteHost,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

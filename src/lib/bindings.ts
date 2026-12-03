@@ -392,7 +392,13 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  CVEs listed in the CISA KEV catalog. */
 "kev" | 
 /**  Relevant CVEs / all CVEs found for the version. */
-"cveTotal" | "sshKex" | "sshHostKey" | "sshCipher" | "sshMac" | "sshCompression";
+"cveTotal" | "sshKex" | "sshHostKey" | "sshCipher" | "sshMac" | "sshCompression" | 
+/**  UPnP port mapping: protocol, external port → internal client:port. */
+"upnpMapping" | 
+/**  Text the program gave when it opened the port. */
+"upnpDescription" | 
+/**  The only internet address allowed to use the mapping. */
+"upnpRemoteHost";
 
 /**  One security finding on a host (and usually a port). */
 export type Finding = {

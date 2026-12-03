@@ -144,6 +144,9 @@ mod tests {
             EvidenceKey::SshCipher,
             EvidenceKey::SshMac,
             EvidenceKey::SshCompression,
+            EvidenceKey::UpnpMapping,
+            EvidenceKey::UpnpDescription,
+            EvidenceKey::UpnpRemoteHost,
         ] {
             keys.push(format!("evidence.{}", serde_name(&e)));
         }

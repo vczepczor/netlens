@@ -953,6 +953,46 @@
         "https://nvd.nist.gov/",
         "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
       ]
+    },
+    {
+      "id": "upnp-port-mapping",
+      "severity": "medium",
+      "confidence": "high",
+      "title": {
+        "cs": "Port otevřený do internetu přes UPnP",
+        "en": "Port opened to the internet via UPnP"
+      },
+      "description": {
+        "cs": "Některý program v síti si přes UPnP sám otevřel port na routeru. Kdokoli z internetu se tak může připojit přímo k zařízení v síti, bez vašeho vědomí a bez nastavení v routeru. Někdy je to v pořádku (herní konzole, videohovory), ale stejně to dělá i škodlivý software.",
+        "en": "A program on the network opened a router port by itself via UPnP. Anyone on the internet can now connect directly to a device on your network, without your knowledge and without any router setting. Sometimes this is fine (game consoles, video calls), but malware does the same."
+      },
+      "remediation": {
+        "cs": "Zjistěte podle popisu a cílové adresy, který program port otevřel. Pokud ho nepotřebujete, odinstalujte ho nebo mu zakažte UPnP v jeho nastavení. Pokud UPnP v síti nepotřebujete vůbec, vypněte ho v routeru – tím zmizí všechna taková přesměrování.",
+        "en": "Use the description and target address to find out which program opened the port. If you do not need it, uninstall it or turn off UPnP in its settings. If you do not need UPnP on the network at all, turn it off on the router – this removes all such mappings."
+      },
+      "references": [
+        "https://www.cisa.gov/news-events/alerts/2013/01/29/upnp-enabled-devices-vulnerable"
+      ]
+    },
+    {
+      "id": "upnp-risky-port-mapping",
+      "severity": "high",
+      "confidence": "high",
+      "title": {
+        "cs": "Riziková služba otevřená do internetu přes UPnP",
+        "en": "Risky service opened to the internet via UPnP"
+      },
+      "description": {
+        "cs": "Přes UPnP je do internetu otevřená služba pro vzdálenou správu (RDP, VNC, SSH, Telnet), sdílení souborů (SMB, FTP) nebo databáze. Takové služby útočníci na internetu neustále automaticky vyhledávají a zkoušejí na ně hesla a známé zranitelnosti.",
+        "en": "A remote administration service (RDP, VNC, SSH, Telnet), file sharing (SMB, FTP) or a database is open to the internet via UPnP. Attackers constantly scan the internet for such services and try passwords and known vulnerabilities on them."
+      },
+      "remediation": {
+        "cs": "Přesměrování co nejdříve zrušte: vypněte UPnP v routeru, nebo v programu, který port otevřel. Ke vzdálené správě a sdíleným souborům přistupujte jen přes VPN. Zkontrolujte, že cílové zařízení má aktuální aktualizace a silné heslo.",
+        "en": "Remove the mapping as soon as possible: turn off UPnP on the router or in the program that opened the port. Reach remote administration and shared files only through a VPN. Make sure the target device is fully updated and uses a strong password."
+      },
+      "references": [
+        "https://www.cisa.gov/news-events/alerts/2013/01/29/upnp-enabled-devices-vulnerable"
+      ]
     }
   ]
 }

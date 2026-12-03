@@ -1,6 +1,6 @@
 //! SSDP / UPnP discovery: send one `M-SEARCH` and collect answers.
 //! Devices reply with their UPnP type (`ST`) and software (`SERVER`).
-//! Fetching the device description XML (friendly name) comes in M3.
+//! The device description XML (friendly name) is fetched from `LOCATION`.
 
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -16,16 +16,20 @@ use super::{DiscoverySource, HostService};
 pub const SSDP_MULTICAST: SocketAddr =
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(239, 255, 255, 250)), 1900);
 
-/// The search request; `MX: 2` asks devices to answer within 2 seconds.
-pub fn m_search() -> String {
+/// Search target that every UPnP device answers.
+pub const ST_ALL: &str = "ssdp:all";
+
+/// The search request for `search_target` (a constant, never device
+/// text); `MX: 2` asks devices to answer within 2 seconds.
+pub fn m_search(search_target: &str) -> String {
     format!(
         "M-SEARCH * HTTP/1.1\r\n\
          HOST: 239.255.255.250:1900\r\n\
          MAN: \"ssdp:discover\"\r\n\
          MX: 2\r\n\
-         ST: ssdp:all\r\n\
-         USER-AGENT: NetScope/{} UPnP/1.1\r\n\r\n",
-        env!("CARGO_PKG_VERSION")
+         ST: {search_target}\r\n\
+         USER-AGENT: {}\r\n\r\n",
+        upnp::user_agent()
     )
 }
 
@@ -92,13 +96,14 @@ pub fn parse_response(text: &str) -> Option<SsdpResponse> {
     })
 }
 
-/// Send an M-SEARCH from each local address (or 0.0.0.0) to `dest` and
-/// collect answers for `window`.
-pub async fn search(
+/// Send an M-SEARCH for each of `search_targets` from each local address
+/// (or 0.0.0.0) to `dest` and collect the answers for `window`.
+async fn collect_answers(
     dest: SocketAddr,
     local_ipv4: &[Ipv4Addr],
+    search_targets: &[&str],
     window: Duration,
-) -> Vec<SourceRecord> {
+) -> Vec<(Ipv4Addr, SsdpResponse)> {
     let binds: Vec<Ipv4Addr> = if local_ipv4.is_empty() {
         vec![Ipv4Addr::UNSPECIFIED]
     } else {
@@ -109,15 +114,16 @@ pub async fn search(
         let Ok(socket) = bind_for_multicast(ip) else {
             continue;
         };
-        if socket.send_to(m_search().as_bytes(), dest).await.is_ok() {
+        let mut sent = false;
+        for st in search_targets {
+            sent |= socket.send_to(m_search(st).as_bytes(), dest).await.is_ok();
+        }
+        if sent {
             sockets.push(socket);
         }
     }
 
     let deadline = tokio::time::Instant::now() + window;
-    let mut seen = HashSet::new();
-    let mut records = Vec::new();
-    let mut locations: Vec<(Ipv4Addr, String)> = Vec::new();
     let receivers = sockets.iter().map(|socket| async {
         let mut found = Vec::new();
         let mut buf = vec![0u8; 2048];
@@ -133,11 +139,43 @@ pub async fn search(
         }
         found
     });
-    for (ip, resp) in futures::future::join_all(receivers)
+    futures::future::join_all(receivers)
         .await
         .into_iter()
         .flatten()
-    {
+        .collect()
+}
+
+/// Devices answering one of `search_targets`: their IP and `LOCATION` URL
+/// (description document), deduplicated, in order of arrival.
+pub async fn search_locations(
+    dest: SocketAddr,
+    local_ipv4: &[Ipv4Addr],
+    search_targets: &[&str],
+    window: Duration,
+) -> Vec<(Ipv4Addr, String)> {
+    let mut locations: Vec<(Ipv4Addr, String)> = Vec::new();
+    for (ip, resp) in collect_answers(dest, local_ipv4, search_targets, window).await {
+        if let Some(location) = resp.location
+            && !locations.iter().any(|(i, l)| *i == ip && *l == location)
+        {
+            locations.push((ip, location));
+        }
+    }
+    locations
+}
+
+/// Send an M-SEARCH from each local address (or 0.0.0.0) to `dest` and
+/// collect answers for `window`.
+pub async fn search(
+    dest: SocketAddr,
+    local_ipv4: &[Ipv4Addr],
+    window: Duration,
+) -> Vec<SourceRecord> {
+    let mut seen = HashSet::new();
+    let mut records = Vec::new();
+    let mut locations: Vec<(Ipv4Addr, String)> = Vec::new();
+    for (ip, resp) in collect_answers(dest, local_ipv4, &[ST_ALL], window).await {
         if let Some(location) = &resp.location
             && !locations.iter().any(|(i, l)| *i == ip && l == location)
         {
@@ -215,7 +253,7 @@ mod tests {
 
     #[test]
     fn m_search_is_well_formed() {
-        let req = m_search();
+        let req = m_search(ST_ALL);
         assert!(req.starts_with("M-SEARCH * HTTP/1.1\r\n"));
         assert!(req.contains("MAN: \"ssdp:discover\"\r\n"));
         assert!(req.ends_with("\r\n\r\n"));
@@ -263,6 +301,40 @@ mod tests {
         assert_eq!(
             records[0].services[0].detail.as_deref(),
             Some("Linux/5.4 UPnP/1.0 MiniUPnPd/2.2")
+        );
+    }
+
+    #[tokio::test]
+    async fn returns_locations_of_matching_devices() {
+        let device = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = device.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 1024];
+            // One answer per M-SEARCH (two search targets), same LOCATION.
+            for _ in 0..2 {
+                if let Ok((len, peer)) = device.recv_from(&mut buf).await {
+                    let req = String::from_utf8_lossy(&buf[..len]).to_string();
+                    assert!(req.contains("InternetGatewayDevice"), "{req}");
+                    let _ = device.send_to(ANSWER.as_bytes(), peer).await;
+                }
+            }
+        });
+        let found = search_locations(
+            addr,
+            &[Ipv4Addr::LOCALHOST],
+            &[
+                "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+                "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
+            ],
+            Duration::from_millis(500),
+        )
+        .await;
+        assert_eq!(
+            found,
+            vec![(
+                Ipv4Addr::LOCALHOST,
+                "http://192.168.1.1:1900/igd.xml".to_owned()
+            )]
         );
     }
 }

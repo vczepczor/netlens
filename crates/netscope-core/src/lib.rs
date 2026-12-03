@@ -22,4 +22,5 @@ pub mod scheduler;
 pub mod security;
 pub mod store;
 pub mod update;
+pub mod upnp_igd;
 pub mod wifi;

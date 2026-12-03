@@ -795,7 +795,10 @@
       "sshHostKey": "Weak host key",
       "sshCipher": "Weak ciphers",
       "sshMac": "Weak MACs",
-      "sshCompression": "Compression before sign-in"
+      "sshCompression": "Compression before sign-in",
+      "upnpMapping": "Port mapping",
+      "upnpDescription": "Description from the program",
+      "upnpRemoteHost": "Allowed remote address"
     },
     "vuln": {
       "title": "Vulnerability data",

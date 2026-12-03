@@ -796,7 +796,10 @@
       "sshHostKey": "Slabý klíč serveru",
       "sshCipher": "Slabé šifry",
       "sshMac": "Slabé MAC",
-      "sshCompression": "Komprese před přihlášením"
+      "sshCompression": "Komprese před přihlášením",
+      "upnpMapping": "Přesměrování portu",
+      "upnpDescription": "Popis od programu",
+      "upnpRemoteHost": "Povolená vzdálená adresa"
     },
     "vuln": {
       "title": "Data o zranitelnostech",
