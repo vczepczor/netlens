@@ -576,3 +576,38 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       Settings → Updates, downloaded, verified and installed it and restarted
       as 0.1.1. macOS jobs again needed a re-run (no GitHub runner)
 - [ ] Updates on macOS/Linux verified by CI builds only (same as Wi-Fi)
+
+## Router UPnP check (after M8)
+
+- [x] Core `netscope-core::upnp_igd`: SSDP search for
+      `InternetGatewayDevice:1/2`, description → `WANIPConnection:2/1` or
+      `WANPPPConnection:1` control URL (same IP as the SSDP answer, also for
+      `URLBase` and absolute URLs), SOAP `GetExternalIPAddress` and
+      `GetGenericPortMappingEntry` only (`SoapAction` has no write action –
+      tested); scope guard (local addresses only), max. 4 routers,
+      256 entries, 3 s per request, 64 KiB answers, cancellable
+- [x] WAN address classified public / private (double NAT) / CGNAT /
+      unknown (0.0.0.0); the public IP is never logged nor put in evidence;
+      the CLI hides it unless `--show-ip`
+- [x] Findings `upnp-port-mapping` (medium) and `upnp-risky-port-mapping`
+      (high: RDP, VNC, SSH, Telnet, SMB, FTP, databases); confidence high for
+      a public WAN, medium unknown, low behind another NAT (with a note);
+      disabled mappings only shown; texts in `security_rules.json`
+- [x] Migration 0012 `upnp_checks` (result JSON per scan), scan kind
+      `upnp` in the history, `is_new` against the previous check;
+      `ScanCoverage` with optional hosts/ports and `only_rules` so router
+      checks and port scans never resolve each other's findings
+- [x] Tauri `start_upnp_check` (operation, cancellable) and
+      `last_upnp_check`; CLI `netscope-cli upnp [--db] [--show-ip]`
+- [x] Card "Router and UPnP" on My network: check button, router and WAN
+      type, mappings with device names, lease and risk / new / disabled
+      badges, advice for no UPnP, no mappings, double NAT, unknown WAN;
+      cs/en texts; Vitest tests
+- [x] Live check (2026-12-03) on a TP-Link Archer C80: found the router;
+      it reports WAN 0.0.0.0 (access point mode) and ends an empty list with
+      fault 501 instead of 713 – both handled and covered by a test
+- [ ] UI checked in the running app (Tauri MCP was not connected)
+- [ ] Follow-ups: router check in scheduled scans with an alert "new port
+      mapping"; UPnP section in the HTML/PDF report and the history
+      "Changes" tab; IPv6 pinholes (`WANIPv6FirewallControl`); NAT-PMP / PCP
+      (Apple and some other routers)

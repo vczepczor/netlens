@@ -15,6 +15,8 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
 - **Ports & services** – TCP connect scan (SYN scan in extended mode), banner grabbing,
   service/version detection, TLS certificate info, coarse OS guess.
 - **Network map** – logical map of the local network coloured by risk.
+- **Router UPnP check** – lists the ports programs on your network opened on the router by
+  themselves (UPnP IGD) and flags risky ones (read-only: never adds or removes a mapping).
 - **Wi-Fi analysis** – nearby networks, channel usage, security of your network and advice
   (read-only: never connects or tries passwords).
 - **Diagnostics** – interfaces & gateway, ping, traceroute, DNS lookup, latency/packet loss.
@@ -100,6 +102,7 @@ cargo run -p netscope-cli -- trace 1.1.1.1
 cargo run -p netscope-cli -- dns example.com --type mx
 cargo run -p netscope-cli -- discover                  # default interface's subnet
 cargo run -p netscope-cli -- discover 192.168.1.0/24 --db netscope.db
+cargo run -p netscope-cli -- upnp                      # router port mappings (read-only)
 cargo run -p netscope-cli -- ports 192.168.1.1                       # common ports
 cargo run -p netscope-cli -- ports 192.168.1.0/24 --profile extended --db netscope.db
 cargo run -p netscope-cli -- ports 192.168.1.1 --ports 22,80,8000-8100
