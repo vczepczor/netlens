@@ -8,6 +8,7 @@
 
 pub mod assess;
 pub mod describe;
+pub mod run;
 pub mod soap;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -27,6 +28,8 @@ pub const IGD_SEARCH_TARGETS: [&str; 2] = [
     "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
     "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
 ];
+/// SOAP fault codes routers use for "no mapping at this index".
+const END_OF_LIST_FAULTS: [u16; 3] = [SPECIFIED_ARRAY_INDEX_INVALID, 714, 501];
 /// Routers tried at most (a LAN rarely has more than one or two).
 const MAX_CANDIDATES: usize = 4;
 
@@ -235,15 +238,33 @@ async fn read_router(
         let service = igd.service_type;
         async move {
             let raw = soap::request(action, service, addr, &path);
-            let (status, body) = upnp::http_exchange(addr, &raw, options.request_timeout).await?;
-            soap::parse_answer(action, status, &body)
+            let Some((status, body)) =
+                upnp::http_exchange(addr, &raw, options.request_timeout).await
+            else {
+                tracing::debug!(action = action.name(), "no HTTP answer from the router");
+                return None;
+            };
+            let answer = soap::parse_answer(action, status, &body);
+            // Never log the body: it may contain the public IP address.
+            tracing::debug!(
+                action = action.name(),
+                status,
+                answer = match &answer {
+                    Some(SoapAnswer::Ok(_)) => "ok".to_owned(),
+                    Some(SoapAnswer::Fault(code)) => format!("fault {code:?}"),
+                    None => format!("unparsable ({} bytes)", body.len()),
+                },
+                "SOAP answer"
+            );
+            answer
         }
     };
 
     let external_ip = match call(SoapAction::GetExternalIpAddress).await {
+        // 0.0.0.0 = the router does not know (WAN down, access point mode).
         Some(SoapAnswer::Ok(args)) => args
             .get("NewExternalIPAddress")
-            .filter(|s| s.parse::<IpAddr>().is_ok())
+            .filter(|s| s.parse::<IpAddr>().is_ok_and(|ip| !ip.is_unspecified()))
             .cloned(),
         _ => None,
     };
@@ -263,8 +284,10 @@ async fn read_router(
                 }
             },
             // The normal end of the list. Some routers answer 714
-            // (NoSuchEntryInArray) or a fault without code instead.
-            Some(SoapAnswer::Fault(Some(SPECIFIED_ARRAY_INDEX_INVALID | 714) | None)) => break,
+            // (NoSuchEntryInArray), 501 (TP-Link: "Invalid
+            // NewPortMappingIndex") or a fault without code instead.
+            Some(SoapAnswer::Fault(Some(code))) if END_OF_LIST_FAULTS.contains(&code) => break,
+            Some(SoapAnswer::Fault(None)) => break,
             Some(SoapAnswer::Fault(Some(_))) | None => {
                 complete = false;
                 break;
@@ -288,7 +311,7 @@ async fn read_router(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -309,7 +332,7 @@ mod tests {
         assert!(!NatKind::Public.behind_another_nat());
     }
 
-    fn mapping_xml(port: u16, client: &str, enabled: u8) -> String {
+    pub(crate) fn mapping_xml(port: u16, client: &str, enabled: u8) -> String {
         format!(
             "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>\
              <u:GetGenericPortMappingEntryResponse xmlns:u=\"urn:schemas-upnp-org:service:WANIPConnection:1\">\
@@ -324,14 +347,43 @@ mod tests {
         <detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>713</errorCode></UPnPError></detail>\
         </s:Fault></s:Body></s:Envelope>";
 
-    const EXTERNAL_IP: &str = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>\
-        <u:GetExternalIPAddressResponse xmlns:u=\"urn:schemas-upnp-org:service:WANIPConnection:1\">\
-        <NewExternalIPAddress>203.0.113.7</NewExternalIPAddress></u:GetExternalIPAddressResponse></s:Body></s:Envelope>";
+    const FAULT_501: &str = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault>\
+        <detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>501</errorCode>\
+        <errorDescription>Invalid NewPortMappingIndex</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>";
+
+    fn external_ip(ip: &str) -> String {
+        format!(
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>\
+             <u:GetExternalIPAddressResponse xmlns:u=\"urn:schemas-upnp-org:service:WANIPConnection:1\">\
+             <NewExternalIPAddress>{ip}</NewExternalIPAddress></u:GetExternalIPAddressResponse></s:Body></s:Envelope>"
+        )
+    }
+
+    /// How the fake router behaves.
+    #[derive(Clone, Copy)]
+    pub(crate) struct FakeRouter {
+        pub external_ip: &'static str,
+        /// Fault body after the last mapping.
+        pub end_fault: &'static str,
+    }
+
+    const STANDARD: FakeRouter = FakeRouter {
+        external_ip: "203.0.113.7",
+        end_fault: FAULT_713,
+    };
+
+    /// A standard fake router (see [`fake_igd_like`]).
+    pub(crate) async fn fake_igd(mappings: Vec<String>) -> (SocketAddr, Arc<AtomicUsize>) {
+        fake_igd_like(STANDARD, mappings).await
+    }
 
     /// A fake router on 127.0.0.1: SSDP answers pointing to an HTTP server
     /// that serves the description and answers SOAP with `mappings`.
     /// Returns the SSDP address and a counter of write attempts.
-    async fn fake_igd(mappings: Vec<String>) -> (SocketAddr, Arc<AtomicUsize>) {
+    pub(crate) async fn fake_igd_like(
+        router: FakeRouter,
+        mappings: Vec<String>,
+    ) -> (SocketAddr, Arc<AtomicUsize>) {
         let http = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let http_addr = http.local_addr().unwrap();
         let writes = Arc::new(AtomicUsize::new(0));
@@ -371,7 +423,7 @@ mod tests {
                     let (status, body) = if req.starts_with("GET /desc.xml") {
                         ("200 OK", describe::tests::IGD_XML.to_owned())
                     } else if req.contains("#GetExternalIPAddress") {
-                        ("200 OK", EXTERNAL_IP.to_owned())
+                        ("200 OK", external_ip(router.external_ip))
                     } else if let Some(i) = req
                         .split("<NewPortMappingIndex>")
                         .nth(1)
@@ -380,7 +432,7 @@ mod tests {
                     {
                         match mappings.get(i) {
                             Some(xml) => ("200 OK", xml.clone()),
-                            None => ("500 Internal Server Error", FAULT_713.to_owned()),
+                            None => ("500 Internal Server Error", router.end_fault.to_owned()),
                         }
                     } else {
                         ("404 Not Found", String::new())
@@ -452,6 +504,30 @@ mod tests {
         assert_eq!(rdp.lease_seconds, 3600);
         assert!(!result.mappings[1].enabled);
         assert_eq!(writes.load(Ordering::SeqCst), 0, "never changes the router");
+    }
+
+    #[tokio::test]
+    async fn understands_tp_link_routers_in_access_point_mode() {
+        // Seen on a TP-Link Archer C80: WAN address 0.0.0.0 and fault 501
+        // instead of 713 for an empty list.
+        let tp_link = FakeRouter {
+            external_ip: "0.0.0.0",
+            end_fault: FAULT_501,
+        };
+        let (ssdp, _) = fake_igd_like(tp_link, Vec::new()).await;
+        let result = check_router(
+            None,
+            &[Ipv4Addr::LOCALHOST],
+            &options(ssdp),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert!(result.found);
+        assert!(result.complete, "501 ends the list");
+        assert!(result.mappings.is_empty());
+        assert_eq!(result.external_ip, None);
+        assert_eq!(result.nat, NatKind::Unknown);
     }
 
     #[tokio::test]

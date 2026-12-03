@@ -95,6 +95,16 @@ enum Command {
         #[arg(long)]
         refresh: bool,
     },
+    /// List the port mappings programs opened on the router via UPnP
+    /// (read-only: nothing is added or removed).
+    Upnp {
+        /// Save the check (history, findings) into this SQLite database.
+        #[arg(long)]
+        db: Option<std::path::PathBuf>,
+        /// Print the router's public (WAN) address instead of hiding it.
+        #[arg(long)]
+        show_ip: bool,
+    },
     /// Ping a single host (ICMP, falls back to TCP when ICMP is unavailable).
     Ping {
         target: String,
@@ -436,6 +446,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Privileges => print_privileges().await?,
         Command::Interfaces => print_interfaces().await?,
         Command::Wifi { refresh } => print_wifi(refresh).await?,
+        Command::Upnp { db, show_ip } => run_upnp(db, show_ip, &cancel).await?,
         Command::Ping {
             target,
             count,
@@ -1003,6 +1014,86 @@ async fn print_wifi(refresh: bool) -> anyhow::Result<()> {
             format!("{:?}", n.security),
             n.generation.as_deref().unwrap_or(""),
             if n.connected { "  *" } else { "" }
+        );
+    }
+    Ok(())
+}
+
+async fn run_upnp(
+    db: Option<std::path::PathBuf>,
+    show_ip: bool,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    use netscope_core::upnp_igd::{CheckOptions, NatKind, run};
+
+    let store = match db {
+        Some(path) => Store::open(&path).await?,
+        None => Store::in_memory().await?,
+    };
+    let check = run::run_check(&store, &CheckOptions::default(), cancel).await?;
+    let r = &check.router;
+    if !r.found {
+        println!(
+            "No UPnP internet gateway answered: programs cannot open router ports by themselves."
+        );
+        return Ok(());
+    }
+    println!(
+        "Router {} – {}",
+        r.router_ip.as_deref().unwrap_or("?"),
+        r.model
+            .as_deref()
+            .or(r.name.as_deref())
+            .unwrap_or("unknown model")
+    );
+    let wan = match (&r.external_ip, show_ip) {
+        (Some(ip), true) => ip.clone(),
+        (Some(_), false) => "hidden, use --show-ip".to_owned(),
+        (None, _) => "unknown".to_owned(),
+    };
+    let nat = match r.nat {
+        NatKind::Public => "public",
+        NatKind::Private => "private – double NAT, mappings probably unreachable",
+        NatKind::Cgnat => "carrier-grade NAT – mappings probably unreachable",
+        NatKind::Unknown => "unknown",
+    };
+    println!("WAN address: {wan} ({nat})");
+    if r.mappings.is_empty() {
+        println!("No port mappings.");
+    } else {
+        let (h_ext, h_to, h_lease, h_desc) = ("EXTERNAL", "TO", "LEASE", "DESCRIPTION");
+        println!("{h_ext:<12} {h_to:<22} {h_lease:>8}  {h_desc}");
+        for m in &r.mappings {
+            let flags = [
+                (!m.enabled).then_some("disabled"),
+                m.is_new.then_some("new"),
+                netscope_core::upnp_igd::assess::RISKY_PORTS
+                    .iter()
+                    .any(|(p, _)| *p == m.internal_port)
+                    .then_some("RISKY"),
+            ];
+            let flags: Vec<&str> = flags.into_iter().flatten().collect();
+            println!(
+                "{:<12} {:<22} {:>8}  {}{}",
+                format!("{} {}", m.protocol, m.external_port),
+                format!("{}:{}", m.internal_client, m.internal_port),
+                if m.lease_seconds == 0 {
+                    "forever".to_owned()
+                } else {
+                    format!("{}s", m.lease_seconds)
+                },
+                truncate(&m.description, 40),
+                if flags.is_empty() {
+                    String::new()
+                } else {
+                    format!("  [{}]", flags.join(", "))
+                }
+            );
+        }
+    }
+    if !r.complete {
+        println!(
+            "Note: the list may be incomplete (the router stopped answering or the limit was hit)."
         );
     }
     Ok(())

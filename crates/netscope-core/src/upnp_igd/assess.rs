@@ -9,6 +9,9 @@ pub const PORT_MAPPING_RULE_ID: &str = "upnp-port-mapping";
 /// A mapping to remote administration, file sharing or a database.
 pub const RISKY_PORT_MAPPING_RULE_ID: &str = "upnp-risky-port-mapping";
 
+/// Every rule this module produces.
+pub const RULE_IDS: [&str; 2] = [PORT_MAPPING_RULE_ID, RISKY_PORT_MAPPING_RULE_ID];
+
 /// Internal ports that should never be open to the internet, with the
 /// service name shown as evidence.
 pub const RISKY_PORTS: &[(u16, &str)] = &[

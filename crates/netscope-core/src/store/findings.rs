@@ -48,11 +48,16 @@ const UPSERT_SQL: &str = "INSERT INTO findings (rule_id, host_id, ip, port, prot
 /// the scan did not observe again are marked resolved.
 #[derive(Debug, Clone, Copy)]
 pub struct ScanCoverage<'a> {
-    pub hosts: &'a [String],
-    pub ports: &'a [u16],
+    /// `None` = every address.
+    pub hosts: Option<&'a [String]>,
+    /// `None` = every port.
+    pub ports: Option<&'a [u16]>,
     /// Rules whose findings stay open even if not seen (the check could not
-    /// run completely, e.g. CVE lookup offline).
+    /// run completely, e.g. CVE lookup offline, or another kind of scan
+    /// produces them).
     pub keep_rules: &'a [&'a str],
+    /// Only findings of these rules are covered (`None` = all rules).
+    pub only_rules: Option<&'a [&'a str]>,
 }
 
 fn row_to_finding(row: &sqlx::sqlite::SqliteRow) -> Finding {
@@ -154,8 +159,12 @@ impl Store {
         }
 
         if let Some(coverage) = coverage {
-            let hosts: HashSet<&str> = coverage.hosts.iter().map(String::as_str).collect();
-            let ports: HashSet<i64> = coverage.ports.iter().map(|p| i64::from(*p)).collect();
+            let hosts: Option<HashSet<&str>> = coverage
+                .hosts
+                .map(|h| h.iter().map(String::as_str).collect());
+            let ports: Option<HashSet<i64>> = coverage
+                .ports
+                .map(|p| p.iter().map(|p| i64::from(*p)).collect());
             let open = sqlx::query(
                 "SELECT id, ip, port, rule_id FROM findings WHERE status IN ('new', 'confirmed')",
             )
@@ -163,9 +172,15 @@ impl Store {
             .await?;
             for row in open {
                 let id: i64 = row.get("id");
-                let covered = hosts.contains(row.get::<&str, _>("ip"))
-                    && ports.contains(&row.get::<i64, _>("port"))
-                    && !coverage.keep_rules.contains(&row.get::<&str, _>("rule_id"));
+                let rule = row.get::<&str, _>("rule_id");
+                let covered = hosts
+                    .as_ref()
+                    .is_none_or(|h| h.contains(row.get::<&str, _>("ip")))
+                    && ports
+                        .as_ref()
+                        .is_none_or(|p| p.contains(&row.get::<i64, _>("port")))
+                    && !coverage.keep_rules.contains(&rule)
+                    && coverage.only_rules.is_none_or(|only| only.contains(&rule));
                 if covered && !seen.contains(&id) {
                     sqlx::query(
                         "UPDATE findings SET status = 'resolved', status_ms = ? WHERE id = ?",
@@ -247,9 +262,10 @@ mod tests {
 
     fn covers<'a>(hosts: &'a [String], ports: &'a [u16]) -> Option<ScanCoverage<'a>> {
         Some(ScanCoverage {
-            hosts,
-            ports,
+            hosts: Some(hosts),
+            ports: Some(ports),
             keep_rules: &[],
+            only_rules: None,
         })
     }
 

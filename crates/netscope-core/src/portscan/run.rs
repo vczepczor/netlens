@@ -322,15 +322,16 @@ pub async fn scan_ports_with(
             let host_list: Vec<String> = hosts.iter().map(ToString::to_string).collect();
             // Only a finished scan that identified services may mark missing
             // findings resolved; CVE findings only if every product was checked.
-            let keep_rules: &[&str] = if cve_complete {
-                &[]
-            } else {
-                &[cve::CVE_RULE_ID]
-            };
+            // UPnP findings come from the router check, never from here.
+            let mut keep_rules = crate::upnp_igd::assess::RULE_IDS.to_vec();
+            if !cve_complete {
+                keep_rules.push(cve::CVE_RULE_ID);
+            }
             let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
-                hosts: &host_list,
-                ports: &ports,
-                keep_rules,
+                hosts: Some(&host_list),
+                ports: Some(&ports),
+                keep_rules: &keep_rules,
+                only_rules: None,
             });
             let findings = store.save_findings(scan_id, &evaluated, coverage).await?;
             let open: Vec<&Finding> = findings.iter().filter(|f| f.status.is_open()).collect();

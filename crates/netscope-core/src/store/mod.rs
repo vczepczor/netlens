@@ -21,9 +21,11 @@ mod history;
 mod os;
 mod schedules;
 mod services;
+mod upnp;
 
 pub use findings::ScanCoverage;
 pub use history::{ScanDetail, ScanSummary};
+pub use upnp::StoredUpnpCheck;
 
 #[derive(Debug, Error)]
 pub enum StoreError {

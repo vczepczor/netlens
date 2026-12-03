@@ -99,6 +99,14 @@ export const commands = {
 	 */
 	startVulnerabilityRefresh: (onEvent: Channel<VulnRefreshEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_vulnerability_refresh", { onEvent }, options),
 	/**
+	 *  Check the router's UPnP port mappings and save the result. Returns the
+	 *  operation id (cancel with `cancel_operation`); the outcome arrives on
+	 *  `on_event`.
+	 */
+	startUpnpCheck: (onEvent: Channel<UpnpCheckEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_upnp_check", { onEvent }, options),
+	/**  The most recent router check, if any. */
+	lastUpnpCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpnpCheck | null>("last_upnp_check", undefined, options),
+	/**
 	 *  Past scans, newest first. `kind` filters (`discovery`, `ports`);
 	 *  `before_id` continues after the last scan of the previous page.
 	 */
@@ -553,6 +561,17 @@ export type LocalizedText = {
 	en: string,
 };
 
+/**  Where the router's WAN (external) address lies. */
+export type NatKind = 
+/**  Public address: mappings are reachable from the internet. */
+"public" | 
+/**  Private address: the router sits behind another router (double NAT). */
+"private" | 
+/**  Carrier-grade NAT (100.64.0.0/10): the provider's NAT is in front. */
+"cgnat" | 
+/**  The router did not tell. */
+"unknown";
+
 /**  One network interface as shown on the "My network" screen. */
 export type NetInterface = {
 	index: number,
@@ -627,6 +646,25 @@ export type PortChange = {
 	port: number,
 	protocol: string,
 	service: ServiceLabel,
+};
+
+/**  One port forwarding rule the router reported. */
+export type PortMapping = {
+	externalPort: number,
+	/**  `TCP` or `UDP`. */
+	protocol: string,
+	/**  LAN address that receives the traffic. */
+	internalClient: string,
+	internalPort: number,
+	/**  Text the program gave when it opened the port. */
+	description: string,
+	enabled: boolean,
+	/**  Seconds until the mapping expires; 0 = permanent. */
+	leaseSeconds: number,
+	/**  Only this internet address may connect; empty = anyone. */
+	remoteHost: string,
+	/**  Not present in the previous check (filled in when saved). */
+	isNew?: boolean,
 };
 
 export type PortProfile = 
@@ -763,6 +801,21 @@ export type ReportOptions = {
 
 /**  Score band shown to the user. */
 export type RiskLevel = "none" | "low" | "medium" | "high" | "critical";
+
+/**  Result of a router check. */
+export type RouterUpnp = {
+	/**  A router answered as UPnP internet gateway. */
+	found: boolean,
+	routerIp: string | null,
+	name: string | null,
+	model: string | null,
+	/**  WAN address reported by the router (kept locally, never logged). */
+	externalIp: string | null,
+	nat: NatKind,
+	mappings: PortMapping[],
+	/**  All mappings were read (no time-out or error in between). */
+	complete: boolean,
+};
 
 /**  A saved report. */
 export type SavedReport = {
@@ -1084,6 +1137,16 @@ export type UpdateStatus =
 {
 	state: "available",
 } & UpdateInfo;
+
+/**  A saved router check as shown in the app. */
+export type UpnpCheck = {
+	scanId: number,
+	checkedMs: number | null,
+	router: RouterUpnp,
+};
+
+/**  Outcome of a router check started from the app. */
+export type UpnpCheckEvent = { type: "finished"; check: UpnpCheck } | { type: "cancelled" } | { type: "failed"; error: ErrorPayload };
 
 /**  How fresh the offline vulnerability data is (for the UI). */
 export type VulnDataStatus = {
