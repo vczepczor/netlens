@@ -16,9 +16,17 @@
 // * other dependencies rarely gain variants and are expensive to rebuild
 //   (tokio, tauri, …) – limit MAX_DEPS.
 //
-// Usage: node scripts/prune-target.mjs [--dry-run]
+// With --session-end (run by a local Claude Code SessionEnd hook) it also
+// frees the space that only speeds up the next build, so a long coding
+// session does not fill the disk:
+// * target/debug/incremental – incremental compilation caches;
+// * target/release – release builds (`pnpm tauri build`);
+// * every variant of the workspace crates (they rebuild in about a minute).
+// Third-party dependencies stay, so the next build does not start from zero.
+//
+// Usage: node scripts/prune-target.mjs [--dry-run] [--session-end]
 
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -27,7 +35,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const target = process.env.CARGO_TARGET_DIR ?? join(root, "target");
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const MAX_OWN = 12;
+const sessionEnd = args.includes("--session-end");
+const MAX_OWN = sessionEnd ? 0 : 12;
 const MAX_DEPS = 40;
 const OWN = new Set(["netscope-app", "netscope-core", "netscope-cli", "tauri-plugin-mcp-bridge"]);
 
@@ -48,6 +57,20 @@ function subdirs(path) {
     });
   } catch {
     return [];
+  }
+}
+
+if (sessionEnd) {
+  for (const dir of [join(target, "debug", "incremental"), join(target, "release")]) {
+    if (!existsSync(dir)) continue;
+    console.log(`[prune-target] removing ${dir}`);
+    if (dryRun) continue;
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
+    } catch (err) {
+      // A file locked by a running build or app only delays the cleanup.
+      console.warn(`[prune-target] could not remove ${dir}: ${err.message}`);
+    }
   }
 }
 
