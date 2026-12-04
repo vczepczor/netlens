@@ -35,6 +35,7 @@ describe("NotificationSettings", () => {
     vi.mocked(commands.sendTestNotification).mockReset().mockResolvedValue(null);
     vi.mocked(loadSettings).mockResolvedValue({
       language: "en",
+      theme: "system",
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",
@@ -57,6 +58,7 @@ describe("NotificationSettings", () => {
   it("disables the types when notifications are off", async () => {
     vi.mocked(loadSettings).mockResolvedValue({
       language: "en",
+      theme: "system",
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",

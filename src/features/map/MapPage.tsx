@@ -6,6 +6,8 @@ import { Info, Radar, ScanSearch, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
+import { useUiStore } from "@/app/ui-store";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +36,7 @@ export function MapPage() {
   const ports = useLastPortScan();
   const [riskyOnly, setRiskyOnly] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const theme = useUiStore((s) => s.resolvedTheme);
 
   const hosts = useMemo(() => discovery.data?.hosts ?? [], [discovery.data]);
   const risks = useMemo(() => summary.data?.hosts ?? [], [summary.data]);
@@ -92,7 +95,7 @@ export function MapPage() {
                 nodeTypes={NODE_TYPES}
                 nodesConnectable={false}
                 // React Flow follows the OS theme by default; follow the app's instead.
-                forceColorMode={document.documentElement.classList.contains("dark") ? "dark" : "light"}
+                forceColorMode={theme}
                 fitView
                 minZoom={0.2}
                 onNodeClick={(_, node) => setSelected(node.id)}

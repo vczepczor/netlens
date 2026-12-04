@@ -2,10 +2,13 @@ import { load, type Store } from "@tauri-apps/plugin-store";
 
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from "@/i18n";
 import type { AlertSettings } from "@/lib/bindings";
+import { DEFAULT_THEME, isThemePreference, type ThemePreference } from "@/lib/theme";
 
 /** Persisted user settings (stored by tauri-plugin-store in the app data dir). */
 export interface Settings {
   language: Language;
+  /** Light, dark or follow the OS. */
+  theme: ThemePreference;
   /** User confirmed the "only scan networks you own" notice. */
   disclaimerAccepted: boolean;
   /** Look up CVEs online (NVD, CISA KEV) after port scans. Read by the backend. */
@@ -42,6 +45,7 @@ function parseAlerts(value: unknown): AlertSettings {
 
 export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LANGUAGE,
+  theme: DEFAULT_THEME,
   disclaimerAccepted: false,
   cveOnlineLookup: true,
   nvdApiKey: "",
@@ -69,6 +73,7 @@ function getStore(): Promise<Store> {
 export async function loadSettings(): Promise<Settings> {
   const store = await getStore();
   const language = await store.get<unknown>("language");
+  const theme = await store.get<unknown>("theme");
   const disclaimerAccepted = await store.get<unknown>("disclaimerAccepted");
   const cveOnlineLookup = await store.get<unknown>("cveOnlineLookup");
   const nvdApiKey = await store.get<unknown>("nvdApiKey");
@@ -77,6 +82,7 @@ export async function loadSettings(): Promise<Settings> {
   const autoUpdateCheck = await store.get<unknown>("autoUpdateCheck");
   return {
     language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
+    theme: isThemePreference(theme) ? theme : DEFAULT_SETTINGS.theme,
     disclaimerAccepted: disclaimerAccepted === true,
     cveOnlineLookup: typeof cveOnlineLookup === "boolean" ? cveOnlineLookup : DEFAULT_SETTINGS.cveOnlineLookup,
     nvdApiKey: typeof nvdApiKey === "string" ? nvdApiKey : DEFAULT_SETTINGS.nvdApiKey,

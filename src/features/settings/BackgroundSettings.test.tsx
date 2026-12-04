@@ -33,6 +33,7 @@ describe("BackgroundSettings", () => {
     vi.mocked(commands.setAutostart).mockReset().mockResolvedValue(true);
     vi.mocked(loadSettings).mockResolvedValue({
       language: "en",
+      theme: "system",
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",

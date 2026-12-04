@@ -17,7 +17,13 @@
     "settings": "Nastavení"
   },
   "header": {
-    "language": "Jazyk"
+    "language": "Jazyk",
+    "theme": "Motiv"
+  },
+  "theme": {
+    "system": "Podle systému",
+    "light": "Světlý",
+    "dark": "Tmavý"
   },
   "privilegeMode": {
     "standard": "Standardní režim",
@@ -29,6 +35,8 @@
     "title": "Nastavení",
     "language": "Jazyk aplikace",
     "languageHint": "Volba se uloží a použije i při dalším spuštění.",
+    "appearance": "Vzhled",
+    "appearanceHint": "Světlý nebo tmavý vzhled. „Podle systému“ se přepíná spolu s Windows nebo macOS.",
     "cve": {
       "title": "Známé zranitelnosti (CVE)",
       "description": "Po skenu portů NetScope porovná verze softwaru s databází NVD a katalogem aktivně zneužívaných zranitelností CISA. Odesílá se jen název a verze produktu – nikdy adresy z vaší sítě.",

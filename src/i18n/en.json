@@ -17,7 +17,13 @@
     "settings": "Settings"
   },
   "header": {
-    "language": "Language"
+    "language": "Language",
+    "theme": "Theme"
+  },
+  "theme": {
+    "system": "Follow the system",
+    "light": "Light",
+    "dark": "Dark"
   },
   "privilegeMode": {
     "standard": "Standard mode",
@@ -29,6 +35,8 @@
     "title": "Settings",
     "language": "Application language",
     "languageHint": "Your choice is saved and used on the next start too.",
+    "appearance": "Appearance",
+    "appearanceHint": "Light or dark look. \"Follow the system\" switches together with Windows or macOS.",
     "cve": {
       "title": "Known vulnerabilities (CVE)",
       "description": "After a port scan, NetScope matches software versions against the NVD database and the CISA catalog of actively exploited vulnerabilities. Only the product name and version are sent – never addresses from your network.",

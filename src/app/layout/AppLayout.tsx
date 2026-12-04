@@ -7,6 +7,7 @@ import { PrivilegeBadge } from "@/app/layout/PrivilegeBadge";
 import { UpdateBadge } from "@/app/layout/UpdateBadge";
 import { NAV_ITEMS } from "@/app/nav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useScheduleRunEvents } from "@/lib/schedules";
 import { useUpdateEvents } from "@/lib/update";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export function AppLayout() {
           <div className="flex items-center gap-3">
             <UpdateBadge />
             <PrivilegeBadge />
+            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
         </header>

@@ -28,6 +28,7 @@ describe("CveSettings", () => {
     vi.mocked(saveSetting).mockClear();
     vi.mocked(loadSettings).mockResolvedValue({
       language: "en",
+      theme: "system",
       disclaimerAccepted: true,
       cveOnlineLookup: true,
       nvdApiKey: "",
