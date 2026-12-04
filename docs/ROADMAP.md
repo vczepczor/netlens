@@ -612,3 +612,18 @@ workflow – one commit each. Code signing and auto-update are follow-ups
       mapping"; UPnP section in the HTML/PDF report and the history
       "Changes" tab; IPv6 pinholes (`WANIPv6FirewallControl`); NAT-PMP / PCP
       (Apple and some other routers)
+
+## Dark mode (after M8)
+
+- [x] Theme setting "system / light / dark" (default: system) in the
+      header and in Settings → Appearance; saved with the other settings,
+      cached in `localStorage` so a dark window does not flash light on start
+- [x] "System" follows Windows/macOS live (`prefers-color-scheme`); the
+      native title bar follows the choice (`window.setTheme`, capability
+      `core:window:allow-set-theme`); network map follows the app theme
+- [x] Semantic status colours `success` / `warning` / `info` with light and
+      dark shades instead of fixed emerald/amber/red/sky classes; HTML/PDF
+      reports stay light (meant for printing)
+- [x] Vitest tests (theme resolution, cache, switcher); checked in the
+      running app via Tauri MCP (My network, Findings, Map, Settings in
+      light, dark and system mode)

@@ -24,7 +24,7 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
   known CVEs (NVD + CISA KEV), risk score and remediation advice.
 - **History & reports** – SQLite scan history, scan diffs, notifications, scheduled scans,
   HTML/PDF/JSON/CSV export.
-- UI in **Czech and English**.
+- UI in **Czech and English**, with a **light, dark or system** theme.
 
 ## Installation
 
