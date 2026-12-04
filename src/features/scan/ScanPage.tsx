@@ -236,9 +236,9 @@ export function ScanPage() {
           {findings?.type === "findings" && !scan.running && (
             <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="scan-findings">
               {findings.openFindings > 0 ? (
-                <ShieldAlert className="size-4 text-amber-500" />
+                <ShieldAlert className="size-4 text-warning" />
               ) : (
-                <ShieldCheck className="size-4 text-emerald-600" />
+                <ShieldCheck className="size-4 text-success" />
               )}
               {findings.openFindings > 0
                 ? t("scan.findingsResult", { count: findings.openFindings })

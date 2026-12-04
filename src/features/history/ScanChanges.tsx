@@ -16,9 +16,9 @@ import { cn } from "@/lib/utils";
 type Tone = "added" | "removed" | "changed";
 
 const TONE: Record<Tone, { icon: typeof Plus; className: string }> = {
-  added: { icon: Plus, className: "text-emerald-600" },
-  removed: { icon: Minus, className: "text-red-600" },
-  changed: { icon: RefreshCw, className: "text-amber-500" },
+  added: { icon: Plus, className: "text-success" },
+  removed: { icon: Minus, className: "text-destructive" },
+  changed: { icon: RefreshCw, className: "text-warning" },
 };
 
 function Section({ title, tone, count, children }: { title: string; tone: Tone; count: number; children: ReactNode }) {

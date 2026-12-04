@@ -18,7 +18,7 @@ function DeviceFindings({ ip }: { ip: string }) {
   const highest = open.reduce((a, b) => (severityRank(b.severity) > severityRank(a.severity) ? b : a)).severity;
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid={`device-findings-${ip}`}>
-      <ShieldAlert className="size-4 text-amber-500" />
+      <ShieldAlert className="size-4 text-warning" />
       <span className="font-medium">{t("devices.detail.findings", { count: open.length })}</span>
       <SeverityBadge severity={highest} />
       <Button

@@ -32,11 +32,11 @@ export const SEVERITY_CLASS: Record<Severity, string> = {
 };
 
 export const RISK_CLASS: Record<RiskLevel, string> = {
-  none: "text-emerald-600",
-  low: "text-sky-600",
-  medium: "text-amber-500",
+  none: "text-success",
+  low: "text-info",
+  medium: "text-warning",
   high: "text-orange-500",
-  critical: "text-red-600",
+  critical: "text-destructive",
 };
 
 export function localized(text: LocalizedText, language: Language | string): string {

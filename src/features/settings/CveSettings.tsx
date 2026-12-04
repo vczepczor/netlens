@@ -94,7 +94,7 @@ export function CveSettings() {
             {t("settings.cve.apiKeyHint")} <ExternalLink href={API_KEY_URL}>{t("settings.cve.getKey")}</ExternalLink>
           </p>
           {saved && (
-            <p className="flex items-center gap-1 text-xs text-emerald-600">
+            <p className="flex items-center gap-1 text-xs text-success">
               <Check className="size-3" /> {t("settings.cve.saved")}
             </p>
           )}

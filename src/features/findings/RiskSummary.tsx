@@ -32,7 +32,7 @@ export function SeverityCountsRow({ summary }: { summary: SecuritySummary }) {
         </span>
       ))}
       {summary.kev > 0 && (
-        <span className="flex items-center gap-1 font-medium text-red-600">
+        <span className="flex items-center gap-1 font-medium text-destructive">
           <Flame className="size-4" />
           {t("findings.summary.kev", { count: summary.kev })}
         </span>

@@ -247,9 +247,9 @@ export function ReportsPage() {
           {saved && (
             <div
               role="status"
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-600/30 bg-emerald-600/5 p-3 text-sm"
+              className="flex flex-wrap items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-3 text-sm"
             >
-              <CircleCheck className="size-4 shrink-0 text-emerald-600" />
+              <CircleCheck className="size-4 shrink-0 text-success" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{t("reports.saved", { file: saved.fileName })}</p>
                 <p className="truncate font-mono text-xs text-muted-foreground" title={saved.path}>

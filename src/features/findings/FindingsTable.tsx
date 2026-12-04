@@ -66,7 +66,7 @@ export function FindingsTable({ findings, rules, names }: Props) {
               />
               <SeverityBadge severity={row.original.severity} />
               {row.original.kev && (
-                <Flame className="size-3.5 text-red-600" aria-label={t("findings.detail.kev")} />
+                <Flame className="size-3.5 text-destructive" aria-label={t("findings.detail.kev")} />
               )}
             </span>
           ),

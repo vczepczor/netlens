@@ -103,7 +103,7 @@ export function UpdateSettings() {
 
         {result && !update && (
           <p className="flex items-center gap-1 text-muted-foreground" role="status">
-            {result.state === "upToDate" && <Check className="size-4 text-emerald-600" />}
+            {result.state === "upToDate" && <Check className="size-4 text-success" />}
             {t(result.state === "disabled" ? "updates.disabled" : "updates.upToDate")}
           </p>
         )}

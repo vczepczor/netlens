@@ -43,9 +43,9 @@ function TlsDetail({ tls }: { tls: TlsInfo }) {
     <div className="space-y-2">
       <p className="flex items-center gap-2 font-medium">
         {tls.trustProblem ? (
-          <ShieldAlert className="size-4 text-amber-500" />
+          <ShieldAlert className="size-4 text-warning" />
         ) : (
-          <ShieldCheck className="size-4 text-emerald-600" />
+          <ShieldCheck className="size-4 text-success" />
         )}
         {t("scan.detail.tls")}
       </p>

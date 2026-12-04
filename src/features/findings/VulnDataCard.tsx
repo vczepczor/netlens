@@ -71,7 +71,7 @@ export function VulnDataCard() {
           </ul>
         )}
         {isErrorCode(lastError) && !refresh.running && (
-          <p className="flex items-center gap-2 text-amber-600" role="status">
+          <p className="flex items-center gap-2 text-warning" role="status">
             <WifiOff className="size-4 shrink-0" />
             {t(`findings.vuln.error.${lastError}`)}
           </p>
@@ -85,7 +85,7 @@ export function VulnDataCard() {
           </p>
         )}
         {finished?.type === "finished" && !finished.error && (
-          <p className="text-emerald-600">{t("findings.vuln.refreshDone", { count: finished.fetched })}</p>
+          <p className="text-success">{t("findings.vuln.refreshDone", { count: finished.fetched })}</p>
         )}
         {refresh.startError != null && <ErrorAlert error={refresh.startError} />}
         {failed?.type === "failed" && <ErrorAlert error={failed.error} />}

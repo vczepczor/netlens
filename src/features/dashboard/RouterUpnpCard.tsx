@@ -85,7 +85,7 @@ function Result({ check }: { check: UpnpCheck }) {
   if (!r.found) {
     return (
       <p className="flex items-start gap-2 text-sm" data-testid="upnp-not-found">
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
         {t("upnp.notFound")}
       </p>
     );
@@ -120,7 +120,7 @@ function Result({ check }: { check: UpnpCheck }) {
 
       {r.mappings.length === 0 ? (
         <p className="flex items-start gap-2 text-sm" data-testid="upnp-no-mappings">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
           {t("upnp.noMappings")}
         </p>
       ) : (
@@ -134,7 +134,7 @@ function Result({ check }: { check: UpnpCheck }) {
           </p>
         </>
       )}
-      {!r.complete && <p className="text-sm text-amber-600">{t("upnp.incomplete")}</p>}
+      {!r.complete && <p className="text-sm text-warning">{t("upnp.incomplete")}</p>}
     </div>
   );
 }

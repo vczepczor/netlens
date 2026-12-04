@@ -112,7 +112,7 @@ export function FindingsPage() {
       {findings.data && total === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-            <ShieldCheck className="size-10 text-emerald-600" />
+            <ShieldCheck className="size-10 text-success" />
             <p className="font-medium">{t("findings.empty")}</p>
             <p className="max-w-md text-sm text-muted-foreground">{t("findings.emptyHint")}</p>
             <Button asChild variant="outline">

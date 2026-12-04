@@ -30,7 +30,7 @@ export function FirstRunNotice() {
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <TriangleAlert className="size-5 text-amber-500" />
+            <TriangleAlert className="size-5 text-warning" />
             {t("disclaimer.title")}
           </DialogTitle>
           <DialogDescription>{t("disclaimer.body")}</DialogDescription>

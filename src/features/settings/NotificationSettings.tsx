@@ -78,7 +78,7 @@ export function NotificationSettings() {
             <BellRing /> {t("settings.alerts.test")}
           </Button>
           {test.isSuccess && (
-            <span className="flex items-center gap-1 text-xs text-emerald-600">
+            <span className="flex items-center gap-1 text-xs text-success">
               <Check className="size-3" /> {t("settings.alerts.testSent")}
             </span>
           )}

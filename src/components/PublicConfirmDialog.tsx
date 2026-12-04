@@ -41,7 +41,7 @@ export function PublicConfirmDialog({ target, onConfirm, onCancel }: Props) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldAlert className="size-5 text-amber-500" />
+            <ShieldAlert className="size-5 text-warning" />
             {t("devices.confirm.title")}
           </DialogTitle>
           <DialogDescription>{t("devices.confirm.body", { target })}</DialogDescription>
