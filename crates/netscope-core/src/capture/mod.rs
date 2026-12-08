@@ -18,6 +18,7 @@
 //! and stay in memory until the user exports them.
 
 pub mod buffer;
+pub mod current;
 pub mod dissect;
 pub mod file;
 pub mod filter;
@@ -32,11 +33,15 @@ use specta::Type;
 use thiserror::Error;
 
 pub use buffer::{CaptureBuffer, CaptureLimits};
+pub use current::{
+    CaptureInfo, CaptureOrigin, CurrentCapture, FilterOutcome, PacketDetail, Recording,
+    check_filter,
+};
 pub use session::{
     BatchConfig, CaptureEvent, CaptureOutcome, CaptureStats, PacketSummary, StopReason, run_capture,
 };
 pub use source::{
-    CaptureInterface, InterfaceKind, LiveOptions, Next, PacketSource, PcapSource,
+    CaptureInterface, InterfaceKind, LiveOptions, Next, PacketSource, PcapSource, SourceNotes,
     capture_interfaces, open_live,
 };
 
@@ -101,6 +106,18 @@ pub enum CaptureError {
     /// Not a pcap / pcapng file, or a damaged one.
     #[error("invalid capture file: {0}")]
     InvalidFile(String),
+    /// A recording is running; stop it first.
+    #[error("a capture is being recorded")]
+    Busy,
+    /// No capture is loaded, or the packet number does not exist.
+    #[error("no such capture or packet")]
+    NotFound,
+    /// The user has not confirmed the capture notice yet.
+    #[error("the capture notice was not confirmed")]
+    NoticeRequired,
+    /// Live capture needs extended mode (Npcap / libpcap and rights).
+    #[error("live capture needs extended mode")]
+    ExtendedModeRequired,
 }
 
 impl CaptureError {
@@ -113,6 +130,10 @@ impl CaptureError {
             CaptureError::InvalidOptions(_) => "capture.invalid_options",
             CaptureError::Io(_) => "capture.io",
             CaptureError::InvalidFile(_) => "capture.invalid_file",
+            CaptureError::Busy => "capture.busy",
+            CaptureError::NotFound => "capture.not_found",
+            CaptureError::NoticeRequired => "capture.notice_required",
+            CaptureError::ExtendedModeRequired => "capture.extended_mode_required",
         }
     }
 }

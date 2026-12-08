@@ -53,6 +53,46 @@ export const commands = {
 	dnsLookup: (query: DnsQuery, options?: InvokeOptions) => __TAURI_INVOKE<DnsAnswer>("dns_lookup", { query }, options),
 	/**  Cancel a running ping/traceroute. Returns `false` if it already finished. */
 	cancelOperation: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_operation", { id }, options),
+	/**  Notice state and the capture kept from earlier. */
+	captureState: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureState>("capture_state", undefined, options),
+	/**
+	 *  The user confirmed: they capture only on networks they own or may
+	 *  monitor. Stored in the settings and the audit log.
+	 */
+	acceptCaptureNotice: (options?: InvokeOptions) => __TAURI_INVOKE<null>("accept_capture_notice", undefined, options),
+	/**  Interfaces packets can be recorded on (needs Npcap / libpcap). */
+	captureInterfaces: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureInterface[]>("capture_interfaces", undefined, options),
+	/**
+	 *  Start recording on an interface. Returns the operation id; stop with
+	 *  `cancel_operation`. Events: `started`, `packets` (batches), then
+	 *  `finished` or `failed`.
+	 */
+	startCapture: (options: LiveOptions, onEvent: Channel<CaptureEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<number>("start_capture", { options, onEvent }, _options),
+	/**
+	 *  Ask for a pcap / pcapng file and load it like a recording (same
+	 *  events). `null` when the user cancels the dialog.
+	 */
+	openCaptureFile: (onEvent: Channel<CaptureEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("open_capture_file", { onEvent }, options),
+	/**
+	 *  Ask where to save and write the capture as pcapng. `null` when the user
+	 *  cancels the dialog. Not possible while recording.
+	 */
+	exportCapture: (options?: InvokeOptions) => __TAURI_INVOKE<SavedCapture | null>("export_capture", undefined, options),
+	/**  Forget the current capture (not while recording). */
+	clearCapture: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_capture", undefined, options),
+	/**  Packet-list rows `from..from + count` (at most 10 000 per call). */
+	captureSummaries: (from: number, count: number, options?: InvokeOptions) => __TAURI_INVOKE<PacketSummary[]>("capture_summaries", { from, count }, options),
+	/**  Layers, fields and bytes of one packet. */
+	capturePacketDetail: (index: number, options?: InvokeOptions) => __TAURI_INVOKE<PacketDetail>("capture_packet_detail", { index }, options),
+	/**
+	 *  Run a display filter over packets `from..`; a wrong filter comes back as
+	 *  `invalid` with the error position.
+	 */
+	captureFilter: (filter: string, from: number, options?: InvokeOptions) => __TAURI_INVOKE<FilterOutcome>("capture_filter", { filter, from }, options),
+	/**  Check a display filter while the user types (no packets involved). */
+	checkCaptureFilter: (filter: string, options?: InvokeOptions) => __TAURI_INVOKE<FilterError | null>("check_capture_filter", { filter }, options),
+	/**  Protocol hierarchy, conversations and packets over time. */
+	captureStatistics: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatistics>("capture_statistics", undefined, options),
 	/**  Scan ranges suggested from this computer's interfaces (default first). */
 	suggestedTargets: (options?: InvokeOptions) => __TAURI_INVOKE<SuggestedTarget[]>("suggested_targets", undefined, options),
 	/**
@@ -201,6 +241,85 @@ export type AppInfo = {
 
 export type AttackVector = "network" | "adjacent" | "local" | "physical";
 
+export type CaptureEvent = { type: "started"; linkType: LinkType; 
+/**  Wall-clock start, milliseconds since the Unix epoch. */
+startedMs: number | null } | { type: "packets"; packets: PacketSummary[]; stats: CaptureStats } | { type: "finished"; reason: StopReason; stats: CaptureStats } | { type: "failed"; error: ErrorPayload };
+
+/**  State of the current capture, for restoring the UI. */
+export type CaptureInfo = {
+	origin: CaptureOrigin,
+	linkType: LinkType,
+	/**  Readable link type (`Ethernet`, `Linux cooked (SLL)`). */
+	linkName: string,
+	snaplen: number,
+	packets: number,
+	/**  Bytes on the wire of all packets. */
+	bytes: number | null,
+	recording: boolean,
+	/**  Why recording ended; `None` while recording or after a failure. */
+	stopReason: StopReason | null,
+	notes: SourceNotes,
+};
+
+/**  A device the user can record on. */
+export type CaptureInterface = {
+	/**  pcap device name (`eth0`, `\Device\NPF_{…}`), passed back to start. */
+	device: string,
+	/**  Friendly name (`Wi-Fi`, `Ethernet`) when the OS interface is known. */
+	label: string,
+	/**  Driver / adapter description from pcap, may be empty. */
+	description: string,
+	ipv4: string[],
+	kind: InterfaceKind,
+	/**  Interface of the default route – preselected in the UI. */
+	isDefault: boolean,
+};
+
+/**  Where the packets came from. */
+export type CaptureOrigin = 
+/**  Recorded from a network interface. */
+{ kind: "live"; 
+/**  Friendly interface name (`Wi-Fi`). */
+interface: string; promiscuous: boolean; 
+/**  BPF capture filter, if any. */
+filter: string | null } | 
+/**  Read from a pcap / pcapng file. */
+{ kind: "file"; 
+/**  File name without the folder. */
+name: string };
+
+/**  What the Capture screen needs when it opens. */
+export type CaptureState = {
+	/**  The user confirmed the capture notice. */
+	noticeAccepted: boolean,
+	/**  The capture kept from earlier, if any. */
+	info: CaptureInfo | null,
+};
+
+export type CaptureStatistics = {
+	/**  Root is `frame`: every packet. */
+	protocols: ProtocolNode,
+	conversations: Conversation[],
+	io: IoGraph,
+	/**  Seconds from the first to the last packet. */
+	duration: number | null,
+};
+
+/**  Counters shown while recording. */
+export type CaptureStats = {
+	packets: number,
+	/**  Bytes on the wire. */
+	bytes: number | null,
+	/**  Memory used by the recorded packets. */
+	storedBytes: number | null,
+	/**  Dropped by the capture driver (buffer full). */
+	dropped: number,
+	/**  Dropped by the network interface. */
+	ifDropped: number,
+	/**  Seconds since recording started. */
+	elapsed: number | null,
+};
+
 /**  Can raw packets be used, and if not, why. */
 export type CaptureStatus = 
 /**  A capture could be opened on `interface`. */
@@ -262,6 +381,23 @@ export type Confidence =
 "medium" | 
 /**  Product and version read from the service's own banner/header. */
 "high";
+
+/**  Traffic between two endpoints (order-independent: `a` sorts first). */
+export type Conversation = {
+	kind: ConversationKind,
+	/**  `192.168.1.20`, `192.168.1.20:49852`, `[fe80::1]:546` or a MAC. */
+	a: string,
+	b: string,
+	packetsAToB: number,
+	bytesAToB: number | null,
+	packetsBToA: number,
+	bytesBToA: number | null,
+	/**  Seconds since the first packet of the capture. */
+	start: number | null,
+	duration: number | null,
+};
+
+export type ConversationKind = "ethernet" | "ip" | "tcp" | "udp";
 
 /**  Which table a CSV export contains (CSV holds a single table). */
 export type CsvDataset = "devices" | "services" | "findings";
@@ -336,6 +472,13 @@ export type DiscoverySource =
 /**  One of this computer's own addresses. */
 "local";
 
+/**  A dissected packet. */
+export type Dissection = {
+	/**  Outermost first: frame, Ethernet, IP, TCP, … */
+	layers: Layer[],
+	summary: Summary,
+};
+
 export type DnsAnswer = {
 	/**  The name actually queried (for PTR the `in-addr.arpa` form). */
 	queryName: string,
@@ -407,6 +550,49 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 "upnpDescription" | 
 /**  The only internet address allowed to use the mapping. */
 "upnpRemoteHost";
+
+/**  One value of a header, possibly with sub-fields (flags, options). */
+export type Field = {
+	/**  Filter name, e.g. `ip.ttl`, `tcp.flags.syn`. */
+	key: string,
+	/**  English label, e.g. `Time to Live` (the UI may translate by key). */
+	label: string,
+	/**  Value as shown, e.g. `64` or `0x0800 (IPv4)`. */
+	display: string,
+	offset: number,
+	length: number,
+	children: Field[],
+};
+
+/**
+ *  What is wrong with a filter; the UI shows it translated, pointing at
+ *  `position` (a byte offset in the filter text).
+ */
+export type FilterError = {
+	kind: FilterErrorKind,
+	position: number,
+	/**  The offending text, if any. */
+	token: string,
+};
+
+export type FilterErrorKind = "unexpectedEnd" | "unexpectedToken" | 
+/**  Two tests without `and` / `or` between them. */
+"expectedOperator" | "expectedValue" | 
+/**  The protocol of a field name is not known. */
+"unknownField" | "unclosedParenthesis" | "unclosedString" | "invalidRegex" | 
+/**  `=` instead of `==`. */
+"singleEquals" | "tooComplex";
+
+/**  Result of running a display filter. */
+export type FilterOutcome = 
+/**
+ *  `indices` of the matching packets among those from `from` up to
+ *  `scanned` (exclusive). Call again with `from = scanned` for packets
+ *  recorded later. An empty filter matches everything.
+ */
+{ type: "matched"; indices: number[]; scanned: number } | 
+/**  The filter text is wrong; nothing was filtered. */
+{ type: "invalid"; error: FilterError };
 
 /**  One security finding on a host (and usually a port). */
 export type Finding = {
@@ -519,6 +705,28 @@ export type HttpInfo = {
 	title: string | null,
 };
 
+/**  What kind of capture device this is (the UI shows an icon and a hint). */
+export type InterfaceKind = 
+/**  A network adapter that matches one of the OS interfaces. */
+"adapter" | 
+/**  Linux `any`: all interfaces at once. */
+"any" | "loopback" | 
+/**  Anything else libpcap offers (USB, Bluetooth, dbus, …). */
+"other";
+
+/**  Packets and bytes per time interval. */
+export type IoGraph = {
+	/**  Seconds per point (1 unless the capture is very long). */
+	interval: number | null,
+	points: IoPoint[],
+};
+
+export type IoPoint = {
+	time: number | null,
+	packets: number,
+	bytes: number | null,
+};
+
 /**  An IP address with its prefix length (e.g. `192.168.1.10/24`). */
 export type IpWithPrefix = {
 	address: string,
@@ -553,6 +761,37 @@ export type LatencyStats = {
 	 *  (a simple jitter estimate, similar to RFC 3550).
 	 */
 	jitterMs: number | null,
+};
+
+/**  One protocol header. */
+export type Layer = {
+	/**  Short filter name: `eth`, `ip`, `ipv6`, `tcp`, … */
+	protocol: string,
+	/**  One-line description, e.g. `Internet Protocol Version 4, Src: …`. */
+	title: string,
+	offset: number,
+	length: number,
+	fields: Field[],
+	/**  The packet ended early or a value was impossible. */
+	malformed: boolean,
+};
+
+/**
+ *  Link-layer header type of a capture, as a pcap `LINKTYPE_*` number (the
+ *  value stored in pcap / pcapng files).
+ */
+export type LinkType = number;
+
+/**  How to record from a live interface. */
+export type LiveOptions = {
+	/**  pcap device name, see [`CaptureInterface::device`]. */
+	device: string,
+	/**  Bytes kept of each packet. */
+	snaplen: number,
+	/**  Receive frames addressed to other machines too (off by default). */
+	promiscuous: boolean,
+	/**  BPF capture filter in tcpdump syntax (`port 53`, `host 10.0.0.1`). */
+	filter: string | null,
 };
 
 /**  A text in both UI languages. */
@@ -620,6 +859,34 @@ export type OsGuess = {
 	 *  permitted, T = timestamps, N = no-op, W = window scale, E = end).
 	 */
 	options: string,
+};
+
+/**  Everything the detail view shows for one packet. */
+export type PacketDetail = {
+	index: number,
+	/**  Capture time, milliseconds since the Unix epoch. */
+	timestampMs: number | null,
+	/**  Seconds since the first packet. */
+	time: number | null,
+	dissection: Dissection,
+	/**  The recorded bytes, for the hex view. */
+	data: number[],
+};
+
+/**  One row of the packet list. */
+export type PacketSummary = {
+	/**  Position in the capture, starting at 0 (the UI shows `index + 1`). */
+	index: number,
+	/**  Seconds since the first packet of the capture. */
+	time: number | null,
+	/**  Length on the wire. */
+	length: number,
+	/**  Bytes recorded (less than `length` when cut by the snapshot length). */
+	captured: number,
+	source: string,
+	destination: string,
+	protocol: string,
+	info: string,
 };
 
 /**  Progress events streamed to the UI. */
@@ -772,6 +1039,15 @@ export type Privileges = "none" | "low" | "high";
 /**  Probe method actually used for a run. */
 export type ProbeMethod = "icmp" | "tcp";
 
+/**  One protocol in the hierarchy, e.g. frame › eth › ip › tcp › tls. */
+export type ProtocolNode = {
+	protocol: string,
+	packets: number,
+	/**  Bytes on the wire of the packets containing this protocol. */
+	bytes: number | null,
+	children: ProtocolNode[],
+};
+
 /**
  *  File formats a report can be saved as (PDF is printed from HTML by the
  *  desktop app).
@@ -815,6 +1091,12 @@ export type RouterUpnp = {
 	mappings: PortMapping[],
 	/**  All mappings were read (no time-out or error in between). */
 	complete: boolean,
+};
+
+/**  Result of a successful export. */
+export type SavedCapture = {
+	fileName: string,
+	packets: number,
 };
 
 /**  A saved report. */
@@ -1011,6 +1293,14 @@ export type SmbInfo = {
 	smb1: boolean,
 };
 
+/**  What a source noticed while reading (capture files only). */
+export type SourceNotes = {
+	/**  Packets left out because their interface has another link type. */
+	skipped: number,
+	/**  The file ended in the middle of a packet. */
+	truncated: boolean,
+};
+
 /**  Parsed SSH identification string. */
 export type SshIdent = {
 	/**
@@ -1042,6 +1332,13 @@ export type SshInfo = {
 	kexInit: KexInit | null,
 };
 
+/**  Why recording ended. */
+export type StopReason = 
+/**  The user pressed Stop (or the window closed). */
+"cancelled" | "packetLimit" | "memoryLimit" | 
+/**  All packets of a capture file were read. */
+"endOfInput";
+
 export type SuggestedTarget = {
 	/**  CIDR, e.g. `192.168.1.0/24`. */
 	cidr: string,
@@ -1051,6 +1348,15 @@ export type SuggestedTarget = {
 	isDefault: boolean,
 	/**  The range is private/local (no confirmation needed). */
 	isLocal: boolean,
+};
+
+/**  The columns of the packet list. */
+export type Summary = {
+	source: string,
+	destination: string,
+	/**  Highest protocol recognised (`TCP`, `ARP`, `DNS`, …). */
+	protocol: string,
+	info: string,
 };
 
 export type TlsInfo = {

@@ -660,8 +660,13 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       orders, ns resolution, mixed interfaces, truncated files)
 - [ ] Check an exported pcapng in Wireshark (not installed on the dev
       machine; format verified by tests)
-- [ ] Step 5 – Tauri commands (opt-in and extended mode enforced in the
-      backend, audit of promiscuous mode), CLI `capture` / `read`
+- [x] Step 5 – current capture held in the backend (`capture/current.rs`:
+      one capture, busy guard, rows by range, packet detail, incremental
+      display filter, statistics, pcapng export); Tauri commands with the
+      capture notice and extended mode enforced in the backend, every live
+      capture in the audit log (promiscuous mode and capture filter noted),
+      open/save through backend dialogs only; CLI `capture` (live, `--list`,
+      `--write`) and `read` (`-Y` filter, `--detail`, `--stats`)
 - [ ] Step 6 – "Capture" tab: toolbar, virtualized packet list, detail
       tree, hex view, display filter, statistics; cs/en
 - [ ] Step 7 – UI tests, Tauri MCP check, README

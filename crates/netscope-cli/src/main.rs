@@ -1,5 +1,6 @@
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use netscope_core::capture::{self, PacketSource};
 use netscope_core::diag::dns::{self, DnsQuery, DnsRecordType, DnsStatus};
 use netscope_core::diag::interfaces::list_interfaces;
 use netscope_core::diag::ping::{self, PingEvent, PingMethod, PingOptions};
@@ -170,6 +171,47 @@ enum Command {
         /// Probes started per second (1–500).
         #[arg(long, default_value_t = 200)]
         rate: u32,
+    },
+    /// Record packets from a network interface (extended mode: needs Npcap /
+    /// libpcap and usually administrator rights). Capture only on networks
+    /// you own or are allowed to monitor.
+    Capture {
+        /// Interface: pcap device name or friendly name such as "Wi-Fi"
+        /// (default: the interface of the default route).
+        #[arg(short, long)]
+        interface: Option<String>,
+        /// Stop after this many packets (Ctrl+C stops earlier).
+        #[arg(short, long, default_value_t = 50)]
+        count: usize,
+        /// Capture filter in tcpdump (BPF) syntax, e.g. "port 53".
+        #[arg(short, long)]
+        filter: Option<String>,
+        /// Also receive frames addressed to other devices.
+        #[arg(long)]
+        promiscuous: bool,
+        /// Bytes kept of each packet (64–262144).
+        #[arg(long, default_value_t = 65_535)]
+        snaplen: u32,
+        /// Save the packets to this pcapng file.
+        #[arg(short, long)]
+        write: Option<std::path::PathBuf>,
+        /// Only list the interfaces packets can be recorded on.
+        #[arg(long)]
+        list: bool,
+    },
+    /// Read a pcap / pcapng file: packet list, one packet in detail, or
+    /// statistics.
+    Read {
+        file: std::path::PathBuf,
+        /// Display filter, e.g. "dns" or "tcp.port == 443 and ip.addr == 10.0.0.1".
+        #[arg(short = 'Y', long)]
+        filter: Option<String>,
+        /// Show the layers, fields and bytes of this packet number (from 1).
+        #[arg(short, long)]
+        detail: Option<u32>,
+        /// Show the protocol hierarchy and the busiest conversations.
+        #[arg(long)]
+        stats: bool,
     },
     /// Scan TCP ports and identify services (CIDR, range or single IP).
     Ports {
@@ -587,8 +629,285 @@ async fn main() -> anyhow::Result<()> {
             };
             run_ports(&target, options, confirm_public, db, &cve, &cancel).await?;
         }
+        Command::Capture {
+            interface,
+            count,
+            filter,
+            promiscuous,
+            snaplen,
+            write,
+            list,
+        } => {
+            let request = LiveCapture {
+                interface,
+                count,
+                filter,
+                promiscuous,
+                snaplen,
+                write,
+            };
+            run_live_capture(request, list, &cancel).await?;
+        }
+        Command::Read {
+            file,
+            filter,
+            detail,
+            stats,
+        } => {
+            tokio::task::spawn_blocking(move || read_capture(&file, filter, detail, stats))
+                .await??;
+        }
     }
     Ok(())
+}
+
+/// `capture` options.
+struct LiveCapture {
+    interface: Option<String>,
+    count: usize,
+    filter: Option<String>,
+    promiscuous: bool,
+    snaplen: u32,
+    write: Option<std::path::PathBuf>,
+}
+
+async fn run_live_capture(
+    request: LiveCapture,
+    list: bool,
+    cancel: &CancellationToken,
+) -> anyhow::Result<()> {
+    let interfaces = tokio::task::spawn_blocking(capture::capture_interfaces).await??;
+    if list {
+        for i in &interfaces {
+            println!(
+                "{}{:<12} {:<10?} {} {}",
+                if i.is_default { "* " } else { "  " },
+                i.label,
+                i.kind,
+                i.ipv4.join(", "),
+                i.device,
+            );
+        }
+        return Ok(());
+    }
+    let chosen = match &request.interface {
+        Some(name) => interfaces
+            .iter()
+            .find(|i| i.device == *name || i.label.eq_ignore_ascii_case(name))
+            .with_context(|| format!("no capture interface named {name} (see --list)"))?,
+        None => interfaces
+            .iter()
+            .find(|i| i.is_default)
+            .or_else(|| interfaces.first())
+            .context("no capture interface found")?,
+    };
+    eprintln!(
+        "Capture only on networks you own or are allowed to monitor; packets may contain private data."
+    );
+    eprintln!("Recording on {} – press Ctrl+C to stop.", chosen.label);
+    let options = capture::LiveOptions {
+        device: chosen.device.clone(),
+        snaplen: request.snaplen,
+        promiscuous: request.promiscuous,
+        filter: request.filter.clone(),
+    };
+    let origin = capture::CaptureOrigin::Live {
+        interface: chosen.label.clone(),
+        promiscuous: request.promiscuous,
+        filter: request.filter.clone(),
+    };
+    let token = cancel.clone();
+    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let mut source = capture::open_live(&options)?;
+        let current = capture::CurrentCapture::new();
+        let recording = current.begin(source.link_type(), origin, options.snaplen)?;
+        let limits = capture::CaptureLimits {
+            max_packets: request.count,
+            ..Default::default()
+        };
+        let mut emit = |event: capture::CaptureEvent| match event {
+            capture::CaptureEvent::Packets { packets, .. } => {
+                packets.iter().for_each(print_packet_row);
+            }
+            capture::CaptureEvent::Finished { reason, stats } => println!(
+                "Stopped ({reason:?}): {} packets, {} dropped by the driver, {} by the interface",
+                stats.packets, stats.dropped, stats.if_dropped
+            ),
+            _ => {}
+        };
+        // Stop by itself after `count` packets: the next one hits the limit.
+        recording.run(
+            &mut source,
+            &limits,
+            &capture::BatchConfig::default(),
+            &token,
+            &mut emit,
+        )?;
+        if let Some(path) = &request.write {
+            let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+            let saved = current.export(&mut out)?;
+            println!("Saved {saved} packets to {}", path.display());
+        }
+        Ok(())
+    })
+    .await?
+}
+
+/// Load a capture file and print what was asked for. Blocking.
+fn read_capture(
+    file: &std::path::Path,
+    filter: Option<String>,
+    detail: Option<u32>,
+    stats: bool,
+) -> anyhow::Result<()> {
+    let mut source = capture::file::open_file(file)?;
+    let current = capture::CurrentCapture::new();
+    let origin = capture::CaptureOrigin::File {
+        name: file.display().to_string(),
+    };
+    let recording = current.begin(source.link_type(), origin, capture::source::MAX_SNAPLEN)?;
+    let outcome = recording.run(
+        &mut source,
+        &capture::CaptureLimits::default(),
+        &capture::BatchConfig::default(),
+        &CancellationToken::new(),
+        &mut |_| {},
+    )?;
+    let info = current.info().context("the capture disappeared")?;
+    println!(
+        "{} packets, {} bytes, link type {}",
+        info.packets, info.bytes, info.link_name
+    );
+    if !matches!(outcome.reason, capture::StopReason::EndOfInput) {
+        println!(
+            "Only the first {} packets were loaded ({:?}).",
+            info.packets, outcome.reason
+        );
+    }
+    if info.notes.skipped > 0 {
+        println!(
+            "{} packets of interfaces with another link type were skipped.",
+            info.notes.skipped
+        );
+    }
+    if info.notes.truncated {
+        println!("The file ends in the middle of a packet (cut off).");
+    }
+
+    if let Some(number) = detail {
+        let index = number.checked_sub(1).context("packet numbers start at 1")?;
+        print_packet_detail(&current.packet_detail(index)?);
+        return Ok(());
+    }
+    if stats {
+        print_capture_statistics(&current.statistics()?);
+        return Ok(());
+    }
+
+    let indices = match current.filter(filter.as_deref().unwrap_or(""), 0)? {
+        capture::FilterOutcome::Matched { indices, .. } => indices,
+        capture::FilterOutcome::Invalid { error } => {
+            anyhow::bail!("invalid display filter: {error}")
+        }
+    };
+    let mut rows = Vec::new();
+    while rows.len() < info.packets as usize {
+        let from = u32::try_from(rows.len())?;
+        let page = current.summaries(from, capture::current::MAX_SUMMARIES_PER_CALL)?;
+        if page.is_empty() {
+            break;
+        }
+        rows.extend(page);
+    }
+    for index in &indices {
+        if let Some(row) = rows.get(*index as usize) {
+            print_packet_row(row);
+        }
+    }
+    if filter.is_some() {
+        println!("{} of {} packets match.", indices.len(), info.packets);
+    }
+    Ok(())
+}
+
+fn print_packet_row(row: &capture::PacketSummary) {
+    println!(
+        "{:>6} {:>11.6} {:<24} {:<24} {:<8} {:>6} {}",
+        row.index + 1,
+        row.time,
+        row.source,
+        row.destination,
+        row.protocol,
+        row.length,
+        row.info
+    );
+}
+
+fn print_packet_detail(detail: &capture::PacketDetail) {
+    fn print_fields(fields: &[capture::dissect::Field], depth: usize) {
+        for field in fields {
+            println!("{}{}: {}", "    ".repeat(depth), field.label, field.display);
+            print_fields(&field.children, depth + 1);
+        }
+    }
+    println!("Packet {} at {:.6} s", detail.index + 1, detail.time);
+    for layer in &detail.dissection.layers {
+        println!(
+            "{}{}",
+            layer.title,
+            if layer.malformed { " [malformed]" } else { "" }
+        );
+        print_fields(&layer.fields, 1);
+    }
+    println!();
+    for (line, chunk) in detail.data.chunks(16).enumerate() {
+        let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02x}")).collect();
+        let ascii: String = chunk
+            .iter()
+            .map(|&b| {
+                if b.is_ascii_graphic() || b == b' ' {
+                    b as char
+                } else {
+                    '.'
+                }
+            })
+            .collect();
+        println!("{:04x}  {:<47}  {}", line * 16, hex.join(" "), ascii);
+    }
+}
+
+fn print_capture_statistics(stats: &capture::stats::CaptureStatistics) {
+    fn print_node(node: &capture::stats::ProtocolNode, depth: usize) {
+        println!(
+            "{}{:<12} {:>8} packets {:>12} bytes",
+            "  ".repeat(depth),
+            node.protocol,
+            node.packets,
+            node.bytes
+        );
+        for child in &node.children {
+            print_node(child, depth + 1);
+        }
+    }
+    println!("Duration: {:.3} s", stats.duration);
+    println!("\nProtocol hierarchy:");
+    print_node(&stats.protocols, 0);
+    println!("\nBusiest conversations:");
+    let mut conversations: Vec<_> = stats.conversations.iter().collect();
+    conversations.sort_by(|a, b| {
+        let total = |c: &capture::stats::Conversation| c.bytes_a_to_b + c.bytes_b_to_a;
+        total(b).total_cmp(&total(a))
+    });
+    for c in conversations.into_iter().take(15) {
+        println!(
+            "{:<8} {:<26} ↔ {:<26} {:>6} packets {:>10} bytes",
+            format!("{:?}", c.kind),
+            c.a,
+            c.b,
+            c.packets_a_to_b + c.packets_b_to_a,
+            c.bytes_a_to_b + c.bytes_b_to_a
+        );
+    }
 }
 
 async fn run_discover(

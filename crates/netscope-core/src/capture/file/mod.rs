@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
 
-use super::source::{Next, PacketSource};
+use super::source::{Next, PacketSource, SourceNotes};
 use super::{CaptureError, LinkType, RawPacket};
 pub use write::write_pcapng;
 use write::{BLOCK_EPB, BLOCK_IDB, BLOCK_SHB};
@@ -416,6 +416,13 @@ impl<R: Read + Send> FileSource<R> {
 impl<R: Read + Send> PacketSource for FileSource<R> {
     fn link_type(&self) -> LinkType {
         self.link_type
+    }
+
+    fn notes(&self) -> SourceNotes {
+        SourceNotes {
+            skipped: self.skipped,
+            truncated: self.truncated,
+        }
     }
 
     fn next(&mut self) -> Result<Next, CaptureError> {

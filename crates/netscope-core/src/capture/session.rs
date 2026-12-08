@@ -213,6 +213,32 @@ pub fn run_capture(
     })
 }
 
+/// The packet-list row of packet `index`; `zero_us` is the time of the
+/// first packet of the capture.
+pub(crate) fn summary_row(
+    link: LinkType,
+    index: usize,
+    zero_us: i64,
+    packet: &RawPacket,
+) -> PacketSummary {
+    let columns = summarize(link, &packet.data, packet.orig_len);
+    PacketSummary {
+        index: u32::try_from(index).unwrap_or(u32::MAX),
+        time: relative_seconds(packet.ts_us, zero_us),
+        length: packet.orig_len,
+        captured: u32::try_from(packet.data.len()).unwrap_or(u32::MAX),
+        source: columns.source,
+        destination: columns.destination,
+        protocol: columns.protocol,
+        info: columns.info,
+    }
+}
+
+/// Seconds between two capture timestamps (µs).
+pub(crate) fn relative_seconds(ts_us: i64, zero_us: i64) -> f64 {
+    ts_us.saturating_sub(zero_us) as f64 / 1_000_000.0
+}
+
 fn now_ms() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -239,19 +265,7 @@ fn flush(
     let summaries: Vec<PacketSummary> = packets
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            let columns = summarize(buffer.link_type(), &p.data, p.orig_len);
-            PacketSummary {
-                index: u32::try_from(base + i).unwrap_or(u32::MAX),
-                time: p.ts_us.saturating_sub(zero) as f64 / 1_000_000.0,
-                length: p.orig_len,
-                captured: u32::try_from(p.data.len()).unwrap_or(u32::MAX),
-                source: columns.source,
-                destination: columns.destination,
-                protocol: columns.protocol,
-                info: columns.info,
-            }
-        })
+        .map(|(i, p)| summary_row(buffer.link_type(), base + i, zero, p))
         .collect();
     buffer.append(packets);
     emit(CaptureEvent::Packets {

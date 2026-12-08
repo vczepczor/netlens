@@ -108,3 +108,23 @@ pub fn hide_on_close<R: Runtime>(app: &AppHandle<R>) -> bool {
         .and_then(|v| v.as_bool())
         .unwrap_or(true)
 }
+
+/// The user confirmed the packet capture notice (only capture networks you
+/// own or may monitor). Written by the backend only.
+const KEY_CAPTURE_NOTICE: &str = "captureNoticeAccepted";
+
+/// Whether the capture notice was confirmed (default: no).
+pub fn capture_notice_accepted<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_CAPTURE_NOTICE))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+/// Remember that the capture notice was confirmed.
+pub fn accept_capture_notice<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let store = app.store(SETTINGS_FILE).map_err(|e| e.to_string())?;
+    store.set(KEY_CAPTURE_NOTICE, true);
+    store.save().map_err(|e| e.to_string())
+}

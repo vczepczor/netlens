@@ -6,7 +6,7 @@
 
 use std::net::Ipv4Addr;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{CaptureError, LinkType, RawPacket};
@@ -32,6 +32,16 @@ pub struct SourceStats {
     pub if_dropped: u32,
 }
 
+/// What a source noticed while reading (capture files only).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceNotes {
+    /// Packets left out because their interface has another link type.
+    pub skipped: u32,
+    /// The file ended in the middle of a packet.
+    pub truncated: bool,
+}
+
 pub trait PacketSource: Send {
     fn link_type(&self) -> LinkType;
     /// Next packet. Live sources return [`Next::Timeout`] regularly so the
@@ -40,6 +50,10 @@ pub trait PacketSource: Send {
     /// Driver counters, if the source has any.
     fn stats(&mut self) -> Option<SourceStats> {
         None
+    }
+    /// Problems found in the input so far.
+    fn notes(&self) -> SourceNotes {
+        SourceNotes::default()
     }
 }
 
@@ -52,7 +66,8 @@ pub const MAX_SNAPLEN: u32 = 262_144;
 const MAX_FILTER_LEN: usize = 1024;
 
 /// How to record from a live interface.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct LiveOptions {
     /// pcap device name, see [`CaptureInterface::device`].
     pub device: String,

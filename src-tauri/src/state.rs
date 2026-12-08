@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use netscope_core::PrivilegeStatus;
+use netscope_core::capture::CurrentCapture;
 use netscope_core::ops::OperationRegistry;
 use netscope_core::platform::{self, IcmpProber, NeighborTable};
 
@@ -18,6 +19,8 @@ pub struct AppState {
     pub privilege: Mutex<Option<PrivilegeStatus>>,
     /// Update found by the last check, installed on the user's request.
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The packet capture shown on the Capture screen (in memory only).
+    pub capture: Arc<CurrentCapture>,
 }
 
 impl AppState {
@@ -28,6 +31,7 @@ impl AppState {
             neighbors: platform::default_neighbor_table(),
             privilege: Mutex::new(None),
             pending_update: Mutex::new(None),
+            capture: CurrentCapture::new(),
         }
     }
 }

@@ -47,7 +47,7 @@ pub async fn restart_elevated(app: tauri::AppHandle) -> Result<(), ErrorPayload>
 
 /// Cached privilege probe. Two concurrent first calls may both probe; that
 /// is harmless and avoids holding a lock across the blocking probe.
-async fn privilege_status(
+pub(crate) async fn privilege_status(
     state: &AppState,
     refresh: bool,
 ) -> Result<PrivilegeStatus, ErrorPayload> {

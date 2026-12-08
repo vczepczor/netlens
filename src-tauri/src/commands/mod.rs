@@ -2,6 +2,7 @@
 //! `netscope-core`, return the result. No business logic here.
 
 pub mod app;
+pub mod capture;
 pub mod diag;
 pub mod discovery;
 pub mod history;
