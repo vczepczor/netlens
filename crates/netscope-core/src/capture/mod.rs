@@ -7,6 +7,9 @@
 //!   commands that read details while recording continues.
 //! * [`dissect`] – protocol dissectors: layers, fields with byte offsets,
 //!   and the one-line summary of each packet.
+//! * [`filter`] – the display filter language (`tcp.port == 443`).
+//! * [`stats`] – protocol hierarchy, conversations, packets over time.
+//! * [`file`] – read pcap / pcapng files, write pcapng.
 //! * [`session`] – the recording loop: limits, cancellation and batched
 //!   events for the UI.
 //!
@@ -16,10 +19,13 @@
 
 pub mod buffer;
 pub mod dissect;
+pub mod file;
+pub mod filter;
 #[cfg(test)]
 pub(crate) mod mock;
 pub mod session;
 pub mod source;
+pub mod stats;
 
 use serde::Serialize;
 use specta::Type;
@@ -92,6 +98,9 @@ pub enum CaptureError {
     InvalidOptions(String),
     #[error("capture failed: {0}")]
     Io(String),
+    /// Not a pcap / pcapng file, or a damaged one.
+    #[error("invalid capture file: {0}")]
+    InvalidFile(String),
 }
 
 impl CaptureError {
@@ -103,6 +112,7 @@ impl CaptureError {
             CaptureError::InvalidFilter(_) => "capture.invalid_filter",
             CaptureError::InvalidOptions(_) => "capture.invalid_options",
             CaptureError::Io(_) => "capture.io",
+            CaptureError::InvalidFile(_) => "capture.invalid_file",
         }
     }
 }

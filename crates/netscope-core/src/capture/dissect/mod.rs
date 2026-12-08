@@ -39,6 +39,31 @@ pub struct Dissection {
     pub summary: Summary,
 }
 
+impl Dissection {
+    /// All fields of all layers, depth first.
+    pub fn fields(&self) -> Vec<&Field> {
+        fn walk<'a>(fields: &'a [Field], out: &mut Vec<&'a Field>) {
+            for field in fields {
+                out.push(field);
+                walk(&field.children, out);
+            }
+        }
+        let mut out = Vec::new();
+        for layer in &self.layers {
+            walk(&layer.fields, &mut out);
+        }
+        out
+    }
+
+    pub fn has_layer(&self, protocol: &str) -> bool {
+        self.layers.iter().any(|l| l.protocol == protocol)
+    }
+
+    pub fn is_malformed(&self) -> bool {
+        self.layers.iter().any(|l| l.malformed)
+    }
+}
+
 /// The columns of the packet list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

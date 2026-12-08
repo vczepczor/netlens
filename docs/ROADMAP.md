@@ -651,8 +651,15 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       and handshake (Client/Server Hello: version, SNI, ALPN, cipher suites,
       GREASE; TLS 1.2 certificates; alerts; split records), QUIC header;
       login protocols (FTP/POP3/IMAP/Telnet) deliberately not dissected
-- [ ] Step 4 – display filter language, statistics (protocol hierarchy,
-      conversations), pcapng export, pcapng/pcap import
+- [x] Step 4 – display filter language (`capture/filter/`: fields,
+      `ip.addr`/`tcp.port`-style virtual fields, == != < <= > >= contains
+      matches, and/or/not, CIDR networks, MACs, `frame contains`; errors
+      with kind and position; nesting limit), statistics (protocol
+      hierarchy, Ethernet/IP/TCP/UDP conversations, packets over time),
+      pcapng writer, pcap + pcapng reader as a `PacketSource` (both byte
+      orders, ns resolution, mixed interfaces, truncated files)
+- [ ] Check an exported pcapng in Wireshark (not installed on the dev
+      machine; format verified by tests)
 - [ ] Step 5 – Tauri commands (opt-in and extended mode enforced in the
       backend, audit of promiscuous mode), CLI `capture` / `read`
 - [ ] Step 6 – "Capture" tab: toolbar, virtualized packet list, detail
