@@ -5,6 +5,8 @@
 //!   or a scripted mock in tests ([`PacketSource`]).
 //! * [`buffer`] – the packets of the current capture, shared with the UI
 //!   commands that read details while recording continues.
+//! * [`dissect`] – protocol dissectors: layers, fields with byte offsets,
+//!   and the one-line summary of each packet.
 //! * [`session`] – the recording loop: limits, cancellation and batched
 //!   events for the UI.
 //!
@@ -13,6 +15,7 @@
 //! and stay in memory until the user exports them.
 
 pub mod buffer;
+pub mod dissect;
 #[cfg(test)]
 pub(crate) mod mock;
 pub mod session;

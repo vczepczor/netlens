@@ -13,6 +13,7 @@ use specta::Type;
 use tokio_util::sync::CancellationToken;
 
 use super::buffer::{CaptureBuffer, CaptureLimits};
+use super::dissect::summarize;
 use super::source::{Next, PacketSource, SourceStats};
 use super::{CaptureError, LinkType, RawPacket};
 use crate::error::ErrorPayload;
@@ -45,6 +46,10 @@ pub struct PacketSummary {
     pub length: u32,
     /// Bytes recorded (less than `length` when cut by the snapshot length).
     pub captured: u32,
+    pub source: String,
+    pub destination: String,
+    pub protocol: String,
+    pub info: String,
 }
 
 /// Counters shown while recording.
@@ -234,11 +239,18 @@ fn flush(
     let summaries: Vec<PacketSummary> = packets
         .iter()
         .enumerate()
-        .map(|(i, p)| PacketSummary {
-            index: u32::try_from(base + i).unwrap_or(u32::MAX),
-            time: p.ts_us.saturating_sub(zero) as f64 / 1_000_000.0,
-            length: p.orig_len,
-            captured: u32::try_from(p.data.len()).unwrap_or(u32::MAX),
+        .map(|(i, p)| {
+            let columns = summarize(buffer.link_type(), &p.data, p.orig_len);
+            PacketSummary {
+                index: u32::try_from(base + i).unwrap_or(u32::MAX),
+                time: p.ts_us.saturating_sub(zero) as f64 / 1_000_000.0,
+                length: p.orig_len,
+                captured: u32::try_from(p.data.len()).unwrap_or(u32::MAX),
+                source: columns.source,
+                destination: columns.destination,
+                protocol: columns.protocol,
+                info: columns.info,
+            }
         })
         .collect();
     buffer.append(packets);
@@ -321,6 +333,9 @@ mod tests {
         assert_eq!(rows[0].time, 0.0);
         assert!((rows[4].time - 0.004).abs() < 1e-9);
         assert_eq!(rows[2].length, 80);
+        // Mock frames are Ethernet with an unknown EtherType 0x4242.
+        assert_eq!(rows[0].protocol, "0x4242");
+        assert_eq!(rows[0].source, "42:42:42:42:42:42");
     }
 
     #[test]

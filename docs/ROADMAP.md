@@ -639,8 +639,12 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       in-memory buffer with packet and memory limits; recording loop with
       cancellation and batched UI events; capture device list matched to
       OS interfaces (incl. Linux `any`)
-- [ ] Step 2 – dissectors L2–L4 with field offsets: Ethernet, VLAN, Linux
-      SLL/SLL2, raw IP, ARP, IPv4, IPv6, ICMP, ICMPv6, TCP, UDP; "Info" line
+- [x] Step 2 – dissectors L2–L4 with field offsets (`capture/dissect/`):
+      Ethernet II / 802.3 + LLC, VLAN (QinQ), Linux SLL/SLL2, BSD loopback,
+      raw IP, ARP/RARP, IPv4 (options, fragments, TSO), IPv6 (extension
+      headers), ICMP, ICMPv6 (NDP options), TCP (flags, options), UDP;
+      Source/Destination/Protocol/Info columns in the batched summaries;
+      tests incl. every truncation and 12 000 random/mutated packets
 - [ ] Step 3 – application protocols: DNS/mDNS/LLMNR, DHCPv4, NetBIOS-NS,
       SSDP, HTTP/1.x (credentials hidden), TLS hello (version, SNI, ALPN)
 - [ ] Step 4 – display filter language, statistics (protocol hierarchy,
