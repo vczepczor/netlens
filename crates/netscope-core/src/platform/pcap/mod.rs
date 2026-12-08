@@ -13,7 +13,10 @@ use std::net::Ipv4Addr;
 use serde::Serialize;
 use specta::Type;
 
-pub use api::{DLT_EN10MB, OpenError, PcapApi, PcapDevice, PcapHandle, load as load_library};
+pub use api::{
+    DLT_EN10MB, OpenError, OpenOptions, PcapApi, PcapDevice, PcapHandle, PcapPacket, PcapStats,
+    load as load_library,
+};
 
 use crate::diag::interfaces::{NetInterface, list_interfaces};
 
@@ -131,6 +134,7 @@ mod tests {
             name: name.to_owned(),
             description: format!("{name} adapter"),
             ipv4: ips.iter().map(|ip| ip.parse().unwrap()).collect(),
+            is_loopback: name.contains("oopback") || name == "lo",
         }
     }
 

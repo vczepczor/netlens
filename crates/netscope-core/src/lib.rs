@@ -11,6 +11,7 @@ pub mod scope;
 pub use app_info::{AppInfo, PrivilegeMode, PrivilegeStatus, app_info, privilege_status};
 pub use error::{CoreError, ErrorPayload};
 
+pub mod capture;
 pub mod diag;
 pub mod discovery;
 pub mod history;

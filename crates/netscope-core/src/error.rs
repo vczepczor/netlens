@@ -8,6 +8,7 @@ use serde::Serialize;
 use specta::Type;
 use thiserror::Error;
 
+use crate::capture::CaptureError;
 use crate::diag::DiagError;
 use crate::history::HistoryError;
 use crate::platform::elevate::ElevateError;
@@ -45,6 +46,8 @@ pub enum CoreError {
     Wifi(#[from] WifiError),
     #[error(transparent)]
     Upnp(#[from] UpnpError),
+    #[error(transparent)]
+    Capture(#[from] CaptureError),
 }
 
 impl CoreError {
@@ -62,6 +65,7 @@ impl CoreError {
             CoreError::Raw(err) => err.code(),
             CoreError::Wifi(err) => err.code(),
             CoreError::Upnp(err) => err.code(),
+            CoreError::Capture(err) => err.code(),
         }
     }
 }

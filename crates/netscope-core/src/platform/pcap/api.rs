@@ -57,12 +57,12 @@ type FnCompile =
     unsafe extern "C" fn(*mut RawPcap, *mut BpfProgram, *const c_char, c_int, c_uint) -> c_int;
 type FnSetFilter = unsafe extern "C" fn(*mut RawPcap, *mut BpfProgram) -> c_int;
 type FnFreeCode = unsafe extern "C" fn(*mut BpfProgram);
+type FnStats = unsafe extern "C" fn(*mut RawPcap, *mut PcapStat) -> c_int;
 
 /// `struct timeval` as used in `pcap_pkthdr`: two 32-bit longs on Windows,
 /// the platform `timeval` elsewhere.
 #[cfg(windows)]
 #[repr(C)]
-#[allow(dead_code)] // layout only
 struct TimeVal {
     sec: i32,
     usec: i32,
@@ -70,13 +70,33 @@ struct TimeVal {
 #[cfg(unix)]
 type TimeVal = libc::timeval;
 
+/// Microseconds since the Unix epoch.
+fn timeval_micros(ts: &TimeVal) -> i64 {
+    #[cfg(windows)]
+    let (sec, usec) = (i64::from(ts.sec), i64::from(ts.usec));
+    #[cfg(unix)]
+    #[allow(clippy::useless_conversion)] // field widths differ per platform
+    let (sec, usec) = (i64::from(ts.tv_sec), i64::from(ts.tv_usec));
+    sec.saturating_mul(1_000_000).saturating_add(usec)
+}
+
 /// `struct pcap_pkthdr`.
 #[repr(C)]
-#[allow(dead_code)] // `ts` and `len` exist for the layout only
 pub struct PktHeader {
     ts: TimeVal,
     caplen: u32,
     len: u32,
+}
+
+/// `struct pcap_stat`. Windows adds three more counters after these; the
+/// spare room keeps the call safe whichever layout the library uses.
+#[repr(C)]
+#[derive(Default)]
+pub struct PcapStat {
+    ps_recv: c_uint,
+    ps_drop: c_uint,
+    ps_ifdrop: c_uint,
+    _spare: [c_uint; 5],
 }
 
 /// `struct bpf_program`.
@@ -90,6 +110,10 @@ pub struct BpfProgram {
 const NETMASK_UNKNOWN: c_uint = 0xffff_ffff;
 /// `DLT_EN10MB`: Ethernet (and Wi-Fi adapters in Ethernet emulation).
 pub const DLT_EN10MB: i32 = 1;
+/// `PCAP_IF_LOOPBACK` flag of `pcap_if.flags`.
+const PCAP_IF_LOOPBACK: c_uint = 0x0000_0001;
+/// Kernel buffer requested for interactive captures (fewer drops in bursts).
+const CAPTURE_BUFFER_BYTES: c_int = 8 * 1024 * 1024;
 
 /// Resolved libpcap functions. The `Library` is kept alive for as long as
 /// the function pointers exist (the struct is never dropped while shared).
@@ -112,6 +136,9 @@ pub struct PcapApi {
     compile: FnCompile,
     setfilter: FnSetFilter,
     freecode: FnFreeCode,
+    /// Optional: old or unusual builds may lack them; capture still works.
+    stats: Option<FnStats>,
+    set_buffer_size: Option<FnSetInt>,
 }
 
 /// A capture device as libpcap lists it.
@@ -122,6 +149,40 @@ pub struct PcapDevice {
     /// Human-readable description (Windows adapter name), may be empty.
     pub description: String,
     pub ipv4: Vec<Ipv4Addr>,
+    pub is_loopback: bool,
+}
+
+/// How to open a live capture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenOptions {
+    /// Bytes kept of each packet.
+    pub snaplen: i32,
+    /// Read timeout: `next_*` returns `None` when it expires.
+    pub timeout_ms: i32,
+    /// Also receive frames addressed to other machines.
+    pub promiscuous: bool,
+    /// Ask for a larger kernel buffer (interactive capture).
+    pub large_buffer: bool,
+}
+
+/// One captured packet with its pcap header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PcapPacket {
+    /// Capture time, microseconds since the Unix epoch.
+    pub ts_us: i64,
+    /// Length on the wire (may exceed `data.len()` when cut by the snaplen).
+    pub orig_len: u32,
+    pub data: Vec<u8>,
+}
+
+/// Counters of the capture driver since the handle was opened.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PcapStats {
+    pub received: u32,
+    /// Dropped because the buffer was full (NetScope too slow).
+    pub dropped: u32,
+    /// Dropped by the network interface or its driver.
+    pub if_dropped: u32,
 }
 
 /// The library is loaded once and then kept for the process lifetime
@@ -228,6 +289,8 @@ impl PcapApi {
                 compile: sym(&library, "pcap_compile")?,
                 setfilter: sym(&library, "pcap_setfilter")?,
                 freecode: sym(&library, "pcap_freecode")?,
+                stats: sym(&library, "pcap_stats").ok(),
+                set_buffer_size: sym(&library, "pcap_set_buffer_size").ok(),
                 _library: library,
             })
         }
@@ -265,6 +328,7 @@ impl PcapApi {
                     name: cstr(dev.name),
                     description: cstr(dev.description),
                     ipv4,
+                    is_loopback: dev.flags & PCAP_IF_LOOPBACK != 0,
                 });
                 node = dev.next;
             }
@@ -275,12 +339,30 @@ impl PcapApi {
         Ok(devices)
     }
 
-    /// Open and activate a live capture on `device`.
+    /// Open and activate a live capture on `device` (not promiscuous,
+    /// default kernel buffer) – for the short-lived handles of scans.
     pub fn open(
         self: &Arc<Self>,
         device: &str,
         snaplen: i32,
         timeout_ms: i32,
+    ) -> Result<PcapHandle, OpenError> {
+        self.open_with(
+            device,
+            &OpenOptions {
+                snaplen,
+                timeout_ms,
+                promiscuous: false,
+                large_buffer: false,
+            },
+        )
+    }
+
+    /// Open and activate a live capture on `device`.
+    pub fn open_with(
+        self: &Arc<Self>,
+        device: &str,
+        options: &OpenOptions,
     ) -> Result<PcapHandle, OpenError> {
         let name = CString::new(device).map_err(|_| OpenError::Failed {
             code: 0,
@@ -303,10 +385,13 @@ impl PcapApi {
         };
         // SAFETY: `raw` is a created, not yet activated handle.
         let status = unsafe {
-            (self.set_snaplen)(raw, snaplen);
-            (self.set_promisc)(raw, 0);
-            (self.set_timeout)(raw, timeout_ms);
+            (self.set_snaplen)(raw, options.snaplen);
+            (self.set_promisc)(raw, c_int::from(options.promiscuous));
+            (self.set_timeout)(raw, options.timeout_ms);
             (self.set_immediate_mode)(raw, 1);
+            if let (true, Some(set_buffer_size)) = (options.large_buffer, self.set_buffer_size) {
+                set_buffer_size(raw, CAPTURE_BUFFER_BYTES);
+            }
             (self.activate)(raw)
         };
         if status < 0 {
@@ -389,6 +474,12 @@ impl PcapHandle {
     /// Next captured frame, or `None` when the read timeout of the handle
     /// expired without a packet.
     pub fn next_frame(&mut self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.next_packet()?.map(|packet| packet.data))
+    }
+
+    /// Next captured packet with its time and original length, or `None`
+    /// when the read timeout of the handle expired without a packet.
+    pub fn next_packet(&mut self) -> Result<Option<PcapPacket>, String> {
         let mut header: *mut PktHeader = std::ptr::null_mut();
         let mut data: *const u8 = std::ptr::null();
         // SAFETY: valid out-pointers; the returned buffers stay valid until
@@ -404,13 +495,31 @@ impl PcapHandle {
                 }
                 let len = header.caplen as usize;
                 // SAFETY: libpcap guarantees `caplen` readable bytes at `data`.
-                Ok(Some(
-                    unsafe { std::slice::from_raw_parts(data, len) }.to_vec(),
-                ))
+                let data = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+                Ok(Some(PcapPacket {
+                    ts_us: timeval_micros(&header.ts),
+                    orig_len: header.len,
+                    data,
+                }))
             }
             0 => Ok(None),
             _ => Err(self.last_error()),
         }
+    }
+
+    /// Driver counters, `None` when the library cannot report them.
+    pub fn stats(&mut self) -> Option<PcapStats> {
+        let stats_fn = self.api.stats?;
+        let mut raw = PcapStat::default();
+        // SAFETY: activated handle; `raw` is larger than any `pcap_stat`.
+        if unsafe { stats_fn(self.raw, &mut raw) } != 0 {
+            return None;
+        }
+        Some(PcapStats {
+            received: raw.ps_recv,
+            dropped: raw.ps_drop,
+            if_dropped: raw.ps_ifdrop,
+        })
     }
 }
 
@@ -507,6 +616,21 @@ mod tests {
             raw[0] = 23; // AF_INET6 on Windows (10 on Linux; anything but 2)
         }
         assert_eq!(unsafe { sockaddr_ipv4(raw.as_ptr().cast()) }, None);
+    }
+
+    #[test]
+    fn converts_packet_times_to_microseconds() {
+        #[cfg(windows)]
+        let ts = TimeVal {
+            sec: 1_700_000_000,
+            usec: 123_456,
+        };
+        #[cfg(unix)]
+        let ts = libc::timeval {
+            tv_sec: 1_700_000_000,
+            tv_usec: 123_456,
+        };
+        assert_eq!(timeval_micros(&ts), 1_700_000_000_123_456);
     }
 
     #[test]

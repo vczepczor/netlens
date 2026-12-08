@@ -627,3 +627,28 @@ workflow – one commit each. Code signing and auto-update are follow-ups
 - [x] Vitest tests (theme resolution, cache, switcher); checked in the
       running app via Tauri MCP (My network, Findings, Map, Settings in
       light, dark and system mode)
+
+## M9 – Packet capture ("Wireshark-lite")
+
+Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
+(GPL) code. Live capture needs extended mode; opening capture files does not.
+
+- [x] Step 1 – capture engine (`netscope-core/src/capture/`): pcap packets
+      with time and original length, optional promiscuous mode and driver
+      drop counters; `PacketSource` trait (live pcap, mock in tests);
+      in-memory buffer with packet and memory limits; recording loop with
+      cancellation and batched UI events; capture device list matched to
+      OS interfaces (incl. Linux `any`)
+- [ ] Step 2 – dissectors L2–L4 with field offsets: Ethernet, VLAN, Linux
+      SLL/SLL2, raw IP, ARP, IPv4, IPv6, ICMP, ICMPv6, TCP, UDP; "Info" line
+- [ ] Step 3 – application protocols: DNS/mDNS/LLMNR, DHCPv4, NetBIOS-NS,
+      SSDP, HTTP/1.x (credentials hidden), TLS hello (version, SNI, ALPN)
+- [ ] Step 4 – display filter language, statistics (protocol hierarchy,
+      conversations), pcapng export, pcapng/pcap import
+- [ ] Step 5 – Tauri commands (opt-in and extended mode enforced in the
+      backend, audit of promiscuous mode), CLI `capture` / `read`
+- [ ] Step 6 – "Capture" tab: toolbar, virtualized packet list, detail
+      tree, hex view, display filter, statistics; cs/en
+- [ ] Step 7 – UI tests, Tauri MCP check, README
+- [ ] Step 8 – Wi-Fi monitor mode (mainly Linux): `pcap_set_rfmon`,
+      radiotap + 802.11 dissectors; no decryption, no attack tooling
