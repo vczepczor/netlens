@@ -8,12 +8,17 @@
 //! bounds-checked: a short or malformed packet yields a layer marked
 //! `malformed`, never a panic.
 
+mod app;
 mod arp;
 #[cfg(test)]
 pub(crate) mod build;
+mod dhcp;
+mod dns;
+mod http;
 mod icmp;
 mod ip;
 mod link;
+mod tls;
 mod transport;
 
 use std::fmt;
@@ -104,6 +109,24 @@ impl fmt::Display for Value {
             Value::Text(text) => f.write_str(text),
         }
     }
+}
+
+/// Text from the wire: invalid UTF-8 replaced, control characters escaped,
+/// at most `max` characters.
+pub(crate) fn printable(bytes: &[u8], max: usize) -> String {
+    let mut out = String::new();
+    for (i, c) in String::from_utf8_lossy(bytes).chars().enumerate() {
+        if i == max {
+            out.push('…');
+            break;
+        }
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn to_u32(value: usize) -> u32 {
@@ -329,6 +352,10 @@ impl<'a> Ctx<'a> {
         self.array::<16>(offset).map(Ipv6Addr::from)
     }
 
+    pub(crate) fn bytes(&self, offset: usize, len: usize) -> Option<&'a [u8]> {
+        self.data.get(offset..offset.checked_add(len)?)
+    }
+
     pub(crate) fn array<const N: usize>(&self, offset: usize) -> Option<[u8; N]> {
         self.data
             .get(offset..offset.checked_add(N)?)?
@@ -403,5 +430,7 @@ pub fn link_type_name(link: LinkType) -> &'static str {
     }
 }
 
+#[cfg(test)]
+mod app_tests;
 #[cfg(test)]
 mod tests;

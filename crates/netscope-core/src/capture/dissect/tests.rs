@@ -273,7 +273,8 @@ fn linux_cooked_captures() {
     v2.extend_from_slice(&[0, 0]);
     v2.extend_from_slice(&ipv4(17, IP_A, IP_B, &udp(40000, 53, &[0; 12])));
     let d = dissect(LinkType::LINUX_SLL2, &v2, v2.len() as u32);
-    assert_eq!(protocols(&d), ["frame", "sll", "ip", "udp", "data"]);
+    // 12 zero bytes to port 53 form an empty DNS header.
+    assert_eq!(protocols(&d), ["frame", "sll", "ip", "udp", "dns"]);
     assert_eq!(find(&d, "sll.ifindex").value, Value::UInt(2));
     assert_eq!(find(&d, "sll.pkttype").display, "Sent by us (4)");
     assert_eq!(find(&d, "sll.src").value, Value::Mac(MAC_A));

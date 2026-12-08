@@ -370,8 +370,13 @@ pub(super) enum Transport {
     Udp,
 }
 
-/// Application data on top of TCP / UDP. Application dissectors (DNS,
-/// DHCP, HTTP, TLS, …) hook in here; anything else is shown as data.
-fn payload(ctx: &mut Ctx, _transport: Transport, _sport: u16, _dport: u16, off: usize, end: usize) {
-    ctx.data_layer(off, end);
+/// Application data on top of TCP / UDP: a known protocol, or bytes.
+fn payload(ctx: &mut Ctx, transport: Transport, sport: u16, dport: u16, off: usize, end: usize) {
+    let end = end.min(ctx.data.len());
+    if off >= end {
+        return;
+    }
+    if !super::app::dissect(ctx, transport, sport, dport, off, end) {
+        ctx.data_layer(off, end);
+    }
 }
