@@ -667,8 +667,16 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       capture in the audit log (promiscuous mode and capture filter noted),
       open/save through backend dialogs only; CLI `capture` (live, `--list`,
       `--write`) and `read` (`-Y` filter, `--detail`, `--stats`)
-- [ ] Step 6 – "Capture" tab: toolbar, virtualized packet list, detail
-      tree, hex view, display filter, statistics; cs/en
+- [x] Step 6 – "Capture" tab (`src/features/capture/`): notice screen
+      (confirmed in the backend), toolbar (interface, BPF presets,
+      promiscuous mode with warning, Start/Stop, open, export pcapng,
+      clear, counters, stop reasons), extended-mode hint with file opening
+      still available, display filter validated while typing and applied
+      incrementally during recording, virtualized packet list
+      (`@tanstack/react-virtual`, protocol colours, follow new packets,
+      keyboard), detail tree + hex view with two-way highlighting, field
+      names in Czech, statistics (protocol hierarchy, packets over time,
+      conversations); the capture survives leaving the screen or a reload
 - [ ] Step 7 – UI tests, Tauri MCP check, README
 - [ ] Step 8 – Wi-Fi monitor mode (mainly Linux): `pcap_set_rfmon`,
       radiotap + 802.11 dissectors; no decryption, no attack tooling

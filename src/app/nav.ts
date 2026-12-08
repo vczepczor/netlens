@@ -1,5 +1,6 @@
 import {
   Activity,
+  Cable,
   FileText,
   History,
   House,
@@ -22,6 +23,7 @@ export interface NavItem {
     | "scan"
     | "diagnostics"
     | "wifi"
+    | "capture"
     | "findings"
     | "history"
     | "reports"
@@ -36,6 +38,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: "/scan", labelKey: "scan", icon: Radar },
   { path: "/diagnostics", labelKey: "diagnostics", icon: Activity },
   { path: "/wifi", labelKey: "wifi", icon: Wifi },
+  { path: "/capture", labelKey: "capture", icon: Cable },
   { path: "/findings", labelKey: "findings", icon: ShieldAlert },
   { path: "/history", labelKey: "history", icon: History },
   { path: "/reports", labelKey: "reports", icon: FileText },

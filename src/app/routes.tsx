@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import { AppLayout } from "@/app/layout/AppLayout";
+import { CapturePage } from "@/features/capture/CapturePage";
 import { MyNetworkPage } from "@/features/dashboard/MyNetworkPage";
 import { DevicesPage } from "@/features/devices/DevicesPage";
 import { DiagnosticsPage } from "@/features/diagnostics/DiagnosticsPage";
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: "scan", Component: ScanPage },
       { path: "diagnostics", Component: DiagnosticsPage },
       { path: "wifi", Component: WifiPage },
+      { path: "capture", Component: CapturePage },
       { path: "findings", Component: FindingsPage },
       { path: "history", Component: HistoryPage },
       { path: "history/:scanId", Component: ScanDetailPage },

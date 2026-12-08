@@ -11,6 +11,7 @@
     "scan": "Scan",
     "diagnostics": "Diagnostics",
     "wifi": "Wi-Fi",
+    "capture": "Packet capture",
     "findings": "Findings",
     "history": "History",
     "reports": "Reports",
@@ -249,6 +250,19 @@
     },
     "upnp": {
       "cancelled": "The router check was cancelled."
+    },
+    "capture": {
+      "unavailable": "Packet capture is not available: Npcap (Windows) or libpcap is missing.",
+      "permission_denied": "Not allowed to capture packets. Run NetScope as administrator (root on Linux/macOS).",
+      "open_failed": "The interface could not be opened for capturing.",
+      "invalid_filter": "The capture filter is not valid tcpdump (BPF) syntax.",
+      "invalid_options": "Invalid capture settings.",
+      "io": "Reading or writing the capture failed.",
+      "invalid_file": "This is not a pcap / pcapng file, or the file is damaged.",
+      "busy": "A capture is being recorded. Stop it first.",
+      "not_found": "There is no capture or packet to show.",
+      "notice_required": "Confirm the capture notice first.",
+      "extended_mode_required": "Live capture needs extended mode (Npcap and administrator rights)."
     }
   },
   "myNetwork": {
@@ -571,6 +585,139 @@
         "title": "Hidden network",
         "text": "Hiding the name of \"{{ssid}}\" does not add security – devices reveal the name anyway. Rely on strong encryption and a strong password."
       }
+    }
+  },
+  "capture": {
+    "title": "Packet capture",
+    "subtitle": "Record traffic on an interface or open a pcap / pcapng file, then inspect each packet layer by layer.",
+    "loading": "Loading…",
+    "listLabel": "Packets",
+    "tabs": {
+      "packets": "Packets",
+      "statistics": "Statistics"
+    },
+    "notice": {
+      "title": "Before you capture packets",
+      "intro": "Packet capture records the network traffic your computer sees.",
+      "permission": "Capture only on networks you own or are explicitly allowed to monitor. Capturing other people's traffic can be illegal.",
+      "privateData": "Captures can contain private data: visited websites, names, sometimes unencrypted messages or passwords.",
+      "memoryOnly": "Packets stay in memory only. Nothing is saved until you export the capture yourself.",
+      "promiscuous": "Promiscuous mode is off by default; turning it on is written to the audit log.",
+      "noDecryption": "NetScope does not decrypt anything: of HTTPS you see only the handshake (server name, TLS version).",
+      "confirm": "I understand and will capture only where I am allowed to.",
+      "continue": "Continue"
+    },
+    "toolbar": {
+      "interface": "Interface",
+      "anyInterface": "All interfaces (any)",
+      "captureFilter": "Capture filter (BPF)",
+      "captureFilterPlaceholder": "e.g. port 53",
+      "promiscuous": "Promiscuous mode",
+      "promiscuousWarning": "Promiscuous mode also receives frames addressed to other devices (on hubs, mirror ports, some Wi-Fi drivers). It will be recorded in the audit log.",
+      "start": "Start",
+      "stop": "Stop",
+      "open": "Open file",
+      "export": "Export pcapng",
+      "clear": "Clear",
+      "checking": "Checking whether packets can be captured…",
+      "needsExtended": "Live capture needs extended mode (Npcap and administrator rights). Opening a capture file works anyway.",
+      "extendedHow": "How to enable it",
+      "exported_one": "Saved {{file}} ({{count}} packet).",
+      "exported_other": "Saved {{file}} ({{count}} packets)."
+    },
+    "presets": {
+      "dns": "DNS",
+      "web": "Web (HTTP and HTTPS)",
+      "arp": "ARP",
+      "icmp": "Ping (ICMP)",
+      "noRdp": "Everything except Remote Desktop"
+    },
+    "status": {
+      "empty": "No packets yet. Start a capture or open a file.",
+      "recording": "Recording",
+      "loading": "Opening the file…",
+      "file": "File {{name}}",
+      "interface": "Interface {{name}}",
+      "promiscuous": "promiscuous",
+      "packets_one": "{{count}} packet",
+      "packets_other": "{{count}} packets",
+      "dropped_one": "{{count}} packet dropped",
+      "dropped_other": "{{count}} packets dropped",
+      "stop": {
+        "packetLimit": "Stopped: the limit of 100,000 packets was reached.",
+        "memoryLimit": "Stopped: the memory limit of 256 MB was reached."
+      },
+      "truncated": "The file ends in the middle of a packet.",
+      "skipped_one": "{{count}} packet of another link type skipped.",
+      "skipped_other": "{{count}} packets of another link type skipped."
+    },
+    "columns": {
+      "number": "No.",
+      "time": "Time",
+      "source": "Source",
+      "destination": "Destination",
+      "protocol": "Protocol",
+      "length": "Length",
+      "info": "Info"
+    },
+    "list": {
+      "empty": "No packets.",
+      "waiting": "Waiting for packets…",
+      "noMatch": "No packet matches the filter."
+    },
+    "filter": {
+      "label": "Display filter",
+      "placeholder": "Display filter, e.g. dns or tcp.port == 443 – press Enter",
+      "apply": "Apply",
+      "clear": "Clear the filter",
+      "examples": "Examples:",
+      "shown": "{{shown}} of {{total}} shown",
+      "all_one": "{{count}} packet",
+      "all_other": "{{count}} packets",
+      "errors": {
+        "unexpectedEnd": "The filter ends too early (character {{position}}).",
+        "unexpectedToken": "Unexpected “{{token}}” at character {{position}}.",
+        "expectedOperator": "Missing “and” / “or” before “{{token}}” (character {{position}}).",
+        "expectedValue": "A value is missing after the comparison (character {{position}}).",
+        "unknownField": "Unknown field or protocol “{{token}}”.",
+        "unclosedParenthesis": "A parenthesis is not closed (character {{position}}).",
+        "unclosedString": "A text in quotes is not closed (character {{position}}).",
+        "invalidRegex": "Invalid regular expression after “matches” (character {{position}}).",
+        "singleEquals": "Use “==” to compare, not “=” (character {{position}}).",
+        "tooComplex": "The filter is too long or too deeply nested."
+      }
+    },
+    "detail": {
+      "select": "Select a packet to see its layers and bytes.",
+      "loading": "Loading the packet…",
+      "bytes": "Packet bytes"
+    },
+    "stats": {
+      "empty": "No packets yet.",
+      "loading": "Computing statistics…",
+      "protocols": "Protocol hierarchy",
+      "protocolsHint": "Packets and bytes containing each protocol.",
+      "protocol": "Protocol",
+      "packets": "Packets",
+      "bytes": "Bytes",
+      "io": "Packets over time",
+      "ioHint": "Packets per {{seconds}} s since the first packet.",
+      "conversations": "Conversations",
+      "conversationsHint": "Traffic between two endpoints, busiest first.",
+      "kind": "Conversation type",
+      "kinds": {
+        "ip": "IP",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "ethernet": "Ethernet"
+      },
+      "noConversations": "No conversations of this type.",
+      "endpointA": "Address A",
+      "endpointB": "Address B",
+      "aToB": "Packets A → B",
+      "bToA": "Packets B → A",
+      "start": "Start",
+      "duration": "Duration"
     }
   },
   "scan": {
