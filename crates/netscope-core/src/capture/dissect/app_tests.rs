@@ -213,7 +213,7 @@ fn udp_67_without_the_cookie_is_data() {
 
 #[test]
 fn http_request_hides_credentials() {
-    let request = b"GET /index.html HTTP/1.1\r\nHost: example.com\r\nAuthorization: Basic dXNlcjpwYXNz\r\nCookie: session=abc\r\n\r\n";
+    let request = b"GET /index.html HTTP/1.1\r\nHost: example.com\r\nAuthorization: Basic dXNlcjpwYXNz\r\nCookie: session=abc\r\nProxy-Authorization: Basic dXNlcjpwYXNz\r\nX-Api-Key: secret-key\r\nX-Test: yes\r\n\r\n";
     let d = run(&tcp_frame(50000, 8080, request));
     assert_eq!(d.summary.protocol, "HTTP");
     assert_eq!(d.summary.info, "GET /index.html HTTP/1.1");
@@ -225,14 +225,26 @@ fn http_request_hides_credentials() {
         find(&d, "http.request.method").value,
         Value::Text("GET".into())
     );
-    assert_eq!(
-        find(&d, "http.authorization").display,
-        "Authorization: (hidden)"
-    );
-    assert_eq!(find(&d, "http.cookie").display, "Cookie: (hidden)");
+    // The label already names a known header; others carry their name.
+    assert_eq!(find(&d, "http.host").display, "example.com");
+    for key in [
+        "http.authorization",
+        "http.proxy_authorization",
+        "http.cookie",
+    ] {
+        assert_eq!(find(&d, key).display, "(hidden)");
+    }
+    let others: Vec<_> = all_fields(&d)
+        .into_iter()
+        .filter(|f| f.key == "http.header")
+        .map(|f| f.display.clone())
+        .collect();
+    assert_eq!(others, ["X-Api-Key: (hidden)", "X-Test: yes"]);
     for field in all_fields(&d) {
         assert!(!field.display.contains("dXNlcjpwYXNz"));
         assert!(!field.display.contains("session=abc"));
+        assert!(!field.display.contains("secret-key"));
+        assert_ne!(field.value, Value::Text("secret-key".into()));
         assert_ne!(field.value, Value::Text("session=abc".into()));
     }
 }

@@ -90,7 +90,8 @@ fn header_key(name: &str) -> (&'static str, &'static str) {
         "referer" => ("http.referer", "Referer"),
         "connection" => ("http.connection", "Connection"),
         "accept" => ("http.accept", "Accept"),
-        "authorization" | "proxy-authorization" => ("http.authorization", "Authorization"),
+        "authorization" => ("http.authorization", "Authorization"),
+        "proxy-authorization" => ("http.proxy_authorization", "Proxy-Authorization"),
         "cookie" => ("http.cookie", "Cookie"),
         "set-cookie" => ("http.set_cookie", "Set-Cookie"),
         // SSDP
@@ -204,31 +205,17 @@ pub(super) fn http(ctx: &mut Ctx, off: usize, end: usize, kind: Kind) -> bool {
         let lower = name.trim().to_ascii_lowercase();
         let value = value.trim();
         let (key, label) = header_key(&lower);
-        let field = if SENSITIVE.contains(&lower.as_str()) {
-            Field::new(
-                key,
-                label,
-                start,
-                stop - start,
-                Value::Text("(hidden)".to_owned()),
-            )
-            .with_display(format!("{}: (hidden)", name.trim()))
-        } else if key == "http.content_length" {
-            match value.parse::<u64>() {
-                Ok(n) => Field::uint(key, label, start, stop - start, n)
-                    .with_display(format!("{}: {n}", name.trim())),
-                Err(_) => Field::text(key, label, start, stop - start, line.clone()),
-            }
-        } else {
-            Field::new(
-                key,
-                label,
-                start,
-                stop - start,
-                Value::Text(value.to_owned()),
-            )
-            .with_display(format!("{}: {value}", name.trim()))
+        let hidden = SENSITIVE.contains(&lower.as_str());
+        let shown = if hidden { "(hidden)" } else { value };
+        let length = stop - start;
+        let mut field = match value.parse::<u64>() {
+            Ok(n) if key == "http.content_length" => Field::uint(key, label, start, length, n),
+            _ => Field::new(key, label, start, length, Value::Text(shown.to_owned())),
         };
+        // The label names known headers; others need their name in the text.
+        if key == "http.header" {
+            field = field.with_display(format!("{}: {shown}", name.trim()));
+        }
         layer.push(field);
     }
     match body_start {

@@ -685,7 +685,7 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       texts in the packet tree
 - [ ] Open and export through the system dialogs tried by hand in the app
       (the same code is covered by tests and the CLI)
-- [ ] HTTP headers show their name twice in the packet tree
+- [x] HTTP headers no longer show their name twice in the packet tree
       (`Host: Host: example.com`)
 - [ ] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
       yanked `sha2` 0.11.2; until then `cargo deny check` fails
