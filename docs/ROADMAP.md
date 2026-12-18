@@ -683,8 +683,7 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       window reload is stopped and shown, cancelled file dialog no longer
       interrupts restoring, filter spinner after a new capture, untranslated
       texts in the packet tree
-- [ ] Open and export through the system dialogs tried by hand in the app
-      (the same code is covered by tests and the CLI)
+- [x] Open and export through the system dialogs checked in the running app
 - [x] HTTP headers no longer show their name twice in the packet tree
       (`Host: Host: example.com`)
 - [x] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
