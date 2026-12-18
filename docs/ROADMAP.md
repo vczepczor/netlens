@@ -687,7 +687,7 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       (the same code is covered by tests and the CLI)
 - [x] HTTP headers no longer show their name twice in the packet tree
       (`Host: Host: example.com`)
-- [ ] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
-      yanked `sha2` 0.11.2; until then `cargo deny check` fails
+- [x] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
+      yanked `sha2` 0.11.2 to 0.11.3
 - [ ] Step 8 – Wi-Fi monitor mode (mainly Linux): `pcap_set_rfmon`,
       radiotap + 802.11 dissectors; no decryption, no attack tooling
