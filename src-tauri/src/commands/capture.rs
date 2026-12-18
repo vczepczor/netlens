@@ -11,6 +11,7 @@
 //! log (with a note when promiscuous mode is on).
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 use netscope_core::capture::filter::FilterError;
 use netscope_core::capture::source::MAX_SNAPLEN;
@@ -40,6 +41,9 @@ pub struct CaptureState {
     pub notice_accepted: bool,
     /// The capture kept from earlier, if any.
     pub info: Option<CaptureInfo>,
+    /// Operation to cancel to stop a running recording. A reloaded window
+    /// no longer receives its events, so it stops the recording instead.
+    pub op_id: Option<u32>,
 }
 
 /// Result of a successful export.
@@ -104,8 +108,13 @@ pub async fn capture_state(
 ) -> Result<CaptureState, ErrorPayload> {
     let current = state.capture.clone();
     let info = blocking(move || Ok(current.info())).await?;
+    let op_id = info
+        .as_ref()
+        .filter(|i| i.recording)
+        .map(|_| state.capture_op.load(Ordering::Relaxed));
     Ok(CaptureState {
         notice_accepted: settings::capture_notice_accepted(&app),
+        op_id,
         info,
     })
 }
@@ -187,6 +196,7 @@ pub async fn start_capture(
 
     let op = state.ops.start()?;
     let id = op.id();
+    state.capture_op.store(id, Ordering::Relaxed);
     let recording = state
         .capture
         .begin(
@@ -240,6 +250,7 @@ pub async fn open_capture_file(
 
     let op = state.ops.start()?;
     let id = op.id();
+    state.capture_op.store(id, Ordering::Relaxed);
     let recording = state
         .capture
         .begin(

@@ -52,6 +52,7 @@ export function PacketDetailPane() {
 }
 
 function DetailView({ detail }: { detail: PacketDetail }) {
+  const { t } = useTranslation();
   const [range, setRange] = useState<ByteRange | null>(null);
   // Layers are collapsed except the innermost one, like a first look.
   const [expanded, setExpanded] = useState<Set<string>>(
@@ -108,7 +109,7 @@ function DetailView({ detail }: { detail: PacketDetail }) {
                 <span className="font-medium">{layer.title}</span>
                 {layer.malformed && (
                   <Badge variant="destructive" className="ml-2 h-4 px-1 text-[10px]">
-                    malformed
+                    {t("capture.detail.malformed")}
                   </Badge>
                 )}
               </TreeRow>
@@ -204,6 +205,7 @@ function TreeRow({
   onSelect: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       data-node={id}
@@ -219,7 +221,7 @@ function TreeRow({
         <button
           type="button"
           className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
-          aria-label={open ? "collapse" : "expand"}
+          aria-label={t(open ? "capture.detail.collapse" : "capture.detail.expand")}
           onClick={(e) => {
             e.stopPropagation();
             onToggle();

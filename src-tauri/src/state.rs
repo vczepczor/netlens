@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex};
 
 use netscope_core::PrivilegeStatus;
@@ -21,6 +22,8 @@ pub struct AppState {
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     /// The packet capture shown on the Capture screen (in memory only).
     pub capture: Arc<CurrentCapture>,
+    /// Operation id of the last recording, so a reloaded window can stop it.
+    pub capture_op: AtomicU32,
 }
 
 impl AppState {
@@ -32,6 +35,7 @@ impl AppState {
             privilege: Mutex::new(None),
             pending_update: Mutex::new(None),
             capture: CurrentCapture::new(),
+            capture_op: AtomicU32::new(0),
         }
     }
 }

@@ -690,7 +690,10 @@
     "detail": {
       "select": "Select a packet to see its layers and bytes.",
       "loading": "Loading the packet…",
-      "bytes": "Packet bytes"
+      "bytes": "Packet bytes",
+      "malformed": "malformed",
+      "collapse": "Collapse",
+      "expand": "Expand"
     },
     "stats": {
       "empty": "No packets yet.",

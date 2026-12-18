@@ -64,10 +64,26 @@ interface CaptureStore {
 
 const NO_FILTER: DisplayFilterState = { text: "", indices: null, scanned: 0, running: false };
 
+/** Keep the filter text for a new packet list, but check it from the start. */
+function restartFilter(filter: DisplayFilterState): DisplayFilterState {
+  return filter.text ? { text: filter.text, indices: [], scanned: 0, running: false } : NO_FILTER;
+}
+
+/** Stop a recording whose events this window does not receive. */
+async function stopOrphan(opId: number): Promise<CaptureInfo | null> {
+  await commands.cancelOperation(opId);
+  for (let i = 0; i < 50; i++) {
+    const { info } = await commands.captureState();
+    if (!info?.recording) return info;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return (await commands.captureState()).info;
+}
+
 // Events of an older run (a capture replaced meanwhile) are ignored.
 let runToken = 0;
 // The current run already sent `finished` / `failed`.
-let runEnded = false;
+let runEnded = true;
 // A filter run is in flight; `filterDirty` asks it to continue afterwards.
 let filterBusy = false;
 let filterDirty = false;
@@ -140,7 +156,7 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
             stopReason: null,
             error: null,
             selected: null,
-            filter: filter.text ? { ...filter, indices: [], scanned: 0 } : NO_FILTER,
+            filter: restartFilter(filter),
           });
           break;
         }
@@ -192,7 +208,15 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
         const state = await commands.captureState();
         set({ ready: true, noticeAccepted: state.noticeAccepted, info: state.info });
         const { rows, phase } = get();
-        const info = state.info;
+        let info = state.info;
+        // The window was reloaded while recording: the events are lost, so
+        // stop and show what was recorded.
+        if (phase === "idle" && runEnded && state.opId !== null) {
+          const token = runToken;
+          info = await stopOrphan(state.opId);
+          if (token !== runToken) return;
+          set({ info });
+        }
         if (!info) {
           if (phase === "idle" && rows.length > 0) {
             set({ rows: [], version: get().version + 1, selected: null, filter: NO_FILTER });
@@ -215,7 +239,7 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
             version: version + 1,
             generation: generation + 1,
             stopReason: info.stopReason,
-            filter: filter.text ? { ...filter, indices: [], scanned: 0 } : NO_FILTER,
+            filter: restartFilter(filter),
           });
           if (filter.text) void runFilter();
         }
@@ -236,7 +260,9 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
       try {
         started(await commands.startCapture(options, channel), token);
       } catch (err) {
-        if (token === runToken) set({ error: err, phase: "idle" });
+        if (token !== runToken) return;
+        runEnded = true;
+        set({ error: err, phase: "idle" });
       }
     },
 
@@ -246,9 +272,18 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
       const token = runToken;
       try {
         const id = await commands.openCaptureFile(channel);
-        if (id !== null) started(id, token);
+        if (id !== null) {
+          started(id, token);
+        } else if (token === runToken) {
+          // Dialog cancelled: finish showing a kept capture if this call
+          // interrupted its loading.
+          runEnded = true;
+          await get().init();
+        }
       } catch (err) {
-        if (token === runToken) set({ error: err, phase: "idle" });
+        if (token !== runToken) return;
+        runEnded = true;
+        set({ error: err, phase: "idle" });
       }
     },
 
@@ -275,7 +310,7 @@ export const useCaptureStore = create<CaptureStore>()((set, get) => {
         stopReason: null,
         error: null,
         selected: null,
-        filter: filter.text ? { ...filter, indices: [], scanned: 0 } : NO_FILTER,
+        filter: restartFilter(filter),
       });
     },
 

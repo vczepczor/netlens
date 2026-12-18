@@ -696,7 +696,10 @@
     "detail": {
       "select": "Vyber paket – uvidíš jeho vrstvy a bajty.",
       "loading": "Načítám paket…",
-      "bytes": "Bajty paketu"
+      "bytes": "Bajty paketu",
+      "malformed": "poškozený",
+      "collapse": "Sbalit",
+      "expand": "Rozbalit"
     },
     "stats": {
       "empty": "Zatím žádné pakety.",

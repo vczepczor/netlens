@@ -294,6 +294,11 @@ export type CaptureState = {
 	noticeAccepted: boolean,
 	/**  The capture kept from earlier, if any. */
 	info: CaptureInfo | null,
+	/**
+	 *  Operation to cancel to stop a running recording. A reloaded window
+	 *  no longer receives its events, so it stops the recording instead.
+	 */
+	opId: number | null,
 };
 
 export type CaptureStatistics = {

@@ -5,8 +5,9 @@ for home users, small-business IT admins and security enthusiasts.
 Built with [Tauri 2](https://tauri.app), Rust and React.
 
 > **Status:** first release in preparation – diagnostics, device discovery,
-> port scanning, security checks, history, reports, extended mode, network map
-> and Wi-Fi analysis work (milestones M0–M8). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> port scanning, security checks, history, reports, extended mode, network map,
+> Wi-Fi analysis and packet capture work (milestones M0–M9; Wi-Fi monitor mode
+> is still planned). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
@@ -19,6 +20,9 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
   themselves (UPnP IGD) and flags risky ones (read-only: never adds or removes a mapping).
 - **Wi-Fi analysis** – nearby networks, channel usage, security of your network and advice
   (read-only: never connects or tries passwords).
+- **Packet capture** – record your own traffic (extended mode) or open a pcap/pcapng file,
+  browse packets layer by layer with a hex view, display filter and statistics
+  (see [Packet capture](#packet-capture)).
 - **Diagnostics** – interfaces & gateway, ping, traceroute, DNS lookup, latency/packet loss.
 - **Security checks** – risky exposed services, weak TLS, expired/self-signed certificates,
   known CVEs (NVD + CISA KEV), risk score and remediation advice.
@@ -52,7 +56,7 @@ Only install builds from the releases page of this repository.
 signature matches. The check sends no data about your network; you can switch it off
 there.
 
-**Extended mode** (SYN scan, raw ARP sweep) is optional: on Windows install
+**Extended mode** (SYN scan, raw ARP sweep, live packet capture) is optional: on Windows install
 [Npcap](https://npcap.com) yourself (it cannot be bundled); on Linux/macOS libpcap is
 part of the system, see *Settings → Extended mode* in the app.
 
@@ -65,6 +69,10 @@ passwords, or performs denial of service. All checks are passive or non-intrusiv
 **Only scan networks and devices you own or are explicitly authorized to scan.**
 By default the scanner is limited to local private ranges; public targets require
 an explicit confirmation that is written to an audit log.
+
+**Only capture traffic on networks you own or are allowed to monitor** – recording
+other people's communication can be illegal. Packet capture stays locked until you
+confirm this, and every live capture is written to the audit log.
 
 ## Development
 
@@ -106,6 +114,10 @@ cargo run -p netscope-cli -- upnp                      # router port mappings (r
 cargo run -p netscope-cli -- ports 192.168.1.1                       # common ports
 cargo run -p netscope-cli -- ports 192.168.1.0/24 --profile extended --db netscope.db
 cargo run -p netscope-cli -- ports 192.168.1.1 --ports 22,80,8000-8100
+cargo run -p netscope-cli -- capture --list                          # needs extended mode
+cargo run -p netscope-cli -- capture -f "port 53" -c 20 -w dns.pcapng
+cargo run -p netscope-cli -- read dns.pcapng -Y "dns"                # works without it
+cargo run -p netscope-cli -- read dns.pcapng --detail 1
 ```
 
 Port scans are ordinary TCP connections plus reading the services' greetings
@@ -144,6 +156,36 @@ times out but the device works, try the TCP method.
   Location → Let desktop apps access your location*.
 - **Linux:** unprivileged ICMP depends on `net.ipv4.ping_group_range`; when it is not
   allowed, NetScope falls back to TCP ping.
+
+## Packet capture
+
+The **Capture** screen is a small packet analyzer written from scratch from public
+specifications (no Wireshark code).
+
+- **Live capture** needs extended mode (Npcap on Windows, libpcap elsewhere, usually
+  administrator rights). **Opening** a pcap or pcapng file works without it.
+- **Two filters:** the *capture filter* (tcpdump/BPF syntax, e.g. `port 53`) decides what is
+  recorded; the *display filter* (e.g. `tcp.port == 443 and not arp`) decides what is shown.
+- **Protocols:** Ethernet, VLAN, ARP, IPv4/IPv6, ICMP, TCP, UDP, DNS/mDNS/LLMNR/NetBIOS-NS,
+  DHCP, HTTP/1.x, SSDP, TLS handshakes and QUIC headers.
+- **Export** to pcapng, which Wireshark and tcpdump can read.
+
+Privacy:
+
+- Packets stay in memory until you export them and are never logged. They are gone when you
+  clear them, start a new capture or close the app.
+- Values of `Authorization` and `Cookie` headers are hidden in the packet tree, and login
+  protocols (FTP, POP3, IMAP, Telnet) are not decoded. The hex view and exported files still
+  contain the raw bytes – treat exported captures as confidential.
+- Promiscuous mode is off by default.
+
+Limits:
+
+- No decryption: of HTTPS you see only the handshake (server name, TLS version).
+- On Wi-Fi and switched networks you see your own traffic plus broadcast and multicast,
+  not the traffic of other devices – also in promiscuous mode.
+- A capture stops at 100,000 packets or 256 MB.
+- TCP streams are not reassembled ("Follow TCP stream" is missing).
 
 ## Vulnerability data
 

@@ -658,8 +658,8 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       hierarchy, Ethernet/IP/TCP/UDP conversations, packets over time),
       pcapng writer, pcap + pcapng reader as a `PacketSource` (both byte
       orders, ns resolution, mixed interfaces, truncated files)
-- [ ] Check an exported pcapng in Wireshark (not installed on the dev
-      machine; format verified by tests)
+- [x] Exported pcapng checked with an independent reader (tcpdump); Wireshark
+      itself not tried yet (not installed on the dev machine)
 - [x] Step 5 – current capture held in the backend (`capture/current.rs`:
       one capture, busy guard, rows by range, packet detail, incremental
       display filter, statistics, pcapng export); Tauri commands with the
@@ -677,6 +677,17 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       keyboard), detail tree + hex view with two-way highlighting, field
       names in Czech, statistics (protocol hierarchy, packets over time,
       conversations); the capture survives leaving the screen or a reload
-- [ ] Step 7 – UI tests, Tauri MCP check, README
+- [x] Step 7 – tests of the capture store and screens (notice, missing
+      extended mode, toolbar, filter, virtualized list and keyboard, tree ↔
+      hex highlighting, statistics), README; fixes: a recording orphaned by a
+      window reload is stopped and shown, cancelled file dialog no longer
+      interrupts restoring, filter spinner after a new capture, untranslated
+      texts in the packet tree
+- [ ] Open and export through the system dialogs tried by hand in the app
+      (the same code is covered by tests and the CLI)
+- [ ] HTTP headers show their name twice in the packet tree
+      (`Host: Host: example.com`)
+- [ ] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
+      yanked `sha2` 0.11.2; until then `cargo deny check` fails
 - [ ] Step 8 – Wi-Fi monitor mode (mainly Linux): `pcap_set_rfmon`,
       radiotap + 802.11 dissectors; no decryption, no attack tooling
