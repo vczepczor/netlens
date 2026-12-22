@@ -14,6 +14,7 @@ pub mod ssh;
 pub mod syn;
 pub mod tls;
 pub mod tls_legacy;
+pub mod udp;
 
 pub use connect::{ConnectOptions, ConnectResult, PortState};
 pub use model::PortService;

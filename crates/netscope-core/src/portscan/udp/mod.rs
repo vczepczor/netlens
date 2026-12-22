@@ -1,0 +1,252 @@
+//! UDP service scan. UDP has no handshake, so a port cannot simply be
+//! "opened": NetScope sends each service a small query in its own protocol
+//! (a DNS question, an NTP time request, …) and calls the port open only
+//! when an answer of that protocol comes back.
+//!
+//! - An ICMP "port unreachable" (seen by a connected socket as a refused or
+//!   reset connection) means closed.
+//! - Silence cannot be told apart from a firewall, so such ports are never
+//!   reported – no guessing, no false findings.
+//!
+//! Plain UDP sockets: no administrator rights needed. The queries are
+//! written for NetScope from the protocol specifications.
+
+use std::io;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tokio::net::UdpSocket;
+use tokio_util::sync::CancellationToken;
+
+use super::connect::paced_scan;
+use crate::diag::DiagError;
+
+/// Largest datagram read (bigger answers are cut, which parsers handle).
+const MAX_DATAGRAM: usize = 4096;
+/// Unrelated datagrams ignored while waiting for one answer.
+const MAX_STRAY_DATAGRAMS: usize = 8;
+
+/// One request/answer step of a probe. `build(id)` makes the request with a
+/// random transaction id; `parse(answer, id, reply)` returns `true` when the
+/// answer belongs to the request (and may fill in `reply`).
+pub struct Exchange {
+    pub build: fn(u16) -> Vec<u8>,
+    pub parse: fn(&[u8], u16, &mut UdpReply) -> bool,
+}
+
+/// A service and how to ask it. The first exchange decides whether the
+/// port is open; later ones only add details (a version, a setting).
+pub struct UdpProbe {
+    pub port: u16,
+    /// Service name as used by the security rules (`dns`, `snmp`, …).
+    pub service: &'static str,
+    pub exchanges: &'static [Exchange],
+}
+
+impl std::fmt::Debug for UdpProbe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UdpProbe")
+            .field("port", &self.port)
+            .field("service", &self.service)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a UDP service told about itself (stored with the service).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UdpInfo {
+    /// Details for the service view, e.g. `("ntp.stratum", "2")`; the key
+    /// is translated in the UI.
+    #[serde(default)]
+    pub facts: Vec<UdpFact>,
+    /// DNS: the server resolved a name for us (recursion available).
+    #[serde(default)]
+    pub dns_recursion: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UdpFact {
+    pub key: String,
+    pub value: String,
+}
+
+impl UdpInfo {
+    pub fn fact(&mut self, key: &str, value: impl Into<String>) {
+        self.facts.push(UdpFact {
+            key: key.to_owned(),
+            value: value.into(),
+        });
+    }
+}
+
+/// Everything the exchanges of one probe learned.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UdpReply {
+    pub product: Option<String>,
+    pub version: Option<String>,
+    /// Short printable text of the answer (a server header, a version).
+    pub banner: Option<String>,
+    pub info: UdpInfo,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UdpState {
+    /// The service answered in its own protocol.
+    Open,
+    /// ICMP port unreachable: nothing listens.
+    Closed,
+    /// No (valid) answer: closed, filtered or not this service.
+    NoReply,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UdpOptions {
+    pub concurrency: u32,
+    pub rate_per_second: u32,
+    /// Wait for an answer per attempt.
+    pub timeout: Duration,
+    /// Extra attempts after a timeout (datagrams get lost).
+    pub retries: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct UdpResult {
+    pub addr: SocketAddr,
+    pub probe: &'static UdpProbe,
+    pub state: UdpState,
+    /// Time until the first answer.
+    pub rtt: Duration,
+    pub reply: Option<UdpReply>,
+}
+
+fn transaction_id() -> u16 {
+    let mut bytes = [0u8; 2];
+    // A failing system RNG only makes ids predictable, never wrong.
+    let _ = SystemRandom::new().fill(&mut bytes);
+    u16::from_be_bytes(bytes)
+}
+
+fn is_closed(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::ConnectionRefused | io::ErrorKind::ConnectionReset
+    )
+}
+
+/// One exchange with retries; `reply` changes only on a valid answer.
+async fn run_exchange(
+    socket: &UdpSocket,
+    exchange: &Exchange,
+    reply: &mut UdpReply,
+    options: &UdpOptions,
+) -> UdpState {
+    let id = transaction_id();
+    let request = (exchange.build)(id);
+    let mut buf = vec![0u8; MAX_DATAGRAM];
+    for _attempt in 0..=options.retries {
+        if let Err(err) = socket.send(&request).await {
+            return if is_closed(&err) {
+                UdpState::Closed
+            } else {
+                UdpState::NoReply
+            };
+        }
+        let deadline = tokio::time::Instant::now() + options.timeout;
+        for _ in 0..=MAX_STRAY_DATAGRAMS {
+            match tokio::time::timeout_at(deadline, socket.recv(&mut buf)).await {
+                Err(_) => break,
+                Ok(Err(err)) if is_closed(&err) => return UdpState::Closed,
+                Ok(Err(_)) => return UdpState::NoReply,
+                Ok(Ok(len)) => {
+                    let mut candidate = reply.clone();
+                    if (exchange.parse)(&buf[..len], id, &mut candidate) {
+                        *reply = candidate;
+                        return UdpState::Open;
+                    }
+                }
+            }
+        }
+    }
+    UdpState::NoReply
+}
+
+/// Ask one address with every exchange of `probe`.
+pub async fn probe_one(
+    addr: SocketAddr,
+    probe: &'static UdpProbe,
+    options: UdpOptions,
+) -> UdpResult {
+    let start = Instant::now();
+    let result = |state, reply| UdpResult {
+        addr,
+        probe,
+        state,
+        rtt: start.elapsed(),
+        reply,
+    };
+    let local = if addr.is_ipv4() {
+        SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
+    } else {
+        SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
+    };
+    let socket = match UdpSocket::bind(local).await {
+        Ok(socket) => socket,
+        Err(_) => return result(UdpState::NoReply, None),
+    };
+    // Connected: only this peer's datagrams arrive, and ICMP errors are
+    // reported to this socket.
+    if let Err(err) = socket.connect(addr).await {
+        let state = if is_closed(&err) {
+            UdpState::Closed
+        } else {
+            UdpState::NoReply
+        };
+        return result(state, None);
+    }
+    let Some((first, rest)) = probe.exchanges.split_first() else {
+        return result(UdpState::NoReply, None);
+    };
+    let mut reply = UdpReply::default();
+    let state = run_exchange(&socket, first, &mut reply, &options).await;
+    if state != UdpState::Open {
+        return result(state, None);
+    }
+    let rtt = start.elapsed();
+    for exchange in rest {
+        run_exchange(&socket, exchange, &mut reply, &options).await;
+    }
+    UdpResult {
+        addr,
+        probe,
+        state,
+        rtt,
+        reply: Some(reply),
+    }
+}
+
+/// Probe every (address, probe) pair with bounded concurrency and a rate
+/// limit. Returns `true` when cancelled.
+pub async fn udp_scan(
+    targets: impl IntoIterator<Item = (SocketAddr, &'static UdpProbe)>,
+    options: UdpOptions,
+    cancel: &CancellationToken,
+    on_result: impl FnMut(UdpResult, u64),
+) -> Result<bool, DiagError> {
+    paced_scan(
+        targets,
+        options.concurrency,
+        options.rate_per_second,
+        cancel,
+        move |(addr, probe)| probe_one(addr, probe, options),
+        on_result,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests;

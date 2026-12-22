@@ -72,24 +72,52 @@ pub async fn connect_scan(
     targets: impl IntoIterator<Item = SocketAddr>,
     options: ConnectOptions,
     cancel: &CancellationToken,
-    mut on_result: impl FnMut(ConnectResult, u64),
+    on_result: impl FnMut(ConnectResult, u64),
 ) -> Result<bool, DiagError> {
-    let semaphore = Arc::new(Semaphore::new(options.concurrency.max(1) as usize));
-    let period = Duration::from_secs_f64(1.0 / f64::from(options.rate_per_second.max(1)));
+    let timeout = options.timeout;
+    paced_scan(
+        targets,
+        options.concurrency,
+        options.rate_per_second,
+        cancel,
+        move |addr| probe(addr, timeout),
+        on_result,
+    )
+    .await
+}
+
+/// Run `work` for every target, at most `concurrency` at a time and
+/// started no faster than `rate_per_second`. `on_result(result, done)` is
+/// called as each one finishes. Returns `true` when cancelled (unfinished
+/// work is aborted). Shared by the TCP and UDP scans.
+pub(crate) async fn paced_scan<T, R, Fut>(
+    targets: impl IntoIterator<Item = T>,
+    concurrency: u32,
+    rate_per_second: u32,
+    cancel: &CancellationToken,
+    work: impl Fn(T) -> Fut,
+    mut on_result: impl FnMut(R, u64),
+) -> Result<bool, DiagError>
+where
+    R: Send + 'static,
+    Fut: Future<Output = R> + Send + 'static,
+{
+    let semaphore = Arc::new(Semaphore::new(concurrency.max(1) as usize));
+    let period = Duration::from_secs_f64(1.0 / f64::from(rate_per_second.max(1)));
     let mut ticker = interval(period);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
-    let mut tasks: JoinSet<ConnectResult> = JoinSet::new();
+    let mut tasks: JoinSet<R> = JoinSet::new();
     let mut done: u64 = 0;
     let mut cancelled = false;
-    let mut handle = |result: Result<ConnectResult, tokio::task::JoinError>| {
+    let mut handle = |result: Result<R, tokio::task::JoinError>| {
         if let Ok(result) = result {
             done += 1;
             on_result(result, done);
         }
     };
 
-    for addr in targets {
+    for target in targets {
         while let Some(result) = tasks.try_join_next() {
             handle(result);
         }
@@ -105,10 +133,10 @@ pub async fn connect_scan(
                 permit.map_err(|e| DiagError::Io(e.to_string()))?
             }
         };
-        let timeout = options.timeout;
+        let job = work(target);
         tasks.spawn(async move {
             let _permit = permit;
-            probe(addr, timeout).await
+            job.await
         });
     }
 
