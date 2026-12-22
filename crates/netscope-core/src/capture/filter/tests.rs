@@ -210,3 +210,41 @@ fn random_input_never_panics() {
         }
     }
 }
+
+/// Packets of the Wi-Fi tests over radiotap: a beacon of "home", then a
+/// station's data frame to the access point.
+fn shown_wifi(filter: &str) -> Vec<u32> {
+    use crate::capture::dissect::wlan_tests::{beacon, data_to_ap, radiotap_header};
+    let filter = DisplayFilter::parse(filter)
+        .unwrap_or_else(|e| panic!("{filter}: {e}"))
+        .expect("non-empty filter");
+    [beacon(b"home"), data_to_ap()]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, frame)| {
+            let mut data = radiotap_header(0);
+            data.extend(frame);
+            let dissection = dissect(LinkType::IEEE802_11_RADIOTAP, &data, data.len() as u32);
+            let number = i as u32 + 1;
+            let view = PacketView {
+                dissection: &dissection,
+                data: &data,
+                number,
+            };
+            filter.matches(&view).then_some(number)
+        })
+        .collect()
+}
+
+#[test]
+fn wifi_fields() {
+    assert_eq!(shown_wifi("wlan"), [1, 2]);
+    assert_eq!(shown_wifi("radiotap.channel == 6"), [1, 2]);
+    assert_eq!(shown_wifi("wlan.ssid == \"home\""), [1]);
+    assert_eq!(shown_wifi("wlan.fc.type_subtype == 8"), [1]);
+    assert_eq!(shown_wifi("wlan.rsn.akms.type contains \"SAE\""), [1]);
+    assert_eq!(shown_wifi("wlan.addr == 02:11:22:33:44:55"), [2]);
+    assert_eq!(shown_wifi("wlan.bssid == 02:aa:bb:cc:dd:01"), [1, 2]);
+    assert_eq!(shown_wifi("ip and wlan"), [2]);
+    assert_eq!(shown_wifi("not wlan.mgt"), [2]);
+}

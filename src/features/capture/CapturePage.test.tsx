@@ -178,7 +178,7 @@ describe("capture toolbar", () => {
     await user.type(screen.getByLabelText("Záchytný filtr (BPF)"), " port 53 ");
     await user.click(screen.getByRole("button", { name: "Spustit" }));
     expect(commands.startCapture).toHaveBeenLastCalledWith(
-      { device: "wlan0", snaplen: 65535, promiscuous: false, filter: "port 53" },
+      { device: "wlan0", snaplen: 65535, promiscuous: false, monitor: false, filter: "port 53" },
       expect.anything(),
     );
 
@@ -203,6 +203,36 @@ describe("capture toolbar", () => {
     await user.click(screen.getByRole("button", { name: "Spustit" }));
     expect(commands.startCapture).toHaveBeenLastCalledWith(
       expect.objectContaining({ promiscuous: true }),
+      expect.anything(),
+    );
+  });
+
+  it("offers monitor mode only on adapters that support it", async () => {
+    vi.mocked(commands.getPrivilegeStatus).mockResolvedValue(EXTENDED);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("option", { name: "Wi-Fi (192.168.1.20)" });
+    expect(screen.queryByLabelText("Monitor mód (Wi-Fi)")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Rozhraní"), "wlan1");
+    const monitor = screen.getByLabelText("Monitor mód (Wi-Fi)");
+    expect(monitor).not.toBeChecked();
+    expect(screen.queryByTestId("capture-monitor-warning")).not.toBeInTheDocument();
+    await user.click(monitor);
+    expect(screen.getByTestId("capture-monitor-warning")).toHaveTextContent(/odpojí od Wi-Fi sítě/);
+    await user.click(screen.getByRole("button", { name: "Spustit" }));
+    expect(commands.startCapture).toHaveBeenLastCalledWith(
+      expect.objectContaining({ device: "wlan1", monitor: true }),
+      expect.anything(),
+    );
+
+    // Switching to an adapter without monitor mode drops the choice.
+    act(() => channel.emit({ type: "finished", reason: "cancelled", stats: stats(0) }));
+    await user.selectOptions(screen.getByLabelText("Rozhraní"), "eth1");
+    expect(screen.queryByLabelText("Monitor mód (Wi-Fi)")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Spustit" }));
+    expect(commands.startCapture).toHaveBeenLastCalledWith(
+      expect.objectContaining({ device: "eth1", monitor: false }),
       expect.anything(),
     );
   });

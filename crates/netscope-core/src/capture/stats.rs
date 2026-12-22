@@ -127,9 +127,13 @@ fn endpoints(dissection: &Dissection, kind: ConversationKind) -> Option<(String,
         },
     };
     match kind {
+        // Wi-Fi frames count by transmitter and receiver.
         ConversationKind::Ethernet => match (value("eth.src"), value("eth.dst")) {
             (Some(s), Some(d)) => Some((text(s), text(d))),
-            _ => None,
+            _ => match (value("wlan.ta"), value("wlan.ra")) {
+                (Some(s), Some(d)) => Some((text(s), text(d))),
+                _ => None,
+            },
         },
         ConversationKind::Ip => ips().map(|(s, d)| {
             (
@@ -295,6 +299,24 @@ mod tests {
             packet(2_500_000, dns),
             packet(4_000_000, arp_frame),
         ]
+    }
+
+    #[test]
+    fn wifi_conversations_use_transmitter_and_receiver() {
+        use crate::capture::dissect::wlan_tests::{BSSID, data_to_ap};
+        let stats = statistics(LinkType::IEEE802_11, &[packet(0, data_to_ap())]);
+        let link = stats
+            .conversations
+            .iter()
+            .find(|c| c.kind == ConversationKind::Ethernet)
+            .expect("link-layer conversation");
+        assert!([&link.a, &link.b].contains(&&crate::rawnet::MacAddr(BSSID).to_string()));
+        let wlan = stats
+            .protocols
+            .children
+            .iter()
+            .find(|c| c.protocol == "wlan");
+        assert_eq!(wlan.map(|c| c.packets), Some(1));
     }
 
     #[test]

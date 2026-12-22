@@ -7,7 +7,7 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
 > **Status:** first release in preparation – diagnostics, device discovery,
 > port scanning, security checks, history, reports, extended mode, network map,
 > Wi-Fi analysis and packet capture work (milestones M0–M9; Wi-Fi monitor mode
-> is still planned). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> is implemented but not yet tried on real hardware). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
@@ -167,7 +167,9 @@ specifications (no Wireshark code).
 - **Two filters:** the *capture filter* (tcpdump/BPF syntax, e.g. `port 53`) decides what is
   recorded; the *display filter* (e.g. `tcp.port == 443 and not arp`) decides what is shown.
 - **Protocols:** Ethernet, VLAN, ARP, IPv4/IPv6, ICMP, TCP, UDP, DNS/mDNS/LLMNR/NetBIOS-NS,
-  DHCP, HTTP/1.x, SSDP, TLS handshakes and QUIC headers.
+  DHCP, HTTP/1.x, SSDP, TLS handshakes and QUIC headers; Wi-Fi frames (radiotap, 802.11
+  management, control and data frames).
+- **Wi-Fi monitor mode** (see below) for adapters whose driver supports it.
 - **Export** to pcapng, which Wireshark and tcpdump can read.
 
 Privacy:
@@ -177,7 +179,7 @@ Privacy:
 - Values of `Authorization` and `Cookie` headers are hidden in the packet tree, and login
   protocols (FTP, POP3, IMAP, Telnet) are not decoded. The hex view and exported files still
   contain the raw bytes – treat exported captures as confidential.
-- Promiscuous mode is off by default.
+- Promiscuous mode and monitor mode are off by default and written to the audit log.
 
 Limits:
 
@@ -186,6 +188,26 @@ Limits:
   not the traffic of other devices – also in promiscuous mode.
 - A capture stops at 100,000 packets or 256 MB.
 - TCP streams are not reassembled ("Follow TCP stream" is missing).
+
+### Wi-Fi monitor mode
+
+In monitor mode the Wi-Fi adapter receives every 802.11 frame on its current channel –
+beacons and probes of nearby networks, signal strength, which devices talk to which access
+point. The option appears only for adapters whose driver reports support, in practice
+mostly on **Linux** (many USB adapters with `mt76`, `ath9k_htc` or `rtl8812au` drivers);
+Npcap on Windows supports it only for a few adapters.
+
+- The adapter **leaves its Wi-Fi network** while recording; use a second adapter if you need
+  to stay connected.
+- It stays on the channel it is on (no channel hopping). On Linux set it first, e.g.
+  `sudo iw dev wlan1 set channel 6`.
+- **Nothing is decrypted.** Protected data frames (WPA2/WPA3) are shown as encrypted bytes.
+  NetScope never sends frames, so there is no deauthentication and no password cracking.
+
+```bash
+sudo netscope capture --list                     # "monitor" marks supporting adapters
+sudo netscope capture -i wlan1 --monitor -c 200 -w wifi.pcapng
+```
 
 ## Vulnerability data
 

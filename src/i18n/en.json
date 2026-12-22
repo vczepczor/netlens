@@ -262,7 +262,8 @@
       "busy": "A capture is being recorded. Stop it first.",
       "not_found": "There is no capture or packet to show.",
       "notice_required": "Confirm the capture notice first.",
-      "extended_mode_required": "Live capture needs extended mode (Npcap and administrator rights)."
+      "extended_mode_required": "Live capture needs extended mode (Npcap and administrator rights).",
+      "monitor_unsupported": "This adapter or its driver does not support monitor mode."
     }
   },
   "myNetwork": {
@@ -603,6 +604,7 @@
       "privateData": "Captures can contain private data: visited websites, names, sometimes unencrypted messages or passwords.",
       "memoryOnly": "Packets stay in memory only. Nothing is saved until you export the capture yourself.",
       "promiscuous": "Promiscuous mode is off by default; turning it on is written to the audit log.",
+      "monitor": "Wi-Fi monitor mode (supported adapters only) is off by default, disconnects the adapter from its network and is written to the audit log. Nothing is decrypted.",
       "noDecryption": "NetScope does not decrypt anything: of HTTPS you see only the handshake (server name, TLS version).",
       "confirm": "I understand and will capture only where I am allowed to.",
       "continue": "Continue"
@@ -613,7 +615,9 @@
       "captureFilter": "Capture filter (BPF)",
       "captureFilterPlaceholder": "e.g. port 53",
       "promiscuous": "Promiscuous mode",
+      "monitor": "Monitor mode (Wi-Fi)",
       "promiscuousWarning": "Promiscuous mode also receives frames addressed to other devices (on hubs, mirror ports, some Wi-Fi drivers). It will be recorded in the audit log.",
+      "monitorWarning": "Monitor mode captures every Wi-Fi frame on the adapter's current channel (no channel hopping). The adapter disconnects from its Wi-Fi network while recording. Protected content stays encrypted – NetScope decrypts nothing. It will be recorded in the audit log.",
       "start": "Start",
       "stop": "Stop",
       "open": "Open file",
@@ -639,6 +643,7 @@
       "file": "File {{name}}",
       "interface": "Interface {{name}}",
       "promiscuous": "promiscuous",
+      "monitor": "monitor mode",
       "packets_one": "{{count}} packet",
       "packets_other": "{{count}} packets",
       "dropped_one": "{{count}} packet dropped",

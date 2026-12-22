@@ -96,6 +96,9 @@ pub enum CaptureError {
     PermissionDenied(String),
     #[error("cannot open the capture: {0}")]
     OpenFailed(String),
+    /// Wi-Fi monitor mode was asked for, but the adapter cannot do it.
+    #[error("monitor mode is not supported: {0}")]
+    MonitorUnsupported(String),
     /// The capture filter (BPF, tcpdump syntax) does not compile.
     #[error("invalid capture filter: {0}")]
     InvalidFilter(String),
@@ -126,6 +129,7 @@ impl CaptureError {
             CaptureError::Unavailable(_) => "capture.unavailable",
             CaptureError::PermissionDenied(_) => "capture.permission_denied",
             CaptureError::OpenFailed(_) => "capture.open_failed",
+            CaptureError::MonitorUnsupported(_) => "capture.monitor_unsupported",
             CaptureError::InvalidFilter(_) => "capture.invalid_filter",
             CaptureError::InvalidOptions(_) => "capture.invalid_options",
             CaptureError::Io(_) => "capture.io",

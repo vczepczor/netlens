@@ -20,6 +20,7 @@ mod ip;
 mod link;
 mod tls;
 mod transport;
+mod wlan;
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -425,6 +426,8 @@ pub fn dissect(link: LinkType, data: &[u8], orig_len: u32) -> Dissection {
         LinkType::LINUX_SLL2 => link::linux_sll2(&mut ctx, 0),
         LinkType::NULL => link::null(&mut ctx, 0),
         LinkType::RAW => link::raw(&mut ctx, 0),
+        LinkType::IEEE802_11 => wlan::ieee80211(&mut ctx, 0, captured, false),
+        LinkType::IEEE802_11_RADIOTAP => wlan::radiotap(&mut ctx, 0),
         other => {
             ctx.top(link_type_name(other), "");
             ctx.data_layer(0, captured);
@@ -459,3 +462,5 @@ pub fn link_type_name(link: LinkType) -> &'static str {
 mod app_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod wlan_tests;

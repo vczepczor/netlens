@@ -15,6 +15,8 @@ const ERRBUF_SIZE: usize = 256;
 
 /// `pcap_activate` error: the user lacks the rights to capture.
 pub const PCAP_ERROR_PERM_DENIED: c_int = -8;
+/// `pcap_activate` error: the device cannot do monitor mode.
+const PCAP_ERROR_RFMON_NOTSUP: c_int = -6;
 
 /// Opaque `pcap_t`.
 #[repr(C)]
@@ -48,6 +50,7 @@ type FnFreeAllDevs = unsafe extern "C" fn(*mut PcapIf);
 type FnCreate = unsafe extern "C" fn(*const c_char, *mut c_char) -> *mut RawPcap;
 type FnSetInt = unsafe extern "C" fn(*mut RawPcap, c_int) -> c_int;
 type FnActivate = unsafe extern "C" fn(*mut RawPcap) -> c_int;
+type FnCanSetRfmon = unsafe extern "C" fn(*mut RawPcap) -> c_int;
 type FnGetErr = unsafe extern "C" fn(*mut RawPcap) -> *const c_char;
 type FnClose = unsafe extern "C" fn(*mut RawPcap);
 type FnDatalink = unsafe extern "C" fn(*mut RawPcap) -> c_int;
@@ -139,6 +142,9 @@ pub struct PcapApi {
     /// Optional: old or unusual builds may lack them; capture still works.
     stats: Option<FnStats>,
     set_buffer_size: Option<FnSetInt>,
+    /// Wi-Fi monitor mode (libpcap ≥ 1.0; Npcap with raw 802.11 support).
+    can_set_rfmon: Option<FnCanSetRfmon>,
+    set_rfmon: Option<FnSetInt>,
 }
 
 /// A capture device as libpcap lists it.
@@ -163,6 +169,9 @@ pub struct OpenOptions {
     pub promiscuous: bool,
     /// Ask for a larger kernel buffer (interactive capture).
     pub large_buffer: bool,
+    /// Wi-Fi monitor mode: receive all 802.11 frames on the channel. The
+    /// adapter leaves its network while the handle is open.
+    pub monitor: bool,
 }
 
 /// One captured packet with its pcap header.
@@ -291,6 +300,8 @@ impl PcapApi {
                 freecode: sym(&library, "pcap_freecode")?,
                 stats: sym(&library, "pcap_stats").ok(),
                 set_buffer_size: sym(&library, "pcap_set_buffer_size").ok(),
+                can_set_rfmon: sym(&library, "pcap_can_set_rfmon").ok(),
+                set_rfmon: sym(&library, "pcap_set_rfmon").ok(),
                 _library: library,
             })
         }
@@ -354,16 +365,13 @@ impl PcapApi {
                 timeout_ms,
                 promiscuous: false,
                 large_buffer: false,
+                monitor: false,
             },
         )
     }
 
-    /// Open and activate a live capture on `device`.
-    pub fn open_with(
-        self: &Arc<Self>,
-        device: &str,
-        options: &OpenOptions,
-    ) -> Result<PcapHandle, OpenError> {
+    /// A created, not yet activated handle (closed on drop).
+    fn create(self: &Arc<Self>, device: &str) -> Result<PcapHandle, OpenError> {
         let name = CString::new(device).map_err(|_| OpenError::Failed {
             code: 0,
             detail: "device name contains NUL".to_owned(),
@@ -378,11 +386,62 @@ impl PcapApi {
                 detail: unsafe { cstr(errbuf.as_ptr()) },
             });
         }
-        // From here on the handle is closed by Drop, also on errors.
-        let handle = PcapHandle {
+        Ok(PcapHandle {
             api: self.clone(),
             raw,
+        })
+    }
+
+    /// Whether `device` supports Wi-Fi monitor mode. Opens nothing for
+    /// capture: libpcap only asks the driver. `false` when unknown.
+    pub fn can_monitor(self: &Arc<Self>, device: &str) -> bool {
+        let (Some(can_set_rfmon), Some(_)) = (self.can_set_rfmon, self.set_rfmon) else {
+            return false;
         };
+        let Ok(handle) = self.create(device) else {
+            return false;
+        };
+        // SAFETY: `handle.raw` is created and not activated.
+        unsafe { can_set_rfmon(handle.raw) == 1 }
+    }
+
+    /// Open and activate a live capture on `device`.
+    pub fn open_with(
+        self: &Arc<Self>,
+        device: &str,
+        options: &OpenOptions,
+    ) -> Result<PcapHandle, OpenError> {
+        // From here on the handle is closed by Drop, also on errors.
+        let handle = self.create(device)?;
+        let raw = handle.raw;
+        if options.monitor {
+            let (Some(can_set_rfmon), Some(set_rfmon)) = (self.can_set_rfmon, self.set_rfmon)
+            else {
+                return Err(OpenError::MonitorUnsupported(
+                    "this pcap library has no monitor mode".to_owned(),
+                ));
+            };
+            // SAFETY: `raw` is a created, not yet activated handle.
+            match unsafe { can_set_rfmon(raw) } {
+                1 => {}
+                0 => {
+                    return Err(OpenError::MonitorUnsupported(
+                        "the adapter or its driver cannot do monitor mode".to_owned(),
+                    ));
+                }
+                PCAP_ERROR_PERM_DENIED => {
+                    return Err(OpenError::PermissionDenied(handle.last_error()));
+                }
+                code => {
+                    return Err(OpenError::Failed {
+                        code,
+                        detail: handle.last_error(),
+                    });
+                }
+            }
+            // SAFETY: as above.
+            unsafe { set_rfmon(raw, 1) };
+        }
         // SAFETY: `raw` is a created, not yet activated handle.
         let status = unsafe {
             (self.set_snaplen)(raw, options.snaplen);
@@ -398,6 +457,8 @@ impl PcapApi {
             let detail = handle.last_error();
             return Err(if status == PCAP_ERROR_PERM_DENIED {
                 OpenError::PermissionDenied(detail)
+            } else if status == PCAP_ERROR_RFMON_NOTSUP {
+                OpenError::MonitorUnsupported(detail)
             } else {
                 OpenError::Failed {
                     code: status,
@@ -413,7 +474,12 @@ impl PcapApi {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenError {
     PermissionDenied(String),
-    Failed { code: i32, detail: String },
+    /// Monitor mode was asked for, but the adapter cannot do it.
+    MonitorUnsupported(String),
+    Failed {
+        code: i32,
+        detail: String,
+    },
 }
 
 /// An activated capture handle, closed on drop.

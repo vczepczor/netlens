@@ -344,9 +344,10 @@ fn truncated_headers_are_marked_malformed() {
 
 #[test]
 fn unsupported_link_types_show_data() {
-    let d = dissect(LinkType::IEEE802_11_RADIOTAP, &[0; 30], 30);
+    // LINKTYPE_USER0: whatever a private tool put there.
+    let d = dissect(LinkType(147), &[0; 30], 30);
     assert_eq!(protocols(&d), ["frame", "data"]);
-    assert_eq!(d.summary.protocol, "IEEE 802.11 + radiotap");
+    assert_eq!(d.summary.protocol, "Unknown link type");
 }
 
 #[test]
@@ -373,10 +374,17 @@ impl Rng {
 }
 
 fn fixtures() -> Vec<(LinkType, Vec<u8>)> {
+    use super::wlan_tests::{beacon, data_to_ap, protected_qos, radiotap_header};
     let v6: Ipv6Addr = "fe80::1".parse().unwrap();
     let mut ns = vec![0; 20];
     ns.extend_from_slice(&[1, 1, 1, 2, 3, 4, 5, 6, 3, 4]);
+    let mut radio_beacon = radiotap_header(0x10);
+    radio_beacon.extend(beacon(b"home"));
+    radio_beacon.extend_from_slice(&[1, 2, 3, 4]);
     vec![
+        (LinkType::IEEE802_11_RADIOTAP, radio_beacon),
+        (LinkType::IEEE802_11, data_to_ap()),
+        (LinkType::IEEE802_11, protected_qos()),
         (LinkType::ETHERNET, tcp_syn_frame()),
         (
             LinkType::ETHERNET,
@@ -426,8 +434,10 @@ fn random_and_mutated_bytes_never_panic() {
         LinkType::LINUX_SLL2,
         LinkType::NULL,
         LinkType::RAW,
+        LinkType::IEEE802_11,
+        LinkType::IEEE802_11_RADIOTAP,
     ];
-    for i in 0..4000 {
+    for i in 0..6000 {
         let link = links[i % links.len()];
         let len = (rng.next() % 200) as usize;
         let data: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();

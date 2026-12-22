@@ -104,7 +104,7 @@ function interfaceLabel(i: CaptureInterface, t: (key: "capture.toolbar.anyInterf
   return i.ipv4.length > 0 ? `${name} (${i.ipv4.join(", ")})` : name;
 }
 
-/** Interface, capture filter, promiscuous mode, Start / Stop. */
+/** Interface, capture filter, promiscuous / monitor mode, Start / Stop. */
 function LiveControls() {
   const { t } = useTranslation();
   const phase = useCaptureStore((s) => s.phase);
@@ -119,17 +119,27 @@ function LiveControls() {
   const [chosen, setDevice] = useState("");
   const [filter, setFilter] = useState("");
   const [promiscuous, setPromiscuous] = useState(false);
+  const [monitorWanted, setMonitor] = useState(false);
   const [starting, setStarting] = useState(false);
   // Until the user picks one: the interface of the default route.
   const list = interfaces.data ?? [];
   const device = chosen || (list.find((i) => i.isDefault) ?? list[0])?.device || "";
+  // Monitor mode only where the driver reports it (mostly Linux Wi-Fi cards).
+  const canMonitor = list.find((i) => i.device === device)?.monitor ?? false;
+  const monitor = canMonitor && monitorWanted;
 
   const recording = phase === "recording";
 
   async function start() {
     setStarting(true);
     try {
-      await startLive({ device, snaplen: SNAPLEN, promiscuous, filter: filter.trim() || null });
+      await startLive({
+        device,
+        snaplen: SNAPLEN,
+        promiscuous,
+        monitor,
+        filter: filter.trim() || null,
+      });
     } finally {
       setStarting(false);
     }
@@ -188,6 +198,19 @@ function LiveControls() {
           {t("capture.toolbar.promiscuous")}
         </Label>
       </div>
+      {canMonitor && (
+        <div className="flex h-8 items-center gap-2">
+          <Checkbox
+            id="capture-monitor"
+            checked={monitor}
+            disabled={recording}
+            onCheckedChange={(v) => setMonitor(v === true)}
+          />
+          <Label htmlFor="capture-monitor" className="font-normal">
+            {t("capture.toolbar.monitor")}
+          </Label>
+        </div>
+      )}
       {recording ? (
         <Button variant="destructive" onClick={stop}>
           <Square />
@@ -203,6 +226,15 @@ function LiveControls() {
         <p className="flex basis-full items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
           <TriangleAlert className="size-3.5 shrink-0" />
           {t("capture.toolbar.promiscuousWarning")}
+        </p>
+      )}
+      {monitor && !recording && (
+        <p
+          className="flex basis-full items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
+          data-testid="capture-monitor-warning"
+        >
+          <TriangleAlert className="size-3.5 shrink-0" />
+          {t("capture.toolbar.monitorWarning")}
         </p>
       )}
       {interfaces.error != null && (
@@ -242,6 +274,7 @@ function StatusLine() {
             ? t("capture.status.file", { name: origin.name })
             : t("capture.status.interface", { name: origin.interface })}
           {origin.kind === "live" && origin.promiscuous && ` · ${t("capture.status.promiscuous")}`}
+          {origin.kind === "live" && origin.monitor && ` · ${t("capture.status.monitor")}`}
           {origin.kind === "live" && origin.filter && ` · ${origin.filter}`}
           {info && ` · ${info.linkName}`}
         </span>

@@ -116,8 +116,9 @@ pub(super) fn ethernet(ctx: &mut Ctx, off: usize) {
     by_ethertype(ctx, ethertype, off + 14, 0);
 }
 
-/// IEEE 802.2 Logical Link Control (spanning tree, NetBIOS over LLC, …).
-fn llc(ctx: &mut Ctx, off: usize, end: usize) {
+/// IEEE 802.2 Logical Link Control (spanning tree, NetBIOS over LLC, …),
+/// with SNAP carrying an EtherType (how Wi-Fi frames hold IP).
+pub(super) fn llc(ctx: &mut Ctx, off: usize, end: usize) {
     let (Some(dsap), Some(ssap), Some(control)) = (ctx.u8(off), ctx.u8(off + 1), ctx.u8(off + 2))
     else {
         let mut layer = Layer::new("llc", "Logical-Link Control", off, end.saturating_sub(off));
@@ -142,6 +143,36 @@ fn llc(ctx: &mut Ctx, off: usize, end: usize) {
         Field::uint("llc.control", "Control field", off + 2, 1, control)
             .with_display(format!("0x{control:02x}")),
     );
+    // SNAP: an organisation code and a protocol id follow.
+    if (dsap, ssap, control) == (0xaa, 0xaa, 0x03)
+        && let (Some(oui), Some(pid)) = (ctx.array::<3>(off + 3), ctx.be16(off + 6))
+        && off + 8 <= end
+    {
+        layer.length = 8;
+        layer.title = "Logical-Link Control, SNAP".to_owned();
+        layer.push(
+            Field::uint(
+                "llc.oui",
+                "Organization code",
+                off + 3,
+                3,
+                u32::from_be_bytes([0, oui[0], oui[1], oui[2]]),
+            )
+            .with_display(format!("{:02x}:{:02x}:{:02x}", oui[0], oui[1], oui[2])),
+        );
+        if oui == [0, 0, 0] {
+            layer.push(ethertype_field(off + 6, pid));
+            ctx.push(layer);
+            ctx.top("LLC", "");
+            by_ethertype(ctx, pid, off + 8, 0);
+        } else {
+            layer.push(Field::uint("llc.pid", "Protocol ID", off + 6, 2, pid));
+            ctx.push(layer);
+            ctx.top("SNAP", format!("Protocol 0x{pid:04x}"));
+            ctx.data_layer(off + 8, end);
+        }
+        return;
+    }
     ctx.push(layer);
     ctx.top(name, format!("DSAP 0x{dsap:02x}, SSAP 0x{ssap:02x}"));
     ctx.data_layer(off + 3, end);

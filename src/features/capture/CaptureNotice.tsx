@@ -44,6 +44,7 @@ export function CaptureNotice() {
           <li>{t("capture.notice.privateData")}</li>
           <li>{t("capture.notice.memoryOnly")}</li>
           <li>{t("capture.notice.promiscuous")}</li>
+          <li>{t("capture.notice.monitor")}</li>
           <li>{t("capture.notice.noDecryption")}</li>
         </ul>
         <div className="flex items-start gap-2 pt-2">

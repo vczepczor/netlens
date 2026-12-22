@@ -688,5 +688,19 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       (`Host: Host: example.com`)
 - [x] Update `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and the
       yanked `sha2` 0.11.2 to 0.11.3
-- [ ] Step 8 – Wi-Fi monitor mode (mainly Linux): `pcap_set_rfmon`,
-      radiotap + 802.11 dissectors; no decryption, no attack tooling
+- [x] Step 8 – Wi-Fi monitor mode (mainly Linux): optional
+      `pcap_can_set_rfmon` / `pcap_set_rfmon` (missing → unavailable),
+      `monitor` flag per capture interface, `MonitorUnsupported` error,
+      monitor mode noted in the audit log; option in the toolbar only for
+      adapters that report support, with a warning (adapter leaves its
+      network, current channel only, nothing decrypted); CLI `--monitor`;
+      radiotap (aligned fields: TSFT, flags incl. FCS and padding, rate,
+      channel, signal/noise, MCS, VHT) and 802.11 dissectors (frame
+      control, address roles by DS bits, sequence, QoS, HT control;
+      beacons/probes/association/authentication/deauthentication with
+      SSID, rates, channel, country, RSN ciphers and AKMs incl. SAE/OWE,
+      vendor elements; data frames through LLC/SNAP to IP; protected
+      payloads shown as encrypted bytes); `wlan`/`radiotap` filters,
+      `wlan.addr`, Wi-Fi conversations; no decryption, no frame injection
+- [ ] Live monitor-mode capture tried on Linux with a supporting adapter
+      (not possible on the Windows dev machine)

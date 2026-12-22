@@ -110,6 +110,8 @@ const PROTOCOLS: &[&str] = &[
     "llc",
     "vlan",
     "sll",
+    "radiotap",
+    "wlan",
     "null",
     "arp",
     "ip",
@@ -141,6 +143,7 @@ fn expand(field: &str) -> &[&'static str] {
         "ip.addr" => &["ip.src", "ip.dst"],
         "ipv6.addr" => &["ipv6.src", "ipv6.dst"],
         "eth.addr" => &["eth.src", "eth.dst"],
+        "wlan.addr" => &["wlan.ra", "wlan.ta", "wlan.da", "wlan.sa", "wlan.bssid"],
         "tcp.port" => &["tcp.srcport", "tcp.dstport"],
         "udp.port" => &["udp.srcport", "udp.dstport"],
         _ => &[],
@@ -189,7 +192,8 @@ fn exists(name: &str, packet: &PacketView, fields: &[&Field]) -> bool {
         "frame" => true,
         "malformed" => packet.dissection.is_malformed(),
         _ if !name.contains('.') => packet.dissection.has_layer(name),
-        _ => !values(name, packet, fields).is_empty(),
+        // Some layer names have a dot too (`wlan.mgt`, `wlan.ccmp`).
+        _ => packet.dissection.has_layer(name) || !values(name, packet, fields).is_empty(),
     }
 }
 

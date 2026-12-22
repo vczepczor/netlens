@@ -42,6 +42,9 @@ pub enum CaptureOrigin {
         /// Friendly interface name (`Wi-Fi`).
         interface: String,
         promiscuous: bool,
+        /// Wi-Fi monitor mode.
+        #[serde(default)]
+        monitor: bool,
         /// BPF capture filter, if any.
         filter: Option<String>,
     },

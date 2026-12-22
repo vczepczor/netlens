@@ -99,6 +99,22 @@ fn is_english<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
     settings::language(app) == "en"
 }
 
+/// Audit note of a live capture: modes that see other devices' traffic,
+/// and the capture filter.
+fn audit_details(promiscuous: bool, monitor: bool, filter: Option<&str>) -> Option<String> {
+    let mut parts = Vec::new();
+    if promiscuous {
+        parts.push("promiscuous".to_owned());
+    }
+    if monitor {
+        parts.push("monitor mode".to_owned());
+    }
+    if let Some(filter) = filter {
+        parts.push(format!("filter: {filter}"));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
 /// Notice state and the capture kept from earlier.
 #[tauri::command]
 #[specta::specta]
@@ -183,12 +199,7 @@ pub async fn start_capture(
         .map(str::trim)
         .filter(|f| !f.is_empty())
         .map(str::to_owned);
-    let details = match (options.promiscuous, &filter) {
-        (true, Some(f)) => Some(format!("promiscuous; filter: {f}")),
-        (true, None) => Some("promiscuous".to_owned()),
-        (false, Some(f)) => Some(format!("filter: {f}")),
-        (false, None) => None,
-    };
+    let details = audit_details(options.promiscuous, options.monitor, filter.as_deref());
     store
         .audit("capture.live", &interface, details.as_deref())
         .await
@@ -204,6 +215,7 @@ pub async fn start_capture(
             CaptureOrigin::Live {
                 interface,
                 promiscuous: options.promiscuous,
+                monitor: options.monitor,
                 filter,
             },
             options.snaplen,
@@ -403,4 +415,22 @@ pub async fn capture_statistics(
 ) -> Result<CaptureStatistics, ErrorPayload> {
     let current = state.capture.clone();
     blocking(move || current.statistics()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::audit_details;
+
+    #[test]
+    fn audit_notes_name_every_mode() {
+        assert_eq!(audit_details(false, false, None), None);
+        assert_eq!(
+            audit_details(true, true, Some("port 53")).as_deref(),
+            Some("promiscuous; monitor mode; filter: port 53")
+        );
+        assert_eq!(
+            audit_details(false, true, None).as_deref(),
+            Some("monitor mode")
+        );
+    }
 }

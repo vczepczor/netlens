@@ -82,7 +82,9 @@ pub fn capture_status(elevated: bool) -> CaptureStatus {
         Err(OpenError::PermissionDenied(detail)) => {
             CaptureStatus::PermissionDenied { library, detail }
         }
-        Err(OpenError::Failed { detail, .. }) => CaptureStatus::Failed { library, detail },
+        Err(OpenError::Failed { detail, .. } | OpenError::MonitorUnsupported(detail)) => {
+            CaptureStatus::Failed { library, detail }
+        }
     }
 }
 

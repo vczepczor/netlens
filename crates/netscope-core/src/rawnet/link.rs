@@ -74,7 +74,9 @@ impl LinkOpener for PcapOpener {
 fn open_error(err: OpenError) -> RawError {
     match err {
         OpenError::PermissionDenied(detail) => RawError::Unavailable(detail),
-        OpenError::Failed { detail, .. } => RawError::Unavailable(detail),
+        OpenError::Failed { detail, .. } | OpenError::MonitorUnsupported(detail) => {
+            RawError::Unavailable(detail)
+        }
     }
 }
 

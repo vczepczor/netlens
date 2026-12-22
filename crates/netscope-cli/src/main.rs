@@ -189,6 +189,10 @@ enum Command {
         /// Also receive frames addressed to other devices.
         #[arg(long)]
         promiscuous: bool,
+        /// Wi-Fi monitor mode: all 802.11 frames on the adapter's channel.
+        /// The adapter leaves its network while recording.
+        #[arg(long)]
+        monitor: bool,
         /// Bytes kept of each packet (64–262144).
         #[arg(long, default_value_t = 65_535)]
         snaplen: u32,
@@ -634,6 +638,7 @@ async fn main() -> anyhow::Result<()> {
             count,
             filter,
             promiscuous,
+            monitor,
             snaplen,
             write,
             list,
@@ -643,6 +648,7 @@ async fn main() -> anyhow::Result<()> {
                 count,
                 filter,
                 promiscuous,
+                monitor,
                 snaplen,
                 write,
             };
@@ -667,6 +673,7 @@ struct LiveCapture {
     count: usize,
     filter: Option<String>,
     promiscuous: bool,
+    monitor: bool,
     snaplen: u32,
     write: Option<std::path::PathBuf>,
 }
@@ -679,11 +686,13 @@ async fn run_live_capture(
     let interfaces = tokio::task::spawn_blocking(capture::capture_interfaces).await??;
     if list {
         for i in &interfaces {
+            let kind = format!("{:?}", i.kind);
             println!(
-                "{}{:<12} {:<10?} {} {}",
+                "{}{:<12} {:<10} {:<8} {} {}",
                 if i.is_default { "* " } else { "  " },
                 i.label,
-                i.kind,
+                kind,
+                if i.monitor { "monitor" } else { "" },
                 i.ipv4.join(", "),
                 i.device,
             );
@@ -704,16 +713,24 @@ async fn run_live_capture(
     eprintln!(
         "Capture only on networks you own or are allowed to monitor; packets may contain private data."
     );
+    if request.monitor {
+        eprintln!(
+            "Monitor mode: {} leaves its Wi-Fi network while recording. Protected traffic stays encrypted.",
+            chosen.label
+        );
+    }
     eprintln!("Recording on {} – press Ctrl+C to stop.", chosen.label);
     let options = capture::LiveOptions {
         device: chosen.device.clone(),
         snaplen: request.snaplen,
         promiscuous: request.promiscuous,
         filter: request.filter.clone(),
+        monitor: request.monitor,
     };
     let origin = capture::CaptureOrigin::Live {
         interface: chosen.label.clone(),
         promiscuous: request.promiscuous,
+        monitor: request.monitor,
         filter: request.filter.clone(),
     };
     let token = cancel.clone();

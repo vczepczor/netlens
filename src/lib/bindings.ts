@@ -273,6 +273,8 @@ export type CaptureInterface = {
 	kind: InterfaceKind,
 	/**  Interface of the default route – preselected in the UI. */
 	isDefault: boolean,
+	/**  The adapter can do Wi-Fi monitor mode (as its driver reports). */
+	monitor: boolean,
 };
 
 /**  Where the packets came from. */
@@ -281,6 +283,8 @@ export type CaptureOrigin =
 { kind: "live"; 
 /**  Friendly interface name (`Wi-Fi`). */
 interface: string; promiscuous: boolean; 
+/**  Wi-Fi monitor mode. */
+monitor?: boolean; 
 /**  BPF capture filter, if any. */
 filter: string | null } | 
 /**  Read from a pcap / pcapng file. */
@@ -797,6 +801,11 @@ export type LiveOptions = {
 	promiscuous: boolean,
 	/**  BPF capture filter in tcpdump syntax (`port 53`, `host 10.0.0.1`). */
 	filter: string | null,
+	/**
+	 *  Wi-Fi monitor mode: all 802.11 frames on the adapter's channel,
+	 *  with a radiotap header. The adapter leaves its network meanwhile.
+	 */
+	monitor?: boolean,
 };
 
 /**  A text in both UI languages. */

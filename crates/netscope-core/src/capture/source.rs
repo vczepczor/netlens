@@ -77,6 +77,10 @@ pub struct LiveOptions {
     pub promiscuous: bool,
     /// BPF capture filter in tcpdump syntax (`port 53`, `host 10.0.0.1`).
     pub filter: Option<String>,
+    /// Wi-Fi monitor mode: all 802.11 frames on the adapter's channel,
+    /// with a radiotap header. The adapter leaves its network meanwhile.
+    #[serde(default)]
+    pub monitor: bool,
 }
 
 impl LiveOptions {
@@ -121,11 +125,13 @@ pub fn open_live(options: &LiveOptions) -> Result<PcapSource, CaptureError> {
         timeout_ms: LIVE_TIMEOUT_MS,
         promiscuous: options.promiscuous,
         large_buffer: true,
+        monitor: options.monitor,
     };
     let mut handle = api
         .open_with(&options.device, &open)
         .map_err(|err| match err {
             OpenError::PermissionDenied(detail) => CaptureError::PermissionDenied(detail),
+            OpenError::MonitorUnsupported(detail) => CaptureError::MonitorUnsupported(detail),
             OpenError::Failed { detail, .. } => CaptureError::OpenFailed(detail),
         })?;
     if let Some(filter) = options.filter_expression() {
@@ -188,13 +194,24 @@ pub struct CaptureInterface {
     pub kind: InterfaceKind,
     /// Interface of the default route – preselected in the UI.
     pub is_default: bool,
+    /// The adapter can do Wi-Fi monitor mode (as its driver reports).
+    pub monitor: bool,
 }
 
 /// List capture devices. Blocking – call it off the async runtime.
 pub fn capture_interfaces() -> Result<Vec<CaptureInterface>, CaptureError> {
     let api = pcap::load_library().map_err(CaptureError::Unavailable)?;
     let devices = api.devices().map_err(CaptureError::Io)?;
-    Ok(describe_devices(&devices, &list_interfaces()))
+    let mut list = describe_devices(&devices, &list_interfaces());
+    for interface in &mut list {
+        if matches!(
+            interface.kind,
+            InterfaceKind::Adapter | InterfaceKind::Other
+        ) {
+            interface.monitor = api.can_monitor(&interface.device);
+        }
+    }
+    Ok(list)
 }
 
 /// Match pcap devices to OS interfaces (by IPv4 address – device names
@@ -236,6 +253,7 @@ pub(crate) fn describe_devices(
                 ipv4: device.ipv4.iter().map(ToString::to_string).collect(),
                 kind,
                 is_default: os.is_some_and(|i| i.is_default),
+                monitor: false,
             }
         })
         .collect();
@@ -365,6 +383,7 @@ mod tests {
             snaplen: 65_535,
             promiscuous: false,
             filter: Some("  ".into()),
+            monitor: false,
         };
         assert!(ok.validate().is_ok());
         assert_eq!(ok.filter_expression(), None);

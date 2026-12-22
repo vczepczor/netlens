@@ -63,8 +63,17 @@ export function finished(count: number): CaptureEvent {
 }
 
 export const INTERFACES: CaptureInterface[] = [
-  { device: "eth1", label: "Ethernet", description: "", ipv4: [], kind: "adapter", isDefault: false },
-  { device: "wlan0", label: "Wi-Fi", description: "", ipv4: ["192.168.1.20"], kind: "adapter", isDefault: true },
+  { device: "eth1", label: "Ethernet", description: "", ipv4: [], kind: "adapter", isDefault: false, monitor: false },
+  {
+    device: "wlan0",
+    label: "Wi-Fi",
+    description: "",
+    ipv4: ["192.168.1.20"],
+    kind: "adapter",
+    isDefault: true,
+    monitor: false,
+  },
+  { device: "wlan1", label: "USB Wi-Fi", description: "", ipv4: [], kind: "adapter", isDefault: false, monitor: true },
 ];
 
 function field(key: string, label: string, display: string, offset: number, length: number, children: Field[] = []) {
