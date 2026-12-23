@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
+use super::starttls::Endpoint;
 use super::tls::{self, TlsInfo, parse_certificate};
 
 pub const SSL30: u16 = 0x0300;
@@ -416,9 +416,9 @@ fn parse_handshake(handshake: &[u8]) -> Parsed {
 
 /// Send one ClientHello and read the server's answer. `None` = refused,
 /// closed or not TLS.
-async fn exchange(addr: SocketAddr, hello: &[u8], timeout: Duration) -> Option<Flight> {
+async fn exchange(endpoint: Endpoint, hello: &[u8], timeout: Duration) -> Option<Flight> {
     let result = tokio::time::timeout(timeout, async {
-        let mut stream = TcpStream::connect(addr).await.ok()?;
+        let mut stream = endpoint.connect().await?;
         stream.write_all(hello).await.ok()?;
         let mut buf = Vec::new();
         let mut chunk = [0u8; 4096];
@@ -457,7 +457,11 @@ pub struct LegacyReport {
 }
 
 /// Probe TLS 1.0, TLS 1.1 and weak cipher suites (at most 2 + 3 connections).
-pub async fn probe(addr: SocketAddr, server_name: Option<&str>, timeout: Duration) -> LegacyReport {
+pub async fn probe(
+    endpoint: Endpoint,
+    server_name: Option<&str>,
+    timeout: Duration,
+) -> LegacyReport {
     let mut report = LegacyReport::default();
     fn note_version(report: &mut LegacyReport, version: u16) {
         if version < TLS12 {
@@ -470,7 +474,7 @@ pub async fn probe(addr: SocketAddr, server_name: Option<&str>, timeout: Duratio
 
     for version in [TLS10, TLS11] {
         let hello = client_hello(version, &all_suites(), server_name);
-        if let Some(flight) = exchange(addr, &hello, timeout).await
+        if let Some(flight) = exchange(endpoint, &hello, timeout).await
             && let Some(sh) = flight.hello.clone()
         {
             note_version(&mut report, sh.version);
@@ -481,7 +485,7 @@ pub async fn probe(addr: SocketAddr, server_name: Option<&str>, timeout: Duratio
     let mut offered = weak_suites();
     for _ in 0..MAX_WEAK_ROUNDS {
         let hello = client_hello(TLS12, &offered, server_name);
-        let Some(flight) = exchange(addr, &hello, timeout).await else {
+        let Some(flight) = exchange(endpoint, &hello, timeout).await else {
             break;
         };
         let Some(sh) = flight.hello.clone() else {
@@ -549,6 +553,8 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+    use crate::portscan::starttls::StartTlsProtocol;
+    use crate::portscan::starttls::tests::{SMTP, Script, speak};
 
     /// What the mock server sees in a ClientHello.
     fn offered(hello: &[u8]) -> Option<(u16, Vec<u16>)> {
@@ -610,6 +616,15 @@ mod tests {
     /// A fake legacy server: accepts `versions` and picks the first cipher
     /// from `preference` that the client offered.
     async fn legacy_server(versions: &'static [u16], preference: &'static [u16]) -> SocketAddr {
+        legacy_server_behind(None, versions, preference).await
+    }
+
+    /// The same behind a plain-text dialog (greeting, script, last command).
+    async fn legacy_server_behind(
+        plain: Option<(&'static str, Script, &'static str)>,
+        versions: &'static [u16],
+        preference: &'static [u16],
+    ) -> SocketAddr {
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["old.test".to_string()])
             .unwrap()
@@ -622,6 +637,11 @@ mod tests {
             while let Ok((mut s, _)) = listener.accept().await {
                 let der = der.clone();
                 tokio::spawn(async move {
+                    if let Some((greeting, script, then_tls)) = plain
+                        && !speak(&mut s, greeting, script, then_tls).await
+                    {
+                        return;
+                    }
                     let mut buf = vec![0u8; 4096];
                     let Ok(n) = s.read(&mut buf).await else {
                         return;
@@ -708,7 +728,7 @@ mod tests {
         static VERSIONS: [u16; 1] = [TLS10];
         static PREF: [u16; 3] = [0x0005, 0x000a, 0x002f];
         let addr = legacy_server(&VERSIONS, &PREF).await;
-        let report = probe(addr, None, T).await;
+        let report = probe(addr.into(), None, T).await;
         assert_eq!(report.versions, ["TLS 1.0"]);
         assert_eq!(
             report.weak_ciphers,
@@ -724,10 +744,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn finds_legacy_tls_behind_starttls() {
+        static VERSIONS: [u16; 1] = [TLS10];
+        static PREF: [u16; 2] = [0x000a, 0x002f];
+        let plain = ("220 old ESMTP\r\n", SMTP, "STARTTLS");
+        let addr = legacy_server_behind(Some(plain), &VERSIONS, &PREF).await;
+        let endpoint = Endpoint {
+            addr,
+            starttls: Some(StartTlsProtocol::Smtp),
+        };
+        let report = probe(endpoint, None, T).await;
+        assert_eq!(report.versions, ["TLS 1.0"]);
+        assert_eq!(report.weak_ciphers, ["TLS_RSA_WITH_3DES_EDE_CBC_SHA"]);
+        assert!(report.flight.is_some());
+    }
+
+    #[tokio::test]
     async fn modern_server_reports_nothing() {
         // A real rustls server: TLS 1.2+ with strong suites only.
         let addr = super::super::tls::tests::tls_server("HTTP/1.1 200 OK\r\n\r\n").await;
-        let report = probe(addr, None, T).await;
+        let report = probe(addr.into(), None, T).await;
         assert!(report.versions.is_empty(), "{report:?}");
         assert!(report.weak_ciphers.is_empty(), "{report:?}");
         assert!(report.flight.is_none());
@@ -738,7 +774,7 @@ mod tests {
         static VERSIONS: [u16; 3] = [TLS10, TLS11, TLS12];
         static PREF: [u16; 1] = [0xc013];
         let addr = legacy_server(&VERSIONS, &PREF).await;
-        let report = probe(addr, None, T).await;
+        let report = probe(addr.into(), None, T).await;
         assert_eq!(report.versions, ["TLS 1.0", "TLS 1.1"]);
         assert!(report.weak_ciphers.is_empty());
     }
@@ -752,7 +788,7 @@ mod tests {
                 let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
             }
         });
-        let report = probe(addr, None, T).await;
+        let report = probe(addr.into(), None, T).await;
         assert_eq!(report, LegacyReport::default());
     }
 }

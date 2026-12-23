@@ -25,12 +25,12 @@ pub(super) fn parse_confidence(s: &str) -> Confidence {
 /// Static SQL only: sqlx rejects runtime-built strings (injection safety).
 const SCAN_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.udp_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.starttls_json, s.udp_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
      FROM scan_services ss JOIN services s ON s.id = ss.service_id WHERE ss.scan_id = ?";
 
 const HOST_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.udp_json, s.first_seen_ms, s.last_seen_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.starttls_json, s.udp_json, s.first_seen_ms, s.last_seen_ms
      FROM services s JOIN hosts h ON h.id = s.host_id WHERE h.ip = ? ORDER BY s.port";
 
 fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>) -> PortService {
@@ -52,6 +52,7 @@ fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>
         tls: parse_json("tls_json").and_then(|j| serde_json::from_str(&j).ok()),
         smb: parse_json("smb_json").and_then(|j| serde_json::from_str(&j).ok()),
         ssh: parse_json("ssh_json").and_then(|j| serde_json::from_str(&j).ok()),
+        starttls: parse_json("starttls_json").and_then(|j| serde_json::from_str(&j).ok()),
         udp: parse_json("udp_json").and_then(|j| serde_json::from_str(&j).ok()),
         first_seen_ms: Some(row.get::<i64, _>("first_seen_ms") as f64),
         last_seen_ms: Some(row.get::<i64, _>("last_seen_ms") as f64),
@@ -109,21 +110,26 @@ impl Store {
             .ssh
             .as_ref()
             .and_then(|s| serde_json::to_string(s).ok());
+        let starttls_json = service
+            .starttls
+            .as_ref()
+            .and_then(|s| serde_json::to_string(s).ok());
         let udp_json = service
             .udp
             .as_ref()
             .and_then(|u| serde_json::to_string(u).ok());
         let service_id: i64 = sqlx::query_scalar(
             "INSERT INTO services (host_id, port, protocol, name, product, version, confidence, rule,
-                                   banner, http_json, tls_json, smb_json, ssh_json, udp_json,
+                                   banner, http_json, tls_json, smb_json, ssh_json, starttls_json,
+                                   udp_json,
                                    first_seen_ms, last_seen_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(host_id, port, protocol) DO UPDATE SET
                 name = excluded.name, product = excluded.product, version = excluded.version,
                 confidence = excluded.confidence, rule = excluded.rule, banner = excluded.banner,
                 http_json = excluded.http_json, tls_json = excluded.tls_json,
                 smb_json = excluded.smb_json, ssh_json = excluded.ssh_json,
-                udp_json = excluded.udp_json, last_seen_ms = excluded.last_seen_ms
+                starttls_json = excluded.starttls_json, udp_json = excluded.udp_json, last_seen_ms = excluded.last_seen_ms
              RETURNING id",
         )
         .bind(host_id)
@@ -139,6 +145,7 @@ impl Store {
         .bind(tls_json)
         .bind(smb_json)
         .bind(ssh_json)
+        .bind(starttls_json)
         .bind(udp_json)
         .bind(now)
         .bind(now)
@@ -269,6 +276,11 @@ mod tests {
             server: Some("nginx".into()),
             title: None,
         });
+        web.starttls = Some(crate::portscan::StartTlsInfo {
+            protocol: crate::portscan::StartTlsProtocol::Smtp,
+            offered: true,
+            plain_login: None,
+        });
         store.save_service(scan, &web).await.unwrap();
 
         let services = store.scan_services(scan).await.unwrap();
@@ -281,6 +293,7 @@ mod tests {
             services[0].http.as_ref().unwrap().server.as_deref(),
             Some("nginx")
         );
+        assert_eq!(services[0].starttls, web.starttls);
         assert_eq!(services[1].service.version.as_deref(), Some("9.6p1"));
         assert_eq!(services[1].service.confidence, Confidence::High);
         assert!(services[1].first_seen_ms.is_some());

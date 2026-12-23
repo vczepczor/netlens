@@ -7,6 +7,7 @@ use super::probe::{HttpInfo, ProbeResult};
 use super::rules::{Confidence, RULES, ServiceInfo};
 use super::smb::SmbInfo;
 use super::ssh::SshInfo;
+use super::starttls::StartTlsInfo;
 use super::tls::TlsInfo;
 use super::udp::{UdpInfo, UdpResult};
 
@@ -30,6 +31,9 @@ pub struct PortService {
     /// SSH identification and algorithm offer (SSH servers only).
     #[serde(default)]
     pub ssh: Option<SshInfo>,
+    /// What a mail or FTP service offers before encryption.
+    #[serde(default)]
+    pub starttls: Option<StartTlsInfo>,
     /// What the service answered to NetScope's question (UDP only).
     #[serde(default)]
     pub udp: Option<UdpInfo>,
@@ -58,6 +62,7 @@ impl PortService {
             tls: None,
             smb: None,
             ssh: None,
+            starttls: None,
             udp: None,
             first_seen_ms: None,
             last_seen_ms: None,
@@ -98,5 +103,6 @@ impl PortService {
         self.tls = probe.tls;
         self.smb = probe.smb;
         self.ssh = probe.ssh;
+        self.starttls = probe.starttls;
     }
 }

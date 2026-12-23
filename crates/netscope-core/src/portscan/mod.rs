@@ -11,6 +11,7 @@ pub mod rules;
 pub mod run;
 pub mod smb;
 pub mod ssh;
+pub mod starttls;
 pub mod syn;
 pub mod tls;
 pub mod tls_legacy;
@@ -27,5 +28,6 @@ pub use run::{
 };
 pub use smb::SmbInfo;
 pub use ssh::{KexInit, SshIdent, SshInfo};
+pub use starttls::{StartTlsInfo, StartTlsProtocol};
 pub use syn::ScanTechnique;
 pub use tls::{CertificateInfo, TlsInfo, TrustProblem};

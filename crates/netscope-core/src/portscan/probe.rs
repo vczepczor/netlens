@@ -8,6 +8,9 @@
 //! 5. on the SMB port: one SMB1 `NEGOTIATE` (is SMBv1 still enabled?),
 //! 6. on SSH: identification + the server's algorithm offer (KEXINIT).
 //!
+//! Mail and FTP services are asked for STARTTLS after their banner (see
+//! `starttls`); if they offer it, steps 3 and 4 run behind it.
+//!
 //! Raw printing ports (9100, 515) only get step 1 – anything sent there
 //! would be printed.
 
@@ -22,6 +25,7 @@ use tokio::net::TcpStream;
 use super::rules::{Confidence, RULES, RuleSource, Rules, ServiceInfo};
 use super::smb::{self, SmbInfo};
 use super::ssh::{self, SshInfo};
+use super::starttls::{self, Endpoint, StartTlsInfo, StartTlsProtocol};
 use super::tls::{self, TlsInfo};
 use super::tls_legacy;
 
@@ -49,6 +53,7 @@ pub struct ProbeResult {
     pub tls: Option<TlsInfo>,
     pub smb: Option<SmbInfo>,
     pub ssh: Option<SshInfo>,
+    pub starttls: Option<StartTlsInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -56,7 +61,7 @@ pub struct ProbeConfig {
     pub connect_timeout: Duration,
     /// How long to wait for a banner / response.
     pub read_timeout: Duration,
-    /// Allow the TLS handshake step.
+    /// Allow the TLS handshake step (and asking for STARTTLS).
     pub tls: bool,
     /// Hostname for TLS SNI / certificate name check, if known.
     pub server_name: Option<String>,
@@ -267,6 +272,9 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     let mut http: Option<HttpInfo> = None;
     let mut tls_info: Option<TlsInfo> = None;
     let mut tls_hint = false;
+    let mut starttls: Option<StartTlsInfo> = None;
+    // A STARTTLS dialog takes a few round trips more than a plain connect.
+    let dialog_timeout = config.connect_timeout + config.read_timeout;
 
     // 1. Listen; 2. plain HTTP on the same connection if it stayed silent.
     if let Ok(Ok(mut stream)) =
@@ -274,6 +282,17 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     {
         let first = read_some(&mut stream, config.read_timeout).await;
         if !first.is_empty() {
+            let name = identify(rules, port, Some(&first), None, None).name;
+            if config.tls
+                && !rules.is_no_probe(port)
+                && let Some(protocol) = StartTlsProtocol::detect(name.as_deref(), &first)
+            {
+                let ask = starttls::ask(stream, first.clone(), protocol);
+                starttls = tokio::time::timeout(dialog_timeout, ask)
+                    .await
+                    .ok()
+                    .flatten();
+            }
             banner = Some(first);
         } else if !rules.is_no_probe(port)
             && !rules.is_silent_known(port)
@@ -294,20 +313,31 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     }
 
     // 3. TLS.
-    let try_tls = config.tls
+    let endpoint = Endpoint {
+        addr,
+        starttls: starttls.as_ref().filter(|s| s.offered).map(|s| s.protocol),
+    };
+    let direct_tls = config.tls
         && banner.is_none()
         && http.is_none()
         && !rules.is_no_probe(port)
         && (rules.is_tls_port(port) || tls_hint);
+    let try_tls = direct_tls || endpoint.starttls.is_some();
+    let handshake_timeout = if direct_tls {
+        config.connect_timeout
+    } else {
+        dialog_timeout
+    };
     if try_tls
         && let Some((info, mut stream)) =
-            tls::handshake(addr, config.server_name.as_deref(), config.connect_timeout).await
+            tls::handshake(endpoint, config.server_name.as_deref(), handshake_timeout).await
     {
         // An HTTPS check is useful on web-like TLS ports; skip for e.g. IMAPS.
         let name_hint = rules.hint(port).unwrap_or("");
-        if name_hint.contains("http")
-            || name_hint.is_empty()
-            || matches!(port, 443 | 4443 | 5001 | 7443 | 8443 | 9443)
+        if direct_tls
+            && (name_hint.contains("http")
+                || name_hint.is_empty()
+                || matches!(port, 443 | 4443 | 5001 | 7443 | 8443 | 9443))
         {
             let response = http_get(&mut stream, addr.ip(), config.read_timeout).await;
             http = parse_http(&response);
@@ -320,9 +350,8 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
 
     // 4. Legacy TLS – also finds servers that rustls cannot talk to at all.
     if try_tls && config.legacy_tls {
-        let timeout = config.connect_timeout + config.read_timeout;
         let name = config.server_name.as_deref();
-        let report = tls_legacy::probe(addr, name, timeout).await;
+        let report = tls_legacy::probe(endpoint, name, dialog_timeout).await;
         match tls_info.as_mut() {
             Some(info) => {
                 info.legacy_versions = report.versions;
@@ -362,6 +391,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         tls: tls_info,
         smb,
         ssh,
+        starttls,
     }
 }
 
@@ -477,6 +507,47 @@ mod tests {
         assert!(tls.certificate.unwrap().self_signed);
         assert_eq!(r.service.name.as_deref(), Some("https"));
         assert_eq!(r.service.product.as_deref(), Some("Caddy"));
+    }
+
+    #[tokio::test]
+    async fn inspects_the_certificate_behind_starttls() {
+        use crate::portscan::starttls::tests as mock;
+        let cases = [
+            ("220 mail ESMTP Postfix\r\n", mock::SMTP, "STARTTLS", "smtp"),
+            ("* OK Dovecot ready.\r\n", mock::IMAP, "a1 STARTTLS", "imap"),
+            ("+OK Dovecot ready.\r\n", mock::POP3, "STLS", "pop3"),
+            ("220 (vsFTPd 3.0.5)\r\n", mock::FTP, "AUTH TLS", "ftp"),
+        ];
+        for (greeting, script, last, name) in cases {
+            let addr = tls::tests::starttls_server(Some((greeting, script, last)), "").await;
+            let r = probe(addr, &fast()).await;
+            assert_eq!(r.service.name.as_deref(), Some(name));
+            assert_eq!(r.banner.as_deref(), Some(greeting.trim()));
+            assert!(r.starttls.expect(name).offered);
+            let tls = r.tls.expect(name);
+            assert!(tls.version.starts_with("TLS 1."));
+            assert!(tls.certificate.expect(name).self_signed);
+            assert!(tls.legacy_versions.is_empty() && tls.weak_ciphers.is_empty());
+            assert!(r.http.is_none(), "no web request inside a {name} session");
+        }
+    }
+
+    #[tokio::test]
+    async fn service_without_starttls_has_no_tls() {
+        let (addr, _) = server(b"220 mail ESMTP Postfix\r\n", b"250 AUTH LOGIN\r\n").await;
+        let r = probe(addr, &fast()).await;
+        assert!(r.tls.is_none());
+        let info = r.starttls.unwrap();
+        assert!(!info.offered);
+        assert_eq!(info.plain_login, Some(false), "first line is the greeting");
+
+        let no_tls = ProbeConfig {
+            tls: false,
+            ..fast()
+        };
+        let (addr, received) = server(b"220 mail ESMTP Postfix\r\n", b"").await;
+        assert!(probe(addr, &no_tls).await.starttls.is_none());
+        assert_eq!(received.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]

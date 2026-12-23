@@ -5,7 +5,6 @@
 //! the *real* trust decision of the operating system's certificate store is
 //! recorded (`TlsInfo::trust`). Only an optional `GET /` is sent afterwards.
 
-use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -20,6 +19,8 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
 use x509_parser::public_key::PublicKey;
+
+use super::starttls::Endpoint;
 
 /// Why the OS does not trust the certificate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -285,10 +286,11 @@ pub fn parse_certificate(der: &[u8]) -> Option<CertificateInfo> {
     })
 }
 
-/// Connect to `addr` and complete a TLS handshake. `server_name` is used for
-/// SNI and name checks; without it the IP address is used.
+/// Connect to `endpoint` (with STARTTLS where needed) and complete a TLS
+/// handshake. `server_name` is used for SNI and name checks; without it the
+/// IP address is used.
 pub async fn handshake(
-    addr: SocketAddr,
+    endpoint: Endpoint,
     server_name: Option<&str>,
     timeout: Duration,
 ) -> Option<(TlsInfo, TlsStream<TcpStream>)> {
@@ -307,11 +309,11 @@ pub async fn handshake(
 
     let name = match server_name.and_then(|n| ServerName::try_from(n.to_owned()).ok()) {
         Some(name) => name,
-        None => ServerName::IpAddress(addr.ip().into()),
+        None => ServerName::IpAddress(endpoint.addr.ip().into()),
     };
     let connector = TlsConnector::from(Arc::new(config));
     let stream = tokio::time::timeout(timeout, async {
-        let tcp = TcpStream::connect(addr).await.ok()?;
+        let tcp = endpoint.connect().await?;
         connector.connect(name, tcp).await.ok()
     })
     .await
@@ -349,6 +351,8 @@ pub async fn handshake(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::net::SocketAddr;
+
     use rcgen::{CertificateParams, KeyPair};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
@@ -357,10 +361,19 @@ pub(crate) mod tests {
     use tokio_rustls::rustls::pki_types::PrivateKeyDer;
 
     use super::*;
+    use crate::portscan::starttls::tests::{Script, speak};
 
     /// Local TLS server with a fresh self-signed certificate for
     /// `netscope.test`; answers every request with a small HTTP response.
     pub(crate) async fn tls_server(http_response: &'static str) -> SocketAddr {
+        starttls_server(None, http_response).await
+    }
+
+    /// The same behind a plain-text dialog (greeting, script, last command).
+    pub(crate) async fn starttls_server(
+        plain: Option<(&'static str, Script, &'static str)>,
+        response: &'static str,
+    ) -> SocketAddr {
         let key = KeyPair::generate().unwrap();
         let mut params = CertificateParams::new(vec!["netscope.test".to_string()]).unwrap();
         params
@@ -381,13 +394,18 @@ pub(crate) mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            while let Ok((tcp, _)) = listener.accept().await {
+            while let Ok((mut tcp, _)) = listener.accept().await {
                 let acceptor = acceptor.clone();
                 tokio::spawn(async move {
+                    if let Some((greeting, script, then_tls)) = plain
+                        && !speak(&mut tcp, greeting, script, then_tls).await
+                    {
+                        return;
+                    }
                     if let Ok(mut tls) = acceptor.accept(tcp).await {
                         let mut buf = [0u8; 1024];
                         let _ = tls.read(&mut buf).await;
-                        let _ = tls.write_all(http_response.as_bytes()).await;
+                        let _ = tls.write_all(response.as_bytes()).await;
                         let _ = tls.shutdown().await;
                     }
                 });
@@ -399,7 +417,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn inspects_a_self_signed_certificate() {
         let addr = tls_server("HTTP/1.1 200 OK\r\n\r\n").await;
-        let (info, _stream) = handshake(addr, Some("netscope.test"), Duration::from_secs(5))
+        let (info, _stream) = handshake(addr.into(), Some("netscope.test"), Duration::from_secs(5))
             .await
             .unwrap();
         assert!(info.version.starts_with("TLS 1."));
@@ -427,7 +445,7 @@ pub(crate) mod tests {
             }
         });
         assert!(
-            handshake(addr, None, Duration::from_secs(2))
+            handshake(addr.into(), None, Duration::from_secs(2))
                 .await
                 .is_none()
         );
