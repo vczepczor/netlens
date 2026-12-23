@@ -4,7 +4,7 @@ use netscope_core::security::cve::{CveRecord, VulnDataStatus};
 use netscope_core::security::{
     self, Finding, FindingStatus, SECURITY_RULES, SecurityRule, SecuritySummary, VulnRefreshEvent,
 };
-use netscope_core::store::Store;
+use netscope_core::store::{InvasiveChecks, Store};
 use netscope_core::{CoreError, ErrorPayload};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
@@ -110,4 +110,26 @@ pub async fn start_vulnerability_refresh(
         drop(op);
     });
     Ok(id)
+}
+
+/// Which opt-in invasive checks are switched on.
+#[tauri::command]
+#[specta::specta]
+pub async fn invasive_checks(store: State<'_, Store>) -> Result<InvasiveChecks, ErrorPayload> {
+    Ok(store.invasive_checks().await.map_err(CoreError::from)?)
+}
+
+/// Switch invasive checks on or off; every change is written to the audit
+/// log. Scans read the stored value themselves.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_invasive_checks(
+    store: State<'_, Store>,
+    checks: InvasiveChecks,
+) -> Result<InvasiveChecks, ErrorPayload> {
+    store
+        .set_invasive_checks(checks)
+        .await
+        .map_err(CoreError::from)?;
+    Ok(store.invasive_checks().await.map_err(CoreError::from)?)
 }

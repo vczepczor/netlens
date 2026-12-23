@@ -16,7 +16,7 @@ use super::os_guess::{self, OsGuess};
 use super::ports::PortProfile;
 use super::probe::{self, ProbeConfig};
 use super::syn::{self, ScanTechnique, SynKey, SynOptions, SynPlan};
-use super::udp::{self, UdpOptions};
+use super::udp::{self, UdpInfo, UdpOptions};
 use crate::diag::duration_ms;
 use crate::history::ScanCoverageRecord;
 use crate::portscan::ports::format_port_ranges;
@@ -32,6 +32,10 @@ pub const PORT_SCAN_KIND: &str = "ports";
 
 /// Open ports identified in parallel.
 const IDENTIFY_CONCURRENCY: usize = 16;
+/// Finding of the opt-in SNMP check; stays open while the check is off.
+const SNMP_PUBLIC_RULE_ID: &str = "snmp-default-community";
+/// Addresses named in one audit entry at most.
+const MAX_AUDITED_HOSTS: usize = 50;
 /// Extra UDP attempts after a timeout (datagrams get lost).
 const UDP_RETRIES: u32 = 1;
 
@@ -301,8 +305,20 @@ pub async fn scan_ports_with(
         });
     }
 
-    match run_phases(&hosts, &ports, options, syn_run, cancel, &mut emit).await {
-        Ok((services, os_guesses, cancelled)) => {
+    let phases = match run_phases(&hosts, &ports, options, syn_run, cancel, &mut emit).await {
+        Ok((mut services, os_guesses, cancelled)) => {
+            let target = target.to_string();
+            snmp_public_check(store, &target, options, &mut services, cancel, &mut emit)
+                .await
+                .map(|checked| {
+                    let cancelled = cancelled || cancel.is_cancelled();
+                    (services, os_guesses, checked, cancelled)
+                })
+        }
+        Err(err) => Err(err),
+    };
+    match phases {
+        Ok((services, os_guesses, snmp_public_checked, cancelled)) => {
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Saving,
                 done: 0,
@@ -345,6 +361,9 @@ pub async fn scan_ports_with(
             let mut keep_rules = crate::upnp_igd::assess::RULE_IDS.to_vec();
             if !cve_complete {
                 keep_rules.push(cve::CVE_RULE_ID);
+            }
+            if !snmp_public_checked {
+                keep_rules.push(SNMP_PUBLIC_RULE_ID);
             }
             let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
                 hosts: Some(&host_list),
@@ -540,6 +559,72 @@ async fn udp_phase(
     })
     .await?;
     Ok(cancelled)
+}
+
+/// Opt-in invasive check: try the default community `public` on devices
+/// whose SNMP service already answered. The user's setting is read here,
+/// from the database, so no caller can request the check for one scan. The
+/// use is audited before anything is sent. Returns `false` when the check is
+/// off or did not finish.
+async fn snmp_public_check(
+    store: &Store,
+    target: &str,
+    options: &PortScanOptions,
+    services: &mut [PortService],
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<bool, CoreError> {
+    if !options.udp || cancel.is_cancelled() || !store.invasive_checks().await?.snmp_public {
+        return Ok(false);
+    }
+    let agents: Vec<(usize, SocketAddr)> = services
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.protocol == "udp" && s.service.name.as_deref() == Some("snmp"))
+        .filter_map(|(i, s)| Some((i, SocketAddr::new(s.ip.parse().ok()?, s.port))))
+        .collect();
+    if agents.is_empty() {
+        return Ok(true);
+    }
+    let mut asked: Vec<String> = agents
+        .iter()
+        .take(MAX_AUDITED_HOSTS)
+        .map(|(_, addr)| addr.ip().to_string())
+        .collect();
+    if agents.len() > MAX_AUDITED_HOSTS {
+        asked.push(format!("+{} more", agents.len() - MAX_AUDITED_HOSTS));
+    }
+    store
+        .audit(
+            "invasive_check.snmp_public",
+            target,
+            Some(&asked.join(", ")),
+        )
+        .await?;
+
+    let timeout = Duration::from_millis(u64::from(options.timeout_ms));
+    let cancelled = connect::paced_scan(
+        agents,
+        options.concurrency,
+        options.rate_per_second,
+        cancel,
+        move |(index, addr)| async move { (index, udp::snmp_public(addr, timeout).await) },
+        |(index, answer): (usize, Option<UdpInfo>), _done| {
+            let Some(service) = services.get_mut(index) else {
+                return;
+            };
+            let info = service.udp.get_or_insert_default();
+            info.snmp_public = Some(answer.is_some());
+            if let Some(answer) = answer {
+                info.facts.extend(answer.facts);
+            }
+            emit(PortScanEvent::Port {
+                service: Box::new(service.clone()),
+            });
+        },
+    )
+    .await?;
+    Ok(!cancelled)
 }
 
 /// By address, then port, TCP before UDP.
@@ -858,6 +943,139 @@ mod tests {
                 .iter()
                 .all(|s| s.protocol == "udp" || s.port == 1)
         );
+    }
+
+    /// SNMP agent on 127.0.0.1 that counts requests; answers if `accepts`.
+    async fn snmp_agent(accepts: bool) -> (u16, std::sync::Arc<std::sync::atomic::AtomicU32>) {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = socket.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = seen.clone();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 512];
+            while let Ok((len, peer)) = socket.recv_from(&mut buf).await {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if accepts {
+                    let answer = udp::probe_tests::public_answer(&buf[..len]);
+                    let _ = socket.send_to(&answer, peer).await;
+                }
+            }
+        });
+        (port, seen)
+    }
+
+    /// Run the check against one SNMP service; (ran, service, requests seen).
+    async fn check_public(
+        store: &Store,
+        options: &PortScanOptions,
+        accepts: bool,
+    ) -> (bool, PortService, u32) {
+        let (port, seen) = snmp_agent(accepts).await;
+        let mut service = PortService::open("127.0.0.1", port, 1.0);
+        service.protocol = "udp".into();
+        service.service.name = Some("snmp".into());
+        service.udp = Some(UdpInfo::default());
+        // Same port over TCP: must not be asked.
+        let mut services = vec![PortService::open("127.0.0.1", port, 1.0), service];
+        let ran = snmp_public_check(
+            store,
+            "127.0.0.1",
+            options,
+            &mut services,
+            &CancellationToken::new(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+        // Late datagrams would still be counted.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let requests = seen.load(std::sync::atomic::Ordering::SeqCst);
+        (ran, services.remove(1), requests)
+    }
+
+    fn udp_options() -> PortScanOptions {
+        PortScanOptions {
+            udp: true,
+            timeout_ms: 300,
+            ..options(String::from("1"))
+        }
+    }
+
+    #[tokio::test]
+    async fn snmp_public_is_never_sent_unless_switched_on() {
+        let store = Store::in_memory().await.unwrap();
+        let (ran, service, requests) = check_public(&store, &udp_options(), true).await;
+        assert!(!ran);
+        assert_eq!(requests, 0);
+        assert_eq!(service.udp.unwrap().snmp_public, None);
+        assert!(store.audit_entries(10).await.unwrap().is_empty());
+
+        // Switched on, but the scan does not include UDP.
+        let on = crate::store::InvasiveChecks { snmp_public: true };
+        store.set_invasive_checks(on).await.unwrap();
+        let tcp_only = PortScanOptions {
+            udp: false,
+            ..udp_options()
+        };
+        let (ran, _, requests) = check_public(&store, &tcp_only, true).await;
+        assert!(!ran);
+        assert_eq!(requests, 0);
+    }
+
+    #[tokio::test]
+    async fn snmp_public_sends_one_audited_request() {
+        let store = Store::in_memory().await.unwrap();
+        let on = crate::store::InvasiveChecks { snmp_public: true };
+        store.set_invasive_checks(on).await.unwrap();
+
+        let (ran, service, requests) = check_public(&store, &udp_options(), true).await;
+        assert!(ran);
+        assert_eq!(requests, 1);
+        let info = service.udp.unwrap();
+        assert_eq!(info.snmp_public, Some(true));
+        assert_eq!(info.facts[0].value, "Test switch");
+        let audit = &store.audit_entries(1).await.unwrap()[0];
+        assert_eq!(audit.action, "invasive_check.snmp_public");
+        assert_eq!(audit.details.as_deref(), Some("127.0.0.1"));
+
+        // No answer: one request all the same, never a second try.
+        let (ran, service, requests) = check_public(&store, &udp_options(), false).await;
+        assert!(ran);
+        assert_eq!(requests, 1);
+        assert_eq!(service.udp.unwrap().snmp_public, Some(false));
+    }
+
+    #[tokio::test]
+    async fn snmp_public_finding_survives_scans_without_the_check() {
+        let store = Store::in_memory().await.unwrap();
+        for enabled in [false, true] {
+            store
+                .set_invasive_checks(crate::store::InvasiveChecks {
+                    snmp_public: enabled,
+                })
+                .await
+                .unwrap();
+            let summary = scan_ports(
+                "127.0.0.1",
+                &udp_options(),
+                false,
+                &store,
+                None,
+                &CancellationToken::new(),
+                |_| {},
+            )
+            .await
+            .unwrap();
+            let (_, coverage) = store.scan_meta(summary.scan_id).await.unwrap();
+            let coverage: ScanCoverageRecord = serde_json::from_str(&coverage.unwrap()).unwrap();
+            let kept = coverage.keep_rules.iter().any(|r| r == SNMP_PUBLIC_RULE_ID);
+            assert_eq!(kept, !enabled);
+            assert!(
+                crate::security::SECURITY_RULES
+                    .get(SNMP_PUBLIC_RULE_ID)
+                    .is_some()
+            );
+        }
     }
 
     #[test]

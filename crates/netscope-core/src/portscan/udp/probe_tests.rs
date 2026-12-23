@@ -469,3 +469,54 @@ fn every_fact_key_is_listed() {
         assert!(found.contains(key), "{key} is listed but never produced");
     }
 }
+
+#[test]
+fn no_regular_probe_sends_a_community() {
+    for probe in super::PROBES {
+        for exchange in probe.exchanges {
+            let request = (exchange.build)(7);
+            assert!(
+                !request.windows(6).any(|w| w == b"public"),
+                "{} must not try a password",
+                probe.service
+            );
+        }
+    }
+}
+
+#[test]
+fn snmp_public_accepts_only_a_served_request() {
+    use super::snmp::{parse_public, public_request};
+
+    let request = public_request(0x1234);
+    let descr = snmp_answers::encode_tlv(0x04, b"Linux nas 5.10\r\n armv7l");
+    let parse = |answer: &[u8], id| {
+        let mut reply = super::UdpReply::default();
+        parse_public(answer, id, &mut reply).then_some(reply)
+    };
+
+    let ok = snmp_answers::get_response(&request, 0, descr.clone());
+    let reply = parse(&ok, 0x1234).unwrap();
+    assert_eq!(reply.info.snmp_public, Some(true));
+    assert_eq!(fact(&reply, "snmp.sysDescr"), Some("Linux nas 5.10 armv7l"));
+    assert!(parse(&ok, 0x1235).is_none(), "another request's answer");
+
+    // noSuchObject: nothing to show, but the community was accepted.
+    let empty = snmp_answers::get_response(&request, 0, vec![0x80, 0]);
+    let reply = parse(&empty, 0x1234).unwrap();
+    assert_eq!(reply.info.snmp_public, Some(true));
+    assert!(reply.info.facts.is_empty());
+
+    // authorizationError (16) is a refusal; the echoed request no answer.
+    let refused = snmp_answers::get_response(&request, 16, descr);
+    assert!(parse(&refused, 0x1234).is_none());
+    assert!(parse(&request, 0x1234).is_none());
+    for cut in 0..ok.len() {
+        assert!(parse(&ok[..cut], 0x1234).is_none(), "cut at {cut}");
+    }
+}
+
+/// An agent that accepts `public`, for the scan tests.
+pub(crate) fn public_answer(request: &[u8]) -> Vec<u8> {
+    snmp_answers::get_response(request, 0, snmp_answers::encode_tlv(0x04, b"Test switch"))
+}

@@ -6,7 +6,7 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
 
 > **Status:** first release in preparation – diagnostics, device discovery,
 > port scanning, security checks, history, reports, extended mode, network map,
-> Wi-Fi analysis and packet capture work (milestones M0–M9; Wi-Fi monitor mode
+> Wi-Fi analysis and packet capture work (milestones M0–M10; Wi-Fi monitor mode
 > is implemented but not yet tried on real hardware). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
@@ -14,7 +14,8 @@ Built with [Tauri 2](https://tauri.app), Rust and React.
 - **Device discovery** – ping sweep, ARP cache, mDNS, SSDP/UPnP, NetBIOS, MAC vendor lookup;
   raw ARP sweep in extended mode.
 - **Ports & services** – TCP connect scan (SYN scan in extended mode), banner grabbing,
-  service/version detection, TLS certificate info, coarse OS guess.
+  service/version detection, TLS certificate info, coarse OS guess. Optionally 12 known
+  UDP services (DNS, NTP, SNMP, SSDP, …), see [UDP services](#udp-services).
 - **Network map** – logical map of the local network coloured by risk.
 - **Router UPnP check** – lists the ports programs on your network opened on the router by
   themselves (UPnP IGD) and flags risky ones (read-only: never adds or removes a mapping).
@@ -66,6 +67,11 @@ NetScope is a defensive tool. It **never** runs exploits, brute-forces or guesse
 passwords, or performs denial of service. All checks are passive or non-intrusive
 (connect, read a banner or certificate, compare versions against a database).
 
+There is one exception, **off by default**: *Settings → Invasive checks* can try the
+default SNMP password `public`. It sends a single read-only request to each device that
+answered SNMP and tries no other password. Switching it on or off and every use are
+written to the audit log.
+
 **Only scan networks and devices you own or are explicitly authorized to scan.**
 By default the scanner is limited to local private ranges; public targets require
 an explicit confirmation that is written to an audit log.
@@ -114,6 +120,7 @@ cargo run -p netscope-cli -- upnp                      # router port mappings (r
 cargo run -p netscope-cli -- ports 192.168.1.1                       # common ports
 cargo run -p netscope-cli -- ports 192.168.1.0/24 --profile extended --db netscope.db
 cargo run -p netscope-cli -- ports 192.168.1.1 --ports 22,80,8000-8100
+cargo run -p netscope-cli -- ports 192.168.1.1 --udp                 # also known UDP services
 cargo run -p netscope-cli -- capture --list                          # needs extended mode
 cargo run -p netscope-cli -- capture -f "port 53" -c 20 -w dns.pcapng
 cargo run -p netscope-cli -- read dns.pcapng -Y "dns"                # works without it
@@ -208,6 +215,17 @@ Npcap on Windows supports it only for a few adapters.
 sudo netscope capture --list                     # "monitor" marks supporting adapters
 sudo netscope capture -i wlan1 --monitor -c 200 -w wifi.pcapng
 ```
+
+## UDP services
+
+UDP has no connections, so NetScope asks each service a small question in its own
+protocol and lists it only when a valid answer comes back. Silence can mean a closed
+port, a firewall or a lost packet, so it is **never** reported as open.
+
+- Asked: DNS, NTP, NetBIOS, SNMP (v3 discovery, no password), QUIC, SSDP/UPnP, STUN, SIP,
+  NAT-PMP, mDNS, CoAP and memcached. Other UDP ports are not scanned.
+- Works without administrator rights; off by default (tick *UDP services* in the scan form).
+- Devices that speak only SNMP v1/v2c do not answer the discovery and are not listed.
 
 ## Vulnerability data
 

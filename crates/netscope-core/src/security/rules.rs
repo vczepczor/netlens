@@ -62,6 +62,9 @@ enum RawCondition {
     Protocol(String),
     /// A DNS server resolved an outside name (`true`) / did not.
     DnsRecursion(bool),
+    /// The default SNMP community `public` was accepted (`true`) / tried and
+    /// refused. Never matches unless the opt-in check ran.
+    SnmpPublic(bool),
     /// The host address is public (`true`) / private or link-local.
     PublicAddress(bool),
     /// Service name is one of these (case-insensitive).
@@ -125,6 +128,7 @@ enum Condition {
     Port(Vec<u16>),
     Protocol(String),
     DnsRecursion(bool),
+    SnmpPublic(bool),
     PublicAddress(bool),
     Service(Vec<String>),
     Product(Vec<String>),
@@ -170,6 +174,7 @@ impl Condition {
                 Condition::Protocol(p)
             }
             RawCondition::DnsRecursion(b) => Condition::DnsRecursion(b),
+            RawCondition::SnmpPublic(b) => Condition::SnmpPublic(b),
             RawCondition::PublicAddress(b) => Condition::PublicAddress(b),
             RawCondition::Service(s) => Condition::Service(lower(s)),
             RawCondition::Product(p) => Condition::Product(lower(p)),
@@ -227,6 +232,12 @@ impl Condition {
                         EvidenceKey::DnsRecursion,
                         if recursion { "yes" } else { "no" },
                     )])
+                })
+            }
+            Condition::SnmpPublic(want) => {
+                let accepted = svc.udp.as_ref()?.snmp_public?;
+                (accepted == *want).then(|| {
+                    Match::facts(vec![Evidence::new(EvidenceKey::SnmpCommunity, "public")])
                 })
             }
             Condition::PublicAddress(want) => {
@@ -755,6 +766,19 @@ mod tests {
         let mut refusing = local;
         refusing.udp.as_mut().unwrap().dns_recursion = Some(false);
         assert!(shipped(&[refusing]).is_empty());
+    }
+
+    #[test]
+    fn default_snmp_community_is_a_finding_only_when_accepted() {
+        let mut snmp = udp("192.168.1.2", 161, "snmp");
+        assert_eq!(shipped(&[snmp.clone()]), ["snmp-reachable"], "not tried");
+        snmp.udp.as_mut().unwrap().snmp_public = Some(false);
+        assert_eq!(shipped(&[snmp.clone()]), ["snmp-reachable"], "refused");
+        snmp.udp.as_mut().unwrap().snmp_public = Some(true);
+        let findings = evaluate(&[snmp], &ctx());
+        assert_eq!(ids(&findings), ["snmp-default-community", "snmp-reachable"]);
+        assert_eq!(findings[0].severity, Severity::High);
+        assert_eq!(findings[0].confidence, Confidence::High);
     }
 
     #[test]

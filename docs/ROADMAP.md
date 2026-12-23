@@ -93,7 +93,7 @@ Known limitations / follow-ups:
 
 - [x] Legacy TLS 1.0/1.1 detection (own ClientHello probe) – done in M4
 - [ ] STARTTLS (SMTP/IMAP) certificates are not inspected yet
-- [ ] UDP services (DNS, SNMP, …) are not scanned
+- [x] UDP services (DNS, SNMP, …) – done in M10
 
 ## M4 – Security ✅ (2026-11-28)
 
@@ -130,9 +130,10 @@ Known limitations / follow-ups:
 
 Known limitations / follow-ups:
 
-- [ ] Open DNS resolver and SNMP checks need UDP scanning
+- [x] Open DNS resolver and SNMP checks – done in M10
 - [ ] STARTTLS (SMTP/IMAP) certificates and legacy TLS are not checked
-- [ ] Opt-in, clearly marked invasive checks (anonymous FTP, SNMP `public`)
+- [x] Opt-in, clearly marked invasive check for SNMP `public` – done in M10
+- [ ] Opt-in check for anonymous FTP
 - [ ] CVE matching is approximate for forks/backports (e.g. OpenSSH for
       Windows is matched as OpenBSD OpenSSH; distro backports) – findings stay
       at most medium confidence; fake SSH banners are now detected (see the
@@ -704,3 +705,31 @@ Own Rust code from public specifications (RFCs, pcapng spec); no Wireshark
       `wlan.addr`, Wi-Fi conversations; no decryption, no frame injection
 - [ ] Live monitor-mode capture tried on Linux with a supporting adapter
       (not possible on the Windows dev machine)
+
+## M10 – UDP services
+
+- [x] Step 1 – UDP scan engine (`portscan/udp/`): plain sockets, no admin
+      rights; a port is open only when the service's own protocol answers with
+      the right transaction id, ICMP unreachable means closed, silence is
+      never reported; rate limit, one retry and cancellation shared with the
+      TCP scan
+- [x] Step 2 – own probes for 12 services (DNS, NTP, NetBIOS, SNMPv3
+      discovery, QUIC, SSDP, STUN, SIP, NAT-PMP, mDNS, CoAP, memcached), no
+      amplification queries; versions of dnsmasq, Unbound, BIND, PowerDNS
+      Recursor, Knot Resolver, ntpd, NTPsec and memcached matched with CVEs
+- [x] Step 3 – `udp` scan option (off by default), rules for UDP services
+      (open DNS resolver, SNMP, NAT-PMP, NTP control queries, NetBIOS, SIP),
+      `port` conditions match TCP only, history and finding resolution keep
+      TCP and UDP coverage apart; CLI `ports --udp`
+- [x] Step 4 – scan form, UDP details of a service, scheduled scans, reports
+- [x] Step 5 – opt-in invasive check for the default SNMP community `public`:
+      off by default, switched on in Settings through one backend command
+      (stored in the database, not in settings.json), one read-only SNMPv2c
+      request per device that answered SNMP, no other community; switching and
+      every use in the audit log; finding `snmp-default-community` (high)
+
+Known limitations / follow-ups:
+
+- [ ] Devices that speak only SNMPv1/v2c do not answer the SNMPv3 discovery,
+      so they are neither listed nor checked for `public`
+- [ ] The SNMP check has only been tried against a test agent, not a real device

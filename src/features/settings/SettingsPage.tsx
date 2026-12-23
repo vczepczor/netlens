@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { BackgroundSettings } from "@/features/settings/BackgroundSettings";
 import { CveSettings } from "@/features/settings/CveSettings";
 import { ExtendedModeSettings } from "@/features/settings/ExtendedModeSettings";
+import { InvasiveChecksSettings } from "@/features/settings/InvasiveChecksSettings";
 import { NotificationSettings } from "@/features/settings/NotificationSettings";
 import { UpdateSettings } from "@/features/settings/UpdateSettings";
 
@@ -36,6 +37,7 @@ export function SettingsPage() {
       <NotificationSettings />
       <BackgroundSettings />
       <CveSettings />
+      <InvasiveChecksSettings />
       <ExtendedModeSettings />
       <UpdateSettings />
     </div>

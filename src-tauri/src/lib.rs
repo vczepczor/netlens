@@ -69,6 +69,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::security::cve_details,
             commands::security::vulnerability_data_status,
             commands::security::start_vulnerability_refresh,
+            commands::security::invasive_checks,
+            commands::security::set_invasive_checks,
             commands::upnp::start_upnp_check,
             commands::upnp::last_upnp_check,
             commands::history::list_scans,

@@ -138,6 +138,13 @@ export const commands = {
 	 *  (cancel with `cancel_operation`); progress arrives on `on_event`.
 	 */
 	startVulnerabilityRefresh: (onEvent: Channel<VulnRefreshEvent>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_vulnerability_refresh", { onEvent }, options),
+	/**  Which opt-in invasive checks are switched on. */
+	invasiveChecks: (options?: InvokeOptions) => __TAURI_INVOKE<InvasiveChecks>("invasive_checks", undefined, options),
+	/**
+	 *  Switch invasive checks on or off; every change is written to the audit
+	 *  log. Scans read the stored value themselves.
+	 */
+	setInvasiveChecks: (checks: InvasiveChecks, options?: InvokeOptions) => __TAURI_INVOKE<InvasiveChecks>("set_invasive_checks", { checks }, options),
 	/**
 	 *  Check the router's UPnP port mappings and save the result. Returns the
 	 *  operation id (cancel with `cancel_operation`); the outcome arrives on
@@ -216,7 +223,7 @@ export const events = {
 };
 
 /* Constants */
-export const UDP_FACT_KEYS = ["dns.recursion","dns.version","mdns.service","ntp.stratum","ntp.reference","ntp.version","ntp.system","netbios.name","netbios.workgroup","snmp.vendor","snmp.engineId","snmp.engineText","snmp.engineBoots","snmp.engineTime","ssdp.server","ssdp.location","sip.status","natpmp.result","stun.software","coap.code","coap.resources","quic.versions"] as const;
+export const UDP_FACT_KEYS = ["dns.recursion","dns.version","mdns.service","ntp.stratum","ntp.reference","ntp.version","ntp.system","netbios.name","netbios.workgroup","snmp.vendor","snmp.engineId","snmp.engineText","snmp.engineBoots","snmp.engineTime","snmp.sysDescr","ssdp.server","ssdp.location","sip.status","natpmp.result","stun.software","coap.code","coap.resources","quic.versions"] as const;
 
 /* Types */
 /**
@@ -563,7 +570,9 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  The only internet address allowed to use the mapping. */
 "upnpRemoteHost" | 
 /**  A DNS server resolved an outside name for NetScope. */
-"dnsRecursion";
+"dnsRecursion" | 
+/**  Default SNMP community the device accepted. */
+"snmpCommunity";
 
 /**  One value of a header, possibly with sub-fields (flags, options). */
 export type Field = {
@@ -727,6 +736,15 @@ export type InterfaceKind =
 "any" | "loopback" | 
 /**  Anything else libpcap offers (USB, Bluetooth, dbus, …). */
 "other";
+
+/**
+ *  Checks that go beyond what an ordinary client would ask. Every one is
+ *  off until the user switches it on.
+ */
+export type InvasiveChecks = {
+	/**  Try the default SNMP community `public` (one read-only request). */
+	snmpPublic: boolean,
+};
 
 /**  Packets and bytes per time interval. */
 export type IoGraph = {
@@ -1448,6 +1466,11 @@ export type UdpInfo = {
 	facts?: UdpFact[],
 	/**  DNS: the server resolved a name for us (recursion available). */
 	dnsRecursion?: boolean | null,
+	/**
+	 *  SNMP: the default community `public` was accepted (`false`: tried,
+	 *  not accepted). `None` unless the user switched the check on.
+	 */
+	snmpPublic?: boolean | null,
 };
 
 /**  Sent to the frontend when a background check found a newer version. */

@@ -72,6 +72,10 @@ pub struct UdpInfo {
     /// DNS: the server resolved a name for us (recursion available).
     #[serde(default)]
     pub dns_recursion: Option<bool>,
+    /// SNMP: the default community `public` was accepted (`false`: tried,
+    /// not accepted). `None` unless the user switched the check on.
+    #[serde(default)]
+    pub snmp_public: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -98,6 +102,7 @@ pub const FACT_KEYS: &[&str] = &[
     "snmp.engineText",
     "snmp.engineBoots",
     "snmp.engineTime",
+    "snmp.sysDescr",
     "ssdp.server",
     "ssdp.location",
     "sip.status",
@@ -406,6 +411,30 @@ pub async fn probe_one(
     }
 }
 
+/// The opt-in check for the default SNMP community: exactly one read-only
+/// request, never repeated and with no other community. Returns what the
+/// agent told when it accepted `public`.
+///
+/// Call this only after checking the user's setting (see
+/// `run::snmp_public_check`).
+pub(crate) async fn snmp_public(addr: SocketAddr, timeout: Duration) -> Option<UdpInfo> {
+    const EXCHANGE: Exchange = Exchange {
+        build: snmp::public_request,
+        parse: snmp::parse_public,
+    };
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.ok()?;
+    socket.connect(addr).await.ok()?;
+    let mut reply = UdpReply::default();
+    let options = UdpOptions {
+        concurrency: 1,
+        rate_per_second: 1,
+        timeout,
+        retries: 0,
+    };
+    let state = run_exchange(&socket, &EXCHANGE, &mut reply, &options).await;
+    (state == UdpState::Open).then_some(reply.info)
+}
+
 /// Probe every (address, probe) pair with bounded concurrency and a rate
 /// limit. Returns `true` when cancelled.
 pub async fn udp_scan(
@@ -426,6 +455,6 @@ pub async fn udp_scan(
 }
 
 #[cfg(test)]
-mod probe_tests;
+pub(crate) mod probe_tests;
 #[cfg(test)]
 mod tests;

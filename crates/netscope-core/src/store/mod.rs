@@ -18,6 +18,7 @@ use crate::discovery::{DiscoverySource, Host, HostService};
 pub mod cve;
 mod findings;
 mod history;
+mod invasive;
 mod os;
 mod schedules;
 mod services;
@@ -25,6 +26,7 @@ mod upnp;
 
 pub use findings::ScanCoverage;
 pub use history::{ScanDetail, ScanSummary};
+pub use invasive::InvasiveChecks;
 pub use upnp::StoredUpnpCheck;
 
 #[derive(Debug, Error)]

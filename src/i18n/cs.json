@@ -51,6 +51,14 @@
       "saved": "Uloženo.",
       "saveError": "Nastavení se nepodařilo uložit."
     },
+    "invasive": {
+      "title": "Invazivní kontroly",
+      "badge": "Invazivní",
+      "description": "Tyto kontroly jdou dál než běžný dotaz na službu. Ve výchozím stavu jsou vypnuté. Zapínej je jen pro sítě, které vlastníš nebo máš výslovné povolení testovat.",
+      "snmpPublic": "Zkoušet výchozí SNMP heslo „public“",
+      "snmpPublicHint": "Při skenu s UDP službami pošle každému zařízení, které odpovídá na SNMP, jediný dotaz s výchozím heslem „public“. Jen čte popis zařízení, nic nemění a žádná další hesla nezkouší. Některá zařízení si pokus zapíšou do logu nebo na něj upozorní správce.",
+      "scope": "Platí i pro plánované skeny s UDP. Zapnutí, vypnutí i každé použití se zapíše do audit logu."
+    },
     "alerts": {
       "title": "Upozornění",
       "description": "Po plánovaném skenu NetScope zobrazí systémové upozornění, když najde něco důležitého. Jedno shrnutí na sken, porovnané s předchozím skenem stejné sítě.",
@@ -1154,7 +1162,8 @@
         "engineId": "SNMP engine ID",
         "engineText": "Text v engine ID",
         "engineBoots": "Počet startů SNMP",
-        "engineTime": "Sekund od startu SNMP"
+        "engineTime": "Sekund od startu SNMP",
+        "sysDescr": "Popis zařízení (SNMP)"
       },
       "ssdp": {
         "server": "Server (UPnP)",
@@ -1312,7 +1321,8 @@
       "upnpMapping": "Přesměrování portu",
       "upnpDescription": "Popis od programu",
       "upnpRemoteHost": "Povolená vzdálená adresa",
-      "dnsRecursion": "Vyřizuje dotazy na cizí domény"
+      "dnsRecursion": "Vyřizuje dotazy na cizí domény",
+      "snmpCommunity": "Přijatá SNMP community"
     },
     "vuln": {
       "title": "Data o zranitelnostech",

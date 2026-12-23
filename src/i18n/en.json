@@ -51,6 +51,14 @@
       "saved": "Saved.",
       "saveError": "The setting could not be saved."
     },
+    "invasive": {
+      "title": "Invasive checks",
+      "badge": "Invasive",
+      "description": "These checks go further than an ordinary query to a service. They are off by default. Switch them on only for networks you own or have explicit permission to test.",
+      "snmpPublic": "Try the default SNMP password \"public\"",
+      "snmpPublicHint": "In scans with UDP services, sends every device that answers SNMP a single request with the default password \"public\". It only reads the device description, changes nothing and tries no other passwords. Some devices log the attempt or alert their administrator.",
+      "scope": "Applies to scheduled scans with UDP too. Switching it on or off and every use are written to the audit log."
+    },
     "alerts": {
       "title": "Notifications",
       "description": "After a scheduled scan, NetScope shows a system notification when it finds something important. One summary per scan, compared with the previous scan of the same network.",
@@ -861,7 +869,8 @@
         "engineId": "SNMP engine ID",
         "engineText": "Text in the engine ID",
         "engineBoots": "SNMP restarts",
-        "engineTime": "Seconds since SNMP start"
+        "engineTime": "Seconds since SNMP start",
+        "sysDescr": "Device description (SNMP)"
       },
       "ssdp": {
         "server": "Server (UPnP)",
@@ -1019,7 +1028,8 @@
       "upnpMapping": "Port mapping",
       "upnpDescription": "Description from the program",
       "upnpRemoteHost": "Allowed remote address",
-      "dnsRecursion": "Resolves outside names"
+      "dnsRecursion": "Resolves outside names",
+      "snmpCommunity": "Accepted SNMP community"
     },
     "vuln": {
       "title": "Vulnerability data",

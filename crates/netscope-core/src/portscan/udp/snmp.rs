@@ -2,6 +2,10 @@
 //! password that every SNMPv3 agent answers with a Report carrying its
 //! engine ID. No community string, no credentials, nothing read.
 //!
+//! The only exception is [`public_request`], the opt-in check for the default
+//! community `public`: it is not part of the probe table and is sent only by
+//! the scan step that reads the user's setting.
+//!
 //! Minimal BER (ASN.1) encoding and decoding written for NetScope.
 
 use super::{UdpReply, one_line};
@@ -9,11 +13,21 @@ use super::{UdpReply, one_line};
 const SEQUENCE: u8 = 0x30;
 const INTEGER: u8 = 0x02;
 const OCTET_STRING: u8 = 0x04;
+const NULL: u8 = 0x05;
+const OBJECT_ID: u8 = 0x06;
 const GET_REQUEST: u8 = 0xa0;
+const GET_RESPONSE: u8 = 0xa2;
+/// `version` field of SNMPv2c messages.
+const VERSION_2C: i64 = 1;
+const PUBLIC: &[u8] = b"public";
+/// sysDescr.0 (1.3.6.1.2.1.1.1.0), a text describing the device.
+const SYS_DESCR: &[u8] = &[0x2b, 6, 1, 2, 1, 1, 1, 0];
 /// Largest message we accept in answers (RFC 3417 recommends 484+).
 const MAX_SIZE: i64 = 65_507;
 /// Engine ID bytes shown at most.
 const MAX_ENGINE_ID: usize = 32;
+/// Characters of sysDescr shown at most.
+const MAX_SYS_DESCR: usize = 160;
 
 fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
@@ -70,6 +84,53 @@ pub fn discovery_request(id: u16) -> Vec<u8> {
     );
     let scoped = sequence(&[tlv(OCTET_STRING, &[]), tlv(OCTET_STRING, &[]), pdu]);
     sequence(&[integer(3), global, tlv(OCTET_STRING, &usm), scoped])
+}
+
+/// SNMPv2c GET of sysDescr.0 with the community `public`. Read-only.
+pub fn public_request(id: u16) -> Vec<u8> {
+    let varbind = sequence(&[tlv(OBJECT_ID, SYS_DESCR), tlv(NULL, &[])]);
+    let pdu = tlv(
+        GET_REQUEST,
+        &[
+            integer(i64::from(id)),
+            integer(0),
+            integer(0),
+            sequence(&[varbind]),
+        ]
+        .concat(),
+    );
+    sequence(&[integer(VERSION_2C), tlv(OCTET_STRING, PUBLIC), pdu])
+}
+
+/// `true` only when the agent served the request without an error.
+pub fn parse_public(answer: &[u8], id: u16, reply: &mut UdpReply) -> bool {
+    parse_get_response(answer, id, reply).is_some()
+}
+
+fn parse_get_response(answer: &[u8], id: u16, reply: &mut UdpReply) -> Option<()> {
+    let mut message = Ber::new(Ber::new(answer).expect(SEQUENCE)?);
+    if message.integer()? != VERSION_2C || message.expect(OCTET_STRING)? != PUBLIC {
+        return None;
+    }
+    let mut pdu = Ber::new(message.expect(GET_RESPONSE)?);
+    if pdu.integer()? != i64::from(id) || pdu.integer()? != 0 {
+        return None;
+    }
+    pdu.integer()?; // error-index
+    let mut varbind = Ber::new(Ber::new(pdu.expect(SEQUENCE)?).expect(SEQUENCE)?);
+    if varbind.expect(OBJECT_ID)? != SYS_DESCR {
+        return None;
+    }
+    // Another type (noSuchObject) still means the community was accepted.
+    let (tag, value) = varbind.next()?;
+    if tag == OCTET_STRING {
+        let text = one_line(value, MAX_SYS_DESCR);
+        if !text.is_empty() {
+            reply.info.fact("snmp.sysDescr", text);
+        }
+    }
+    reply.info.snmp_public = Some(true);
+    Some(())
 }
 
 /// Reads BER elements one after another.
@@ -237,6 +298,28 @@ pub(super) mod test_answers {
         );
         let scoped = sequence(&[tlv(OCTET_STRING, engine), tlv(OCTET_STRING, &[]), pdu]);
         sequence(&[integer(3), global, tlv(OCTET_STRING, &usm), scoped])
+    }
+
+    /// The answer of an agent that accepts `request`'s community.
+    pub fn get_response(request: &[u8], error: i64, value: Vec<u8>) -> Vec<u8> {
+        let mut message = Ber::new(Ber::new(request).expect(SEQUENCE).unwrap());
+        let version = message.integer().unwrap();
+        let community = message.expect(OCTET_STRING).unwrap();
+        let id = Ber::new(message.expect(GET_REQUEST).unwrap())
+            .integer()
+            .unwrap();
+        let varbind = sequence(&[tlv(OBJECT_ID, SYS_DESCR), value]);
+        let pdu = tlv(
+            GET_RESPONSE,
+            &[
+                integer(id),
+                integer(error),
+                integer(0),
+                sequence(&[varbind]),
+            ]
+            .concat(),
+        );
+        sequence(&[integer(version), tlv(OCTET_STRING, community), pdu])
     }
 
     pub fn encode_integer(value: i64) -> Vec<u8> {

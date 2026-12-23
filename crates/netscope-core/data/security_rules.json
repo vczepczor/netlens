@@ -1011,6 +1011,30 @@
       ]
     },
     {
+      "id": "snmp-default-community",
+      "severity": "high",
+      "confidence": "high",
+      "when": {
+        "snmpPublic": true
+      },
+      "title": {
+        "cs": "SNMP přijímá výchozí heslo „public“",
+        "en": "SNMP accepts the default password \"public\""
+      },
+      "description": {
+        "cs": "Zařízení odpovědělo na dotaz s výchozí community „public“. Kdokoli v síti si tak může přečíst podrobnosti o zařízení, jeho rozhraních a provozu. Pokud je stejně výchozí i heslo pro zápis, dá se měnit i nastavení (to NetScope nezkouší).",
+        "en": "The device answered a request with the default community \"public\". Anyone on the network can read details about the device, its interfaces and traffic. If the write password was left at its default too, settings could also be changed (NetScope does not try that)."
+      },
+      "remediation": {
+        "cs": "Změňte výchozí community na dlouhou náhodnou hodnotu, nebo SNMP vypněte. Nejlepší je přejít na SNMPv3 s ověřením a šifrováním a povolit přístup jen ze správcovských adres.",
+        "en": "Change the default community to a long random value or turn SNMP off. The best option is SNMPv3 with authentication and encryption, reachable only from management addresses."
+      },
+      "references": [
+        "https://cwe.mitre.org/data/definitions/1392.html",
+        "https://www.rfc-editor.org/rfc/rfc3414"
+      ]
+    },
+    {
       "id": "natpmp-exposed",
       "severity": "low",
       "confidence": "high",

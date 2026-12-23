@@ -136,6 +136,8 @@ pub enum EvidenceKey {
     UpnpRemoteHost,
     /// A DNS server resolved an outside name for NetScope.
     DnsRecursion,
+    /// Default SNMP community the device accepted.
+    SnmpCommunity,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).
