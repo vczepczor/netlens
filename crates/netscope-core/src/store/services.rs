@@ -25,12 +25,12 @@ pub(super) fn parse_confidence(s: &str) -> Confidence {
 /// Static SQL only: sqlx rejects runtime-built strings (injection safety).
 const SCAN_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.udp_json, s.first_seen_ms, s.last_seen_ms, ss.ip, ss.rtt_ms
      FROM scan_services ss JOIN services s ON s.id = ss.service_id WHERE ss.scan_id = ?";
 
 const HOST_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
-        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.first_seen_ms, s.last_seen_ms
+        s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.udp_json, s.first_seen_ms, s.last_seen_ms
      FROM services s JOIN hosts h ON h.id = s.host_id WHERE h.ip = ? ORDER BY s.port";
 
 fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>) -> PortService {
@@ -52,6 +52,7 @@ fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>
         tls: parse_json("tls_json").and_then(|j| serde_json::from_str(&j).ok()),
         smb: parse_json("smb_json").and_then(|j| serde_json::from_str(&j).ok()),
         ssh: parse_json("ssh_json").and_then(|j| serde_json::from_str(&j).ok()),
+        udp: parse_json("udp_json").and_then(|j| serde_json::from_str(&j).ok()),
         first_seen_ms: Some(row.get::<i64, _>("first_seen_ms") as f64),
         last_seen_ms: Some(row.get::<i64, _>("last_seen_ms") as f64),
     }
@@ -108,16 +109,21 @@ impl Store {
             .ssh
             .as_ref()
             .and_then(|s| serde_json::to_string(s).ok());
+        let udp_json = service
+            .udp
+            .as_ref()
+            .and_then(|u| serde_json::to_string(u).ok());
         let service_id: i64 = sqlx::query_scalar(
             "INSERT INTO services (host_id, port, protocol, name, product, version, confidence, rule,
-                                   banner, http_json, tls_json, smb_json, ssh_json, first_seen_ms, last_seen_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   banner, http_json, tls_json, smb_json, ssh_json, udp_json,
+                                   first_seen_ms, last_seen_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(host_id, port, protocol) DO UPDATE SET
                 name = excluded.name, product = excluded.product, version = excluded.version,
                 confidence = excluded.confidence, rule = excluded.rule, banner = excluded.banner,
                 http_json = excluded.http_json, tls_json = excluded.tls_json,
                 smb_json = excluded.smb_json, ssh_json = excluded.ssh_json,
-                last_seen_ms = excluded.last_seen_ms
+                udp_json = excluded.udp_json, last_seen_ms = excluded.last_seen_ms
              RETURNING id",
         )
         .bind(host_id)
@@ -133,6 +139,7 @@ impl Store {
         .bind(tls_json)
         .bind(smb_json)
         .bind(ssh_json)
+        .bind(udp_json)
         .bind(now)
         .bind(now)
         .fetch_one(&self.pool)
@@ -215,6 +222,34 @@ mod tests {
         };
         s.banner = Some("SSH-2.0-OpenSSH_9.6p1".into());
         s
+    }
+
+    #[tokio::test]
+    async fn udp_and_tcp_services_on_one_port_stay_apart() {
+        use crate::portscan::udp::UdpInfo;
+        let store = Store::in_memory().await.unwrap();
+        let scan = store
+            .begin_scan("ports", "192.168.1.1", "standard", "{}")
+            .await
+            .unwrap();
+        let tcp = PortService::open("192.168.1.1", 53, 1.0);
+        let mut udp = PortService::open("192.168.1.1", 53, 1.0);
+        udp.protocol = "udp".into();
+        let mut info = UdpInfo {
+            dns_recursion: Some(true),
+            ..UdpInfo::default()
+        };
+        info.fact("dns.version", "dnsmasq-2.90");
+        udp.udp = Some(info.clone());
+        store.save_service(scan, &tcp).await.unwrap();
+        store.save_service(scan, &udp).await.unwrap();
+
+        let services = store.scan_services(scan).await.unwrap();
+        assert_eq!(services.len(), 2);
+        let loaded = services.iter().find(|s| s.protocol == "udp").unwrap();
+        assert_eq!(loaded.udp.as_ref(), Some(&info));
+        let tcp = services.iter().find(|s| s.protocol == "tcp").unwrap();
+        assert!(tcp.udp.is_none());
     }
 
     #[tokio::test]

@@ -8,14 +8,15 @@ use super::rules::{Confidence, RULES, ServiceInfo};
 use super::smb::SmbInfo;
 use super::ssh::SshInfo;
 use super::tls::TlsInfo;
+use super::udp::{UdpInfo, UdpResult};
 
-/// One open TCP port and what runs on it.
+/// One open TCP or UDP port and what runs on it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PortService {
     pub ip: String,
     pub port: u16,
-    /// Always `tcp` for now.
+    /// `tcp` or `udp`.
     pub protocol: String,
     /// Connect time when the port was found open.
     pub rtt_ms: Option<f64>,
@@ -29,6 +30,9 @@ pub struct PortService {
     /// SSH identification and algorithm offer (SSH servers only).
     #[serde(default)]
     pub ssh: Option<SshInfo>,
+    /// What the service answered to NetScope's question (UDP only).
+    #[serde(default)]
+    pub udp: Option<UdpInfo>,
     /// Unix time in ms; filled in when loaded from the database.
     pub first_seen_ms: Option<f64>,
     pub last_seen_ms: Option<f64>,
@@ -54,9 +58,36 @@ impl PortService {
             tls: None,
             smb: None,
             ssh: None,
+            udp: None,
             first_seen_ms: None,
             last_seen_ms: None,
         }
+    }
+
+    /// A UDP service that answered its probe; `None` for other results.
+    pub fn from_udp(result: &UdpResult) -> Option<Self> {
+        let reply = result.reply.as_ref()?;
+        let mut service = Self::open(
+            &result.addr.ip().to_string(),
+            result.addr.port(),
+            crate::diag::duration_ms(result.rtt),
+        );
+        service.protocol = "udp".to_owned();
+        // The protocol answered: at least medium; high with a version.
+        service.service = ServiceInfo {
+            name: Some(result.probe.service.to_owned()),
+            product: reply.product.clone(),
+            version: reply.version.clone(),
+            confidence: if reply.product.is_some() && reply.version.is_some() {
+                Confidence::High
+            } else {
+                Confidence::Medium
+            },
+            rule: Some(format!("udp-{}", result.probe.service)),
+        };
+        service.banner = reply.banner.clone();
+        service.udp = Some(reply.info.clone());
+        Some(service)
     }
 
     /// Apply the result of [`super::probe::probe`].

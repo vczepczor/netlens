@@ -997,11 +997,11 @@ export type PortScanResult = {
 	services: PortService[],
 };
 
-/**  One open TCP port and what runs on it. */
+/**  One open TCP or UDP port and what runs on it. */
 export type PortService = {
 	ip: string,
 	port: number,
-	/**  Always `tcp` for now. */
+	/**  `tcp` or `udp`. */
 	protocol: string,
 	/**  Connect time when the port was found open. */
 	rttMs: number | null,
@@ -1013,6 +1013,8 @@ export type PortService = {
 	smb?: SmbInfo | null,
 	/**  SSH identification and algorithm offer (SSH servers only). */
 	ssh?: SshInfo | null,
+	/**  What the service answered to NetScope's question (UDP only). */
+	udp?: UdpInfo | null,
 	/**  Unix time in ms; filled in when loaded from the database. */
 	firstSeenMs: number | null,
 	lastSeenMs: number | null,
@@ -1420,6 +1422,22 @@ export type TrustProblem =
 "unknownIssuer" | "expired" | "notYetValid" | 
 /**  Valid, but not for the name/IP we connected to. */
 "nameMismatch" | "revoked" | "other";
+
+export type UdpFact = {
+	key: string,
+	value: string,
+};
+
+/**  What a UDP service told about itself (stored with the service). */
+export type UdpInfo = {
+	/**
+	 *  Details for the service view, e.g. `("ntp.stratum", "2")`; the key
+	 *  is translated in the UI.
+	 */
+	facts?: UdpFact[],
+	/**  DNS: the server resolved a name for us (recursion available). */
+	dnsRecursion?: boolean | null,
+};
 
 /**  Sent to the frontend when a background check found a newer version. */
 export type UpdateAvailableEvent = {

@@ -1,5 +1,5 @@
 {
-  "_comment": "Maps product names produced by service_probes.json to CPE 2.3 vendor:product pairs used for NVD CVE lookups. Every pair was checked against the NVD CPE dictionary (2026-11-28). A product may map to several pairs when NVD lists it under more than one vendor.",
+  "_comment": "Maps product names produced by service_probes.json to CPE 2.3 vendor:product pairs used for NVD CVE lookups. Every pair was checked against the NVD CPE dictionary (2026-11-28; UDP products 2026-12-23). A product may map to several pairs when NVD lists it under more than one vendor.",
   "products": {
     "OpenSSH": ["openbsd:openssh"],
     "Dropbear": ["dropbear_ssh_project:dropbear_ssh"],
@@ -22,7 +22,15 @@
     "Boa": ["boa:boa"],
     "mini_httpd": ["acme:mini_httpd"],
     "MiniUPnPd": ["miniupnp_project:miniupnpd"],
-    "CUPS": ["openprinting:cups", "apple:cups"]
+    "CUPS": ["openprinting:cups", "apple:cups"],
+    "dnsmasq": ["thekelleys:dnsmasq"],
+    "Unbound": ["nlnetlabs:unbound"],
+    "BIND": ["isc:bind"],
+    "PowerDNS Recursor": ["powerdns:recursor"],
+    "Knot Resolver": ["nic:knot_resolver"],
+    "ntpd": ["ntp:ntp"],
+    "NTPsec": ["ntpsec:ntpsec"],
+    "memcached": ["memcached:memcached"]
   },
   "unmapped": {
     "VNC (RFB protocol)": "The version is the RFB protocol version, not a product version.",

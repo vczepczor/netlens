@@ -22,7 +22,13 @@ use tokio::net::UdpSocket;
 use tokio_util::sync::CancellationToken;
 
 use super::connect::paced_scan;
+use super::probe::sanitize;
 use crate::diag::DiagError;
+
+mod dns;
+mod misc;
+mod ntp;
+mod snmp;
 
 /// Largest datagram read (bigger answers are cut, which parsers handle).
 const MAX_DATAGRAM: usize = 4096;
@@ -122,6 +128,150 @@ pub struct UdpResult {
     /// Time until the first answer.
     pub rtt: Duration,
     pub reply: Option<UdpReply>,
+}
+
+/// The services NetScope asks, by port. Only these ports are scanned over
+/// UDP: without a protocol-specific question an open port cannot be told
+/// from a filtered one.
+pub static PROBES: &[UdpProbe] = &[
+    UdpProbe {
+        port: 53,
+        service: "dns",
+        exchanges: &[
+            Exchange {
+                build: dns::recursion_query,
+                parse: dns::parse_recursion,
+            },
+            Exchange {
+                build: dns::version_query,
+                parse: dns::parse_version,
+            },
+        ],
+    },
+    UdpProbe {
+        port: 123,
+        service: "ntp",
+        exchanges: &[
+            Exchange {
+                build: ntp::client_request,
+                parse: ntp::parse_server,
+            },
+            Exchange {
+                build: ntp::readvar_request,
+                parse: ntp::parse_readvar,
+            },
+        ],
+    },
+    UdpProbe {
+        port: 137,
+        service: "netbios-ns",
+        exchanges: &[Exchange {
+            build: misc::netbios_request,
+            parse: misc::parse_netbios,
+        }],
+    },
+    UdpProbe {
+        port: 161,
+        service: "snmp",
+        exchanges: &[Exchange {
+            build: snmp::discovery_request,
+            parse: snmp::parse_report,
+        }],
+    },
+    UdpProbe {
+        port: 443,
+        service: "quic",
+        exchanges: &[Exchange {
+            build: misc::quic_request,
+            parse: misc::parse_quic,
+        }],
+    },
+    UdpProbe {
+        port: 1900,
+        service: "upnp",
+        exchanges: &[Exchange {
+            build: misc::ssdp_request,
+            parse: misc::parse_ssdp,
+        }],
+    },
+    UdpProbe {
+        port: 3478,
+        service: "stun",
+        exchanges: &[Exchange {
+            build: misc::stun_request,
+            parse: misc::parse_stun,
+        }],
+    },
+    UdpProbe {
+        port: 5060,
+        service: "sip",
+        exchanges: &[Exchange {
+            build: misc::sip_request,
+            parse: misc::parse_sip,
+        }],
+    },
+    UdpProbe {
+        port: 5351,
+        service: "nat-pmp",
+        exchanges: &[Exchange {
+            build: misc::natpmp_request,
+            parse: misc::parse_natpmp,
+        }],
+    },
+    UdpProbe {
+        port: 5353,
+        service: "mdns",
+        exchanges: &[Exchange {
+            build: dns::mdns_query,
+            parse: dns::parse_mdns,
+        }],
+    },
+    UdpProbe {
+        port: 5683,
+        service: "coap",
+        exchanges: &[Exchange {
+            build: misc::coap_request,
+            parse: misc::parse_coap,
+        }],
+    },
+    UdpProbe {
+        port: 11211,
+        service: "memcached",
+        exchanges: &[Exchange {
+            build: misc::memcached_request,
+            parse: misc::parse_memcached,
+        }],
+    },
+];
+
+/// Products the UDP parsers report with a version (for the CVE map).
+pub const VERSIONED_PRODUCTS: &[&str] = &[
+    "dnsmasq",
+    "Unbound",
+    "BIND",
+    "PowerDNS Recursor",
+    "Knot Resolver",
+    "ntpd",
+    "NTPsec",
+    "memcached",
+];
+
+/// Ports of [`PROBES`], ascending.
+pub fn udp_ports() -> Vec<u16> {
+    PROBES.iter().map(|p| p.port).collect()
+}
+
+/// The probe of `port`, if NetScope knows a question for it.
+pub fn probe_for(port: u16) -> Option<&'static UdpProbe> {
+    PROBES.iter().find(|p| p.port == port)
+}
+
+/// Printable single-line text of untrusted bytes.
+pub(crate) fn one_line(bytes: &[u8], max_chars: usize) -> String {
+    sanitize(bytes, max_chars)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn transaction_id() -> u16 {
@@ -248,5 +398,7 @@ pub async fn udp_scan(
     .await
 }
 
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod tests;

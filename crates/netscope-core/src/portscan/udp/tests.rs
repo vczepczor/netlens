@@ -227,3 +227,36 @@ async fn cancellation_stops_early() {
     assert!(cancelled);
     assert!(count < 500);
 }
+
+#[test]
+fn answered_probes_become_udp_services() {
+    use crate::portscan::PortService;
+    use crate::portscan::rules::Confidence;
+    let dns = probe_for(53).unwrap();
+    let mut reply = UdpReply {
+        product: Some("dnsmasq".into()),
+        version: Some("2.90".into()),
+        banner: Some("dnsmasq-2.90".into()),
+        ..UdpReply::default()
+    };
+    reply.info.dns_recursion = Some(true);
+    let result = UdpResult {
+        addr: "192.168.1.1:53".parse().unwrap(),
+        probe: dns,
+        state: UdpState::Open,
+        rtt: Duration::from_millis(3),
+        reply: Some(reply),
+    };
+    let service = PortService::from_udp(&result).unwrap();
+    assert_eq!((service.port, service.protocol.as_str()), (53, "udp"));
+    assert_eq!(service.service.name.as_deref(), Some("dns"));
+    assert_eq!(service.service.confidence, Confidence::High);
+    assert_eq!(service.udp.unwrap().dns_recursion, Some(true));
+
+    let silent = UdpResult {
+        state: UdpState::NoReply,
+        reply: None,
+        ..result
+    };
+    assert!(PortService::from_udp(&silent).is_none());
+}

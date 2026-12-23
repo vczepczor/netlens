@@ -175,5 +175,15 @@ mod tests {
                 "add {product:?} to cpe_map.json (products or unmapped)"
             );
         }
+        for product in crate::portscan::udp::VERSIONED_PRODUCTS {
+            assert!(
+                map.is_known(product),
+                "add UDP product {product:?} to cpe_map.json"
+            );
+        }
+        assert_eq!(
+            map.cpes("ntpd", "4.2.8p15"),
+            ["cpe:2.3:a:ntp:ntp:4.2.8:p15:*:*:*:*:*:*"]
+        );
     }
 }
