@@ -758,3 +758,13 @@ Known limitations / follow-ups:
 - [ ] Whether an FTP server *requires* encryption cannot be told without
       signing in, so `ftp-tls-optional` stays informational
 - [ ] STARTTLS of LDAP, XMPP, PostgreSQL and MySQL is not checked
+
+## Release v0.2.0
+
+First release with new features since v0.1.0: router UPnP check, dark mode,
+packet capture (M9), UDP services (M10), STARTTLS and anonymous FTP (M11).
+Migrations 0012–0016 are only added, none of the released ones changed.
+
+- [x] Version bump, README status
+- [ ] Draft built by the release workflow and checked (`latest.json`, `.sig`)
+- [ ] Published; update from v0.1.1 tried on Windows

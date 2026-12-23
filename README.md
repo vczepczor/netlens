@@ -4,10 +4,10 @@ Cross-platform desktop network scanner for diagnostics and security checks —
 for home users, small-business IT admins and security enthusiasts.
 Built with [Tauri 2](https://tauri.app), Rust and React.
 
-> **Status:** first release in preparation – diagnostics, device discovery,
-> port scanning, security checks, history, reports, extended mode, network map,
-> Wi-Fi analysis and packet capture work (milestones M0–M10; Wi-Fi monitor mode
-> is implemented but not yet tried on real hardware). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** early releases – diagnostics, device discovery, port scanning,
+> security checks, history, reports, extended mode, network map, Wi-Fi analysis
+> and packet capture work (milestones M0–M11; Wi-Fi monitor mode is implemented
+> but not yet tried on real hardware). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
