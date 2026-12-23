@@ -750,8 +750,11 @@ Known limitations / follow-ups:
 
 Known limitations / follow-ups:
 
-- [ ] IMAP and POP3 have only been tried against test servers, not a real
-      mail server
+- [x] Tried against independent servers on localhost: aiosmtpd (STARTTLS,
+      sign-in before encryption) and pyftpdlib (anonymous sign-in); this
+      showed that slow greetings hid STARTTLS, now fixed
+- [ ] IMAP, POP3 and FTP with `AUTH TLS` have only been tried against test
+      servers written for NetScope
 - [ ] Whether an FTP server *requires* encryption cannot be told without
       signing in, so `ftp-tls-optional` stays informational
 - [ ] STARTTLS of LDAP, XMPP, PostgreSQL and MySQL is not checked

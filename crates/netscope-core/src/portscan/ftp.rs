@@ -143,7 +143,7 @@ mod tests {
     #[tokio::test]
     async fn signs_in_inside_tls_when_offered() {
         let plain = Some(("220 FTP\r\n", FTP, "AUTH TLS"));
-        let addr = tls::tests::starttls_server(plain, "230 in\r\n").await;
+        let addr = tls::tests::starttls_server(plain, Duration::ZERO, "230 in\r\n").await;
         assert_eq!(anonymous_login(addr, true, T).await, Some(true));
     }
 

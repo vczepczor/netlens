@@ -15,7 +15,7 @@
 //! would be printed.
 
 use std::net::{IpAddr, SocketAddr};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -31,6 +31,9 @@ use super::tls_legacy;
 
 /// Bytes kept from a banner/response.
 const MAX_READ: usize = 4096;
+/// How long mail and FTP servers may take to greet us: many first look up
+/// the name of the client, which takes seconds without a reverse DNS record.
+const SLOW_GREETING: Duration = Duration::from_secs(8);
 /// Characters of the banner stored and shown.
 const MAX_BANNER_CHARS: usize = 512;
 
@@ -273,26 +276,22 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     let mut tls_info: Option<TlsInfo> = None;
     let mut tls_hint = false;
     let mut starttls: Option<StartTlsInfo> = None;
-    // A STARTTLS dialog takes a few round trips more than a plain connect.
-    let dialog_timeout = config.connect_timeout + config.read_timeout;
+    // Connection with nothing but the greeting read from it.
+    let mut greeted: Option<TcpStream> = None;
+    let mut greeting_delay = Duration::ZERO;
 
     // 1. Listen; 2. plain HTTP on the same connection if it stayed silent.
     if let Ok(Ok(mut stream)) =
         tokio::time::timeout(config.connect_timeout, TcpStream::connect(addr)).await
     {
-        let first = read_some(&mut stream, config.read_timeout).await;
+        let started = Instant::now();
+        let mut first = read_some(&mut stream, config.read_timeout).await;
+        if first.is_empty() && StartTlsProtocol::expected(rules.hint(port)) {
+            first = read_some(&mut stream, SLOW_GREETING).await;
+        }
         if !first.is_empty() {
-            let name = identify(rules, port, Some(&first), None, None).name;
-            if config.tls
-                && !rules.is_no_probe(port)
-                && let Some(protocol) = StartTlsProtocol::detect(name.as_deref(), &first)
-            {
-                let ask = starttls::ask(stream, first.clone(), protocol);
-                starttls = tokio::time::timeout(dialog_timeout, ask)
-                    .await
-                    .ok()
-                    .flatten();
-            }
+            greeting_delay = started.elapsed();
+            greeted = Some(stream);
             banner = Some(first);
         } else if !rules.is_no_probe(port)
             && !rules.is_silent_known(port)
@@ -311,6 +310,35 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
             }
         }
     }
+
+    // STARTTLS offer. A greeting that came only after our web request (slow
+    // server on an unusual port) needs a new connection.
+    if config.tls
+        && !rules.is_no_probe(port)
+        && let Some(greeting) = &banner
+        && let name = identify(rules, port, Some(greeting), None, None).name
+        && let Some(protocol) = StartTlsProtocol::detect(name.as_deref(), greeting)
+    {
+        let started = Instant::now();
+        let fresh = greeted.is_none();
+        let ask = async {
+            match greeted {
+                Some(stream) => starttls::ask(stream, greeting.clone(), protocol).await,
+                None => {
+                    let stream = TcpStream::connect(addr).await.ok()?;
+                    starttls::ask(stream, Vec::new(), protocol).await
+                }
+            }
+        };
+        let limit = config.connect_timeout + config.read_timeout + SLOW_GREETING;
+        starttls = tokio::time::timeout(limit, ask).await.ok().flatten();
+        if fresh {
+            greeting_delay = started.elapsed();
+        }
+    }
+    // A STARTTLS dialog takes a few round trips more than a plain connect,
+    // and every connection waits for the greeting again.
+    let dialog_timeout = config.connect_timeout + config.read_timeout + greeting_delay;
 
     // 3. TLS.
     let endpoint = Endpoint {
@@ -519,7 +547,9 @@ mod tests {
             ("220 (vsFTPd 3.0.5)\r\n", mock::FTP, "AUTH TLS", "ftp"),
         ];
         for (greeting, script, last, name) in cases {
-            let addr = tls::tests::starttls_server(Some((greeting, script, last)), "").await;
+            let addr =
+                tls::tests::starttls_server(Some((greeting, script, last)), Duration::ZERO, "")
+                    .await;
             let r = probe(addr, &fast()).await;
             assert_eq!(r.service.name.as_deref(), Some(name));
             assert_eq!(r.banner.as_deref(), Some(greeting.trim()));
@@ -530,6 +560,37 @@ mod tests {
             assert!(tls.legacy_versions.is_empty() && tls.weak_ciphers.is_empty());
             assert!(r.http.is_none(), "no web request inside a {name} session");
         }
+    }
+
+    #[tokio::test]
+    async fn slow_greeting_does_not_hide_starttls() {
+        use crate::portscan::starttls::tests as mock;
+        let plain = Some(("220 mail ESMTP Postfix\r\n", mock::SMTP, "STARTTLS"));
+        // Arrives in the middle of the second wait (after the web request).
+        let config = ProbeConfig {
+            read_timeout: Duration::from_millis(800),
+            legacy_tls: false, // each connection waits for the greeting
+            ..fast()
+        };
+        let delay = Duration::from_millis(1200);
+        let addr = tls::tests::starttls_server(plain, delay, "").await;
+        let r = probe(addr, &config).await;
+        assert_eq!(r.service.product.as_deref(), Some("Postfix"));
+        assert!(r.starttls.unwrap().offered);
+        assert!(r.tls.unwrap().certificate.is_some());
+
+        // On a mail port we wait for the greeting instead of sending a web
+        // request, so the banner stays clean.
+        let addr = tls::tests::starttls_server(plain, delay, "").await;
+        let rules = Rules::from_json(&format!(
+            r#"{{"noProbePorts":[],"tlsPorts":[],"httpPorts":[],"silentKnownPorts":[],"portHints":{{"{}":"smtp"}},"rules":[]}}"#,
+            addr.port()
+        ))
+        .unwrap();
+        let r = probe_with(&rules, addr, &config).await;
+        assert_eq!(r.banner.as_deref(), Some("220 mail ESMTP Postfix"));
+        assert!(r.starttls.unwrap().offered);
+        assert!(r.tls.is_some());
     }
 
     #[tokio::test]

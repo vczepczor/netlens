@@ -366,12 +366,14 @@ pub(crate) mod tests {
     /// Local TLS server with a fresh self-signed certificate for
     /// `netscope.test`; answers every request with a small HTTP response.
     pub(crate) async fn tls_server(http_response: &'static str) -> SocketAddr {
-        starttls_server(None, http_response).await
+        starttls_server(None, Duration::ZERO, http_response).await
     }
 
-    /// The same behind a plain-text dialog (greeting, script, last command).
+    /// The same behind a plain-text dialog (greeting, script, last command)
+    /// that starts after `delay`.
     pub(crate) async fn starttls_server(
         plain: Option<(&'static str, Script, &'static str)>,
+        delay: Duration,
         response: &'static str,
     ) -> SocketAddr {
         let key = KeyPair::generate().unwrap();
@@ -397,6 +399,7 @@ pub(crate) mod tests {
             while let Ok((mut tcp, _)) = listener.accept().await {
                 let acceptor = acceptor.clone();
                 tokio::spawn(async move {
+                    tokio::time::sleep(delay).await;
                     if let Some((greeting, script, then_tls)) = plain
                         && !speak(&mut tcp, greeting, script, then_tls).await
                     {

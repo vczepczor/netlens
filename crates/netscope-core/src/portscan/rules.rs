@@ -286,6 +286,19 @@ mod tests {
     }
 
     #[test]
+    fn tells_ftp_and_smtp_greetings_apart() {
+        for (banner, name) in [
+            ("220 pyftpdlib 2.2.0 ready.", "ftp"),
+            ("220 Welcome to the FTP server", "ftp"),
+            ("220 ftp.example.com ESMTP ready", "smtp"),
+            ("220 mail.example.com Python SMTP 1.4.6", "smtp"),
+        ] {
+            let found = id(RuleSource::Banner, banner).unwrap();
+            assert_eq!(found.name.as_deref(), Some(name), "{banner}");
+        }
+    }
+
+    #[test]
     fn identifies_mysql_mariadb_and_vnc() {
         let maria = id(
             RuleSource::Banner,

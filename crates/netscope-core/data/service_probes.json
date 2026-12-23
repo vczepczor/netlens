@@ -35,12 +35,12 @@
     { "id": "pure-ftpd", "source": "banner", "pattern": "^220-+ ?Welcome to Pure-FTPd", "service": "ftp", "product": "Pure-FTPd" },
     { "id": "filezilla", "source": "banner", "pattern": "^220-FileZilla Server (?:version )?(\\d[\\w.]*)", "service": "ftp", "product": "FileZilla Server", "version": "$1" },
     { "id": "ms-ftp", "source": "banner", "pattern": "^220 Microsoft FTP Service", "service": "ftp", "product": "Microsoft FTP Service" },
-    { "id": "ftp", "source": "banner", "pattern": "^220[ -].*FTP", "service": "ftp" },
 
     { "id": "postfix", "source": "banner", "pattern": "^220 \\S+ ESMTP Postfix", "service": "smtp", "product": "Postfix" },
     { "id": "exim", "source": "banner", "pattern": "^220 \\S+ ESMTP Exim (\\d[\\w.]*)", "service": "smtp", "product": "Exim", "version": "$1" },
     { "id": "ms-smtp", "source": "banner", "pattern": "^220 \\S+ Microsoft ESMTP MAIL Service", "service": "smtp", "product": "Microsoft Exchange SMTP" },
     { "id": "smtp", "source": "banner", "pattern": "^220[ -]\\S+ .*E?SMTP", "service": "smtp" },
+    { "id": "ftp", "source": "banner", "pattern": "(?i)^220[ -].*ftp", "service": "ftp" },
 
     { "id": "dovecot-pop3", "source": "banner", "pattern": "^\\+OK.*Dovecot", "service": "pop3", "product": "Dovecot" },
     { "id": "pop3", "source": "banner", "pattern": "^\\+OK", "service": "pop3" },

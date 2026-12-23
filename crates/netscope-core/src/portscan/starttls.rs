@@ -35,14 +35,28 @@ impl StartTlsProtocol {
     /// The protocol of an identified service, if its greeting agrees. Nothing
     /// is ever sent to a service that did not greet us accordingly.
     pub fn detect(service: Option<&str>, greeting: &[u8]) -> Option<Self> {
-        let (protocol, prefix): (_, &[u8]) = match service? {
-            "smtp" | "smtp-submission" => (Self::Smtp, b"220"),
-            "imap" => (Self::Imap, b"* OK"),
-            "pop3" => (Self::Pop3, b"+OK"),
-            "ftp" => (Self::Ftp, b"220"),
-            _ => return None,
+        let protocol = Self::of_service(service?)?;
+        let prefix: &[u8] = match protocol {
+            Self::Smtp | Self::Ftp => b"220",
+            Self::Imap => b"* OK",
+            Self::Pop3 => b"+OK",
         };
         greeting.starts_with(prefix).then_some(protocol)
+    }
+
+    /// Does the usual service of a port (its hint) greet clients first?
+    pub fn expected(port_hint: Option<&str>) -> bool {
+        port_hint.and_then(Self::of_service).is_some()
+    }
+
+    fn of_service(name: &str) -> Option<Self> {
+        match name {
+            "smtp" | "smtp-submission" => Some(Self::Smtp),
+            "imap" => Some(Self::Imap),
+            "pop3" => Some(Self::Pop3),
+            "ftp" => Some(Self::Ftp),
+            _ => None,
+        }
     }
 }
 
@@ -408,9 +422,12 @@ pub(crate) mod tests {
                 }
             }
             let line = String::from_utf8_lossy(&line).trim_end().to_owned();
-            let Some((command, answer)) = script.iter().find(|(c, _)| *c == line) else {
-                return false;
-            };
+            // Unknown commands are answered as real servers do. Closing with
+            // unread input would reset the connection and lose the greeting.
+            let (command, answer) = script
+                .iter()
+                .find(|(c, _)| *c == line)
+                .unwrap_or(&("\0", "500 unknown\r\n"));
             if stream.write_all(answer.as_bytes()).await.is_err() {
                 return false;
             }
