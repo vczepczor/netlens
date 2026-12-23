@@ -157,7 +157,12 @@ fn devices(report: &Report, w: &mut CsvWriter) {
         let sources: Vec<String> = h.sources.iter().map(|s| label(lang, "source", s)).collect();
         w.text(&sources.join(", "));
         w.decimal(h.latency_ms);
-        let ports: Vec<String> = h.open_ports.iter().map(u16::to_string).collect();
+        let ports: Vec<String> = h
+            .open_ports
+            .iter()
+            .map(u16::to_string)
+            .chain(h.open_udp_ports.iter().map(|p| format!("{p}/udp")))
+            .collect();
         w.text(&ports.join(" "));
         w.opt_int(h.risk.as_ref().map(|r| r.score));
         w.opt_text(

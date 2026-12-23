@@ -245,6 +245,7 @@ async fn execute(
         profile: settings.port_profile.clone(),
         known_hosts_only: true,
         identify: true,
+        udp: settings.udp,
         ..PortScanOptions::default()
     };
     let cve = (ctx.cve)();
@@ -313,6 +314,7 @@ mod tests {
             target: target.into(),
             kind: ScheduleKind::Discovery,
             port_profile: PortProfile::Common,
+            udp: false,
             rule: ScheduleRule::Interval { hours: 1 },
             enabled: true,
         }

@@ -41,7 +41,9 @@ function ScheduleRow({ schedule, onEdit, onDelete }: { schedule: Schedule; onEdi
         <span className="font-medium">{settings.name}</span>
         <span className="font-mono text-xs">{settings.target}</span>
         <span className="text-sm text-muted-foreground">
-          {t(`schedules.kind.${settings.kind}`)} · {ruleText(settings.rule, t)}
+          {t(`schedules.kind.${settings.kind}`)}
+          {settings.kind === "discoveryAndPorts" && settings.udp && ` ${t("schedules.kindUdp")}`} ·{" "}
+          {ruleText(settings.rule, t)}
         </span>
         <div className="ml-auto flex items-center gap-1">
           <label className="mr-2 flex items-center gap-2 text-sm">

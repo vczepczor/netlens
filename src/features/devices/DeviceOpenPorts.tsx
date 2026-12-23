@@ -74,8 +74,9 @@ export function DeviceOpenPorts({ ip }: { ip: string }) {
         <span className="font-medium">{t("devices.detail.openPorts")}:</span>
         {services.data && services.data.length > 0 ? (
           services.data.map((s) => (
-            <Badge key={s.port} variant="outline" title={s.service.product ?? undefined}>
+            <Badge key={`${s.port}/${s.protocol}`} variant="outline" title={s.service.product ?? undefined}>
               {s.port}
+              {s.protocol === "udp" ? "/udp" : ""}
               {s.service.name ? ` ${s.service.name}` : ""}
             </Badge>
           ))

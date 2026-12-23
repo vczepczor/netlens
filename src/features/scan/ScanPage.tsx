@@ -46,6 +46,7 @@ export function ScanPage() {
   const [customPorts, setCustomPorts] = useState("");
   const [knownHostsOnly, setKnownHostsOnly] = useState(true);
   const [identify, setIdentify] = useState(true);
+  const [udp, setUdp] = useState(false);
   const [syn, setSyn] = useState(false);
   const extended = useAppInfo().data?.privilegeMode === "extended";
   const [dismissedError, setDismissedError] = useState<unknown>(null);
@@ -85,7 +86,7 @@ export function ScanPage() {
       profileKind === "custom" ? { kind: "custom", ports: customPorts } : { kind: profileKind };
     // The SYN scan needs extended mode; never request it otherwise.
     const technique = extended && syn ? "syn" : "connect";
-    void scan.run(target, { ...DEFAULT_PORT_SCAN_OPTIONS, profile, knownHostsOnly, identify, technique }, confirmPublic);
+    void scan.run(target, { ...DEFAULT_PORT_SCAN_OPTIONS, profile, knownHostsOnly, identify, technique, udp }, confirmPublic);
   };
 
   const submit = (e: FormEvent) => {
@@ -174,6 +175,12 @@ export function ScanPage() {
                 {t("scan.form.identify")}
               </Label>
             </div>
+            <div className="flex items-center gap-2" title={t("scan.form.udpHint")}>
+              <Checkbox id="udp-scan" checked={udp} disabled={scan.running} onCheckedChange={(v) => setUdp(v === true)} />
+              <Label htmlFor="udp-scan" className="font-normal">
+                {t("scan.form.udp")}
+              </Label>
+            </div>
             <div className="flex items-center gap-2" title={t("scan.form.synHint")}>
               <Checkbox
                 id="syn-scan"
@@ -199,6 +206,12 @@ export function ScanPage() {
             <Info className="size-3.5 shrink-0" />
             {t(extended && syn ? "scan.form.synHint" : "scan.form.hint")}
           </p>
+          {udp && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="udp-hint">
+              <Info className="size-3.5 shrink-0" />
+              {t("scan.form.udpHint")}
+            </p>
+          )}
 
           {scan.running && progress && (
             <div className="space-y-1" data-testid="portscan-progress">

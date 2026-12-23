@@ -119,15 +119,23 @@ fn strip_banner(svc: &mut PortService) {
         ssh.ident.comment = None;
         ssh.ident.raw = format!("SSH-{}-{}", ssh.ident.proto_version, ssh.ident.software);
     }
+    if let Some(udp) = &mut svc.udp {
+        // Names, URLs and software strings the service told about itself.
+        udp.facts.clear();
+    }
 }
 
 fn report_host(host: Host, services: &[PortService], options: &ReportOptions) -> ReportHost {
-    let mut open_ports: Vec<u16> = services
-        .iter()
-        .filter(|s| s.ip == host.ip)
-        .map(|s| s.port)
-        .collect();
-    open_ports.sort_unstable();
+    let ports = |protocol: &str| {
+        let mut ports: Vec<u16> = services
+            .iter()
+            .filter(|s| s.ip == host.ip && s.protocol == protocol)
+            .map(|s| s.port)
+            .collect();
+        ports.sort_unstable();
+        ports
+    };
+    let (open_ports, open_udp_ports) = (ports("tcp"), ports("udp"));
     let mac = if options.redact_mac {
         host.mac.as_deref().map(redact_mac)
     } else {
@@ -142,6 +150,7 @@ fn report_host(host: Host, services: &[PortService], options: &ReportOptions) ->
         sources: host.sources,
         latency_ms: host.latency_ms,
         open_ports,
+        open_udp_ports,
         risk: None,
         first_seen_ms: host.first_seen_ms,
         last_seen_ms: host.last_seen_ms,

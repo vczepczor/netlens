@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { NativeSelect } from "@/components/NativeSelect";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -157,6 +158,14 @@ function ScheduleForm({ schedule, onClose }: { schedule: Schedule | "new"; onClo
             </div>
           )}
         </div>
+        {form.kind === "discoveryAndPorts" && (
+          <div className="flex items-center gap-2" title={t("scan.form.udpHint")}>
+            <Checkbox id="schedule-udp" checked={form.udp ?? false} onCheckedChange={(v) => update({ udp: v === true })} />
+            <Label htmlFor="schedule-udp" className="font-normal">
+              {t("schedules.form.udp")}
+            </Label>
+          </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">

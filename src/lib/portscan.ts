@@ -7,6 +7,7 @@ import {
   type PortScanOptions,
   type PortScanPhase,
   type PortService,
+  UDP_FACT_KEYS,
 } from "@/lib/bindings";
 import { ipSortKey } from "@/lib/discovery";
 import { useStreamingOperation } from "@/lib/operation";
@@ -19,7 +20,20 @@ export const DEFAULT_PORT_SCAN_OPTIONS: PortScanOptions = {
   ratePerSecond: 300,
   timeoutMs: 1000,
   technique: "connect",
+  udp: false,
 };
+
+/** One service: the same port number over TCP and UDP is two services. */
+export function serviceKey(s: Pick<PortService, "port" | "protocol">): string {
+  return `${s.port}/${s.protocol}`;
+}
+
+export type UdpFactKey = (typeof UDP_FACT_KEYS)[number];
+
+/** A fact key the UI has a label for (`scan.udpFact.*`). */
+export function isUdpFactKey(key: string): key is UdpFactKey {
+  return (UDP_FACT_KEYS as readonly string[]).includes(key);
+}
 
 export const LAST_PORT_SCAN_KEY = ["lastPortScan"] as const;
 
@@ -60,13 +74,16 @@ export function usePortScan() {
 export function servicesFromEvents(events: PortScanEvent[]): PortService[] {
   const byKey = new Map<string, PortService>();
   for (const e of events) {
-    if (e.type === "port") byKey.set(`${e.service.ip}:${e.service.port}`, e.service);
+    if (e.type === "port") byKey.set(`${e.service.ip}:${serviceKey(e.service)}`, e.service);
   }
   return sortServices([...byKey.values()]);
 }
 
 export function sortServices(services: PortService[]): PortService[] {
-  return [...services].sort((a, b) => ipSortKey(a.ip) - ipSortKey(b.ip) || a.port - b.port);
+  // Same port: TCP before UDP (as the backend sorts).
+  return [...services].sort(
+    (a, b) => ipSortKey(a.ip) - ipSortKey(b.ip) || a.port - b.port || a.protocol.localeCompare(b.protocol),
+  );
 }
 
 /** Group services by IP, keeping IP order. */

@@ -8,13 +8,13 @@ use crate::portscan::PortProfile;
 use crate::scheduler::{Schedule, ScheduleKind, ScheduleRule, ScheduleRunStatus, ScheduleSettings};
 
 /// Static SQL only (sqlx rejects runtime-built strings).
-const LIST_SQL: &str = "SELECT id, name, target, kind, ports_json, rule_json, enabled,
+const LIST_SQL: &str = "SELECT id, name, target, kind, ports_json, udp, rule_json, enabled,
         next_run_ms, last_run_ms, last_status, last_scan_id, last_error_code, last_error_message
      FROM schedules ORDER BY id";
-const ONE_SQL: &str = "SELECT id, name, target, kind, ports_json, rule_json, enabled,
+const ONE_SQL: &str = "SELECT id, name, target, kind, ports_json, udp, rule_json, enabled,
         next_run_ms, last_run_ms, last_status, last_scan_id, last_error_code, last_error_message
      FROM schedules WHERE id = ?";
-const DUE_SQL: &str = "SELECT id, name, target, kind, ports_json, rule_json, enabled,
+const DUE_SQL: &str = "SELECT id, name, target, kind, ports_json, udp, rule_json, enabled,
         next_run_ms, last_run_ms, last_status, last_scan_id, last_error_code, last_error_message
      FROM schedules WHERE enabled = 1 AND next_run_ms IS NOT NULL AND next_run_ms <= ?
      ORDER BY next_run_ms, id";
@@ -38,6 +38,7 @@ fn row_to_schedule(r: &sqlx::sqlite::SqliteRow) -> Option<Schedule> {
             target: r.get("target"),
             kind: ScheduleKind::parse(r.get::<&str, _>("kind")),
             port_profile,
+            udp: r.get::<i64, _>("udp") != 0,
             rule,
             enabled: r.get::<i64, _>("enabled") != 0,
         },
@@ -86,13 +87,15 @@ impl Store {
         next_run_ms: Option<i64>,
     ) -> Result<u32, StoreError> {
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO schedules (name, target, kind, ports_json, rule_json, enabled, created_ms, next_run_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO schedules (name, target, kind, ports_json, udp, rule_json, enabled, created_ms,
+                next_run_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&settings.name)
         .bind(&settings.target)
         .bind(settings.kind.as_str())
         .bind(to_json(&settings.port_profile))
+        .bind(settings.udp)
         .bind(to_json(&settings.rule))
         .bind(settings.enabled)
         .bind(now_ms())
@@ -110,13 +113,14 @@ impl Store {
         next_run_ms: Option<i64>,
     ) -> Result<bool, StoreError> {
         let result = sqlx::query(
-            "UPDATE schedules SET name = ?, target = ?, kind = ?, ports_json = ?, rule_json = ?,
-                enabled = ?, next_run_ms = ? WHERE id = ?",
+            "UPDATE schedules SET name = ?, target = ?, kind = ?, ports_json = ?, udp = ?,
+                rule_json = ?, enabled = ?, next_run_ms = ? WHERE id = ?",
         )
         .bind(&settings.name)
         .bind(&settings.target)
         .bind(settings.kind.as_str())
         .bind(to_json(&settings.port_profile))
+        .bind(settings.udp)
         .bind(to_json(&settings.rule))
         .bind(settings.enabled)
         .bind(next_run_ms)
@@ -195,6 +199,7 @@ mod tests {
             port_profile: PortProfile::Custom {
                 ports: "22,80".into(),
             },
+            udp: true,
             rule: ScheduleRule::Weekly {
                 weekday: 0,
                 hour: 3,
@@ -222,6 +227,15 @@ mod tests {
         let loaded = store.schedule(due).await.unwrap().unwrap();
         assert_eq!(loaded.settings, settings());
         assert_eq!(loaded.next_run_ms, Some(1_000.0));
+        let mut tcp_only = settings();
+        tcp_only.udp = false;
+        assert!(
+            store
+                .update_schedule(due, &tcp_only, Some(1_000))
+                .await
+                .unwrap()
+        );
+        assert!(!store.schedule(due).await.unwrap().unwrap().settings.udp);
         assert_eq!(store.list_schedules().await.unwrap().len(), 3);
 
         let ids: Vec<u32> = store

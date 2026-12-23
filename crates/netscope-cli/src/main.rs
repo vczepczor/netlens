@@ -321,6 +321,9 @@ enum ScheduleAction {
         /// Also scan the common ports of the devices found.
         #[arg(long)]
         ports: bool,
+        /// With --ports: also ask the known UDP services.
+        #[arg(long, requires = "ports")]
+        udp: bool,
         /// Run every N hours (1–168) …
         #[arg(long, conflicts_with = "daily")]
         every_hours: Option<u32>,
@@ -411,6 +414,7 @@ async fn run_schedule_action(
             name,
             target,
             ports,
+            udp,
             every_hours,
             daily,
         } => {
@@ -432,6 +436,7 @@ async fn run_schedule_action(
                     ScheduleKind::Discovery
                 },
                 port_profile: PortProfile::Common,
+                udp,
                 rule,
                 enabled: true,
             };

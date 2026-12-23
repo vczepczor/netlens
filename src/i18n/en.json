@@ -730,7 +730,7 @@
   },
   "scan": {
     "title": "Port scan",
-    "subtitle": "Open TCP ports, identified services and versions, TLS certificates.",
+    "subtitle": "Open TCP ports, answering UDP services, identified services and versions, TLS certificates.",
     "form": {
       "title": "New scan",
       "target": "Target",
@@ -746,6 +746,8 @@
       "knownHostsOnly": "Discovered devices only",
       "knownHostsOnlyHint": "Scans only addresses from the last device discovery (faster, gentler). Without it every address in the range is tried.",
       "identify": "Identify services (banner, HTTP, TLS)",
+      "udp": "UDP services (DNS, NTP, SNMP…)",
+      "udpHint": "Asks 12 well-known UDP services with an ordinary query of their own protocol (the same an ordinary client sends). Only services that answer are listed – over UDP, silence proves nothing. The scan takes a little longer.",
       "start": "Start scan",
       "cancel": "Cancel",
       "hint": "Only ordinary TCP connections and reading the services' greetings. Nothing is ever sent to printer ports (9100, 515).",
@@ -833,7 +835,58 @@
       "sshCiphers": "Ciphers",
       "sshMacs": "MACs",
       "sshCompression": "Compression",
-      "sshNoKex": "The server did not send its algorithm offer."
+      "sshNoKex": "The server did not send its algorithm offer.",
+      "udp": "What the service told about itself (UDP)"
+    },
+    "udpFact": {
+      "dns": {
+        "recursion": "Resolves outside names",
+        "version": "DNS server version"
+      },
+      "mdns": {
+        "service": "Advertised service (mDNS)"
+      },
+      "ntp": {
+        "stratum": "Stratum (distance from a reference clock)",
+        "reference": "Reference clock",
+        "version": "NTP server version",
+        "system": "System"
+      },
+      "netbios": {
+        "name": "Computer name",
+        "workgroup": "Workgroup / domain"
+      },
+      "snmp": {
+        "vendor": "Vendor (SNMP)",
+        "engineId": "SNMP engine ID",
+        "engineText": "Text in the engine ID",
+        "engineBoots": "SNMP restarts",
+        "engineTime": "Seconds since SNMP start"
+      },
+      "ssdp": {
+        "server": "Server (UPnP)",
+        "location": "Device description (UPnP)"
+      },
+      "sip": {
+        "status": "SIP answer"
+      },
+      "natpmp": {
+        "result": "NAT-PMP answer"
+      },
+      "stun": {
+        "software": "Software (STUN)"
+      },
+      "coap": {
+        "code": "CoAP response code",
+        "resources": "CoAP resources"
+      },
+      "quic": {
+        "versions": "Supported QUIC versions"
+      }
+    },
+    "udpValue": {
+      "yes": "yes",
+      "no": "no"
     },
     "findingsResult": "Security check: open findings {{count}}",
     "findingsNone": "Security check: no open findings",
@@ -1125,6 +1178,7 @@
       "discovery": "Device discovery",
       "discoveryAndPorts": "Devices + ports"
     },
+    "kindUdp": "+ UDP",
     "rule": {
       "interval": "Every N hours",
       "daily": "Daily",
@@ -1151,6 +1205,7 @@
       "target": "Range",
       "kind": "What to scan",
       "ports": "Ports",
+      "udp": "Also UDP services (DNS, NTP, SNMP…)",
       "repeat": "Repeat",
       "hours": "Interval (hours)",
       "weekday": "Day",

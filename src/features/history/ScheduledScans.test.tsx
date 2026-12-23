@@ -65,6 +65,7 @@ describe("ScheduledScans", () => {
     const row = await screen.findByTestId("schedule-1");
     expect(within(row).getByText("Home – nightly")).toBeInTheDocument();
     expect(within(row).getByText(/Devices \+ ports · Monday at 02:30/)).toBeInTheDocument();
+    expect(within(row).queryByText(/\+ UDP/)).not.toBeInTheDocument();
     expect(within(row).getByText("Failed")).toBeInTheDocument();
     expect(within(row).getByText(/Only local networks can be scheduled/)).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Show changes" })).toHaveAttribute(
@@ -94,6 +95,7 @@ describe("ScheduledScans", () => {
     const hours = within(dialog).getByLabelText("Interval (hours)");
     await userEvent.clear(hours);
     await userEvent.type(hours, "6");
+    await userEvent.click(within(dialog).getByLabelText(/Also UDP services/));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(commands.saveSchedule).toHaveBeenCalledWith(null, {
@@ -101,6 +103,7 @@ describe("ScheduledScans", () => {
       target: "192.168.33.0/24",
       kind: "discoveryAndPorts",
       portProfile: { kind: "common" },
+      udp: true,
       rule: { kind: "interval", hours: 6 },
       enabled: true,
     });
@@ -120,5 +123,12 @@ describe("ScheduledScans", () => {
     await userEvent.type(target, "8.8.8.8");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Only local networks can be scheduled/);
+  });
+
+  it("marks schedules that also ask UDP services", async () => {
+    vi.mocked(commands.listSchedules).mockResolvedValue([{ ...NIGHTLY, settings: { ...NIGHTLY.settings, udp: true } }]);
+    renderCard();
+    const row = await screen.findByTestId("schedule-1");
+    expect(within(row).getByText(/Devices \+ ports \+ UDP · Monday at 02:30/)).toBeInTheDocument();
   });
 });

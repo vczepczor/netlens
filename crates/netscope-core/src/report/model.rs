@@ -105,8 +105,11 @@ pub struct ReportHost {
     pub random_mac: bool,
     pub sources: Vec<DiscoverySource>,
     pub latency_ms: Option<f64>,
-    /// Open ports found by the scan (port scans only).
+    /// Open TCP ports found by the scan (port scans only).
     pub open_ports: Vec<u16>,
+    /// UDP services that answered (port scans with UDP only).
+    #[serde(default)]
+    pub open_udp_ports: Vec<u16>,
     /// Risk from the open findings (port scans with findings only).
     pub risk: Option<HostRisk>,
     pub first_seen_ms: Option<f64>,

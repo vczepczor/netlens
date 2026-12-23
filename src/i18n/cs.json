@@ -1023,7 +1023,7 @@
   },
   "scan": {
     "title": "Skenování portů",
-    "subtitle": "Otevřené TCP porty, rozpoznané služby a verze, TLS certifikáty.",
+    "subtitle": "Otevřené TCP porty, odpovídající UDP služby, rozpoznané služby a verze, TLS certifikáty.",
     "form": {
       "title": "Nový sken",
       "target": "Cíl",
@@ -1039,6 +1039,8 @@
       "knownHostsOnly": "Jen nalezená zařízení",
       "knownHostsOnlyHint": "Skenuje jen adresy z posledního hledání zařízení (rychlejší, šetrnější). Bez něj se zkouší každá adresa v rozsahu.",
       "identify": "Rozpoznat služby (banner, HTTP, TLS)",
+      "udp": "UDP služby (DNS, NTP, SNMP…)",
+      "udpHint": "Zeptá se 12 známých UDP služeb běžným dotazem jejich vlastního protokolu (stejným, jaký posílá obyčejný klient). Zobrazí jen služby, které odpoví – u UDP ticho nic nedokazuje. Sken trvá o něco déle.",
       "start": "Spustit sken",
       "cancel": "Zrušit",
       "hint": "Jen běžná TCP spojení a čtení úvodních zpráv služeb. Na tiskárnové porty (9100, 515) se nikdy nic neposílá.",
@@ -1126,7 +1128,58 @@
       "sshCiphers": "Šifry",
       "sshMacs": "MAC",
       "sshCompression": "Komprese",
-      "sshNoKex": "Server neposlal nabídku algoritmů."
+      "sshNoKex": "Server neposlal nabídku algoritmů.",
+      "udp": "Co služba o sobě prozradila (UDP)"
+    },
+    "udpFact": {
+      "dns": {
+        "recursion": "Vyřizuje dotazy na cizí domény",
+        "version": "Verze DNS serveru"
+      },
+      "mdns": {
+        "service": "Nabízená služba (mDNS)"
+      },
+      "ntp": {
+        "stratum": "Stratum (vzdálenost od přesného zdroje času)",
+        "reference": "Zdroj času",
+        "version": "Verze NTP serveru",
+        "system": "Systém"
+      },
+      "netbios": {
+        "name": "Jméno počítače",
+        "workgroup": "Pracovní skupina / doména"
+      },
+      "snmp": {
+        "vendor": "Výrobce (SNMP)",
+        "engineId": "SNMP engine ID",
+        "engineText": "Text v engine ID",
+        "engineBoots": "Počet startů SNMP",
+        "engineTime": "Sekund od startu SNMP"
+      },
+      "ssdp": {
+        "server": "Server (UPnP)",
+        "location": "Popis zařízení (UPnP)"
+      },
+      "sip": {
+        "status": "Odpověď SIP"
+      },
+      "natpmp": {
+        "result": "Odpověď NAT-PMP"
+      },
+      "stun": {
+        "software": "Software (STUN)"
+      },
+      "coap": {
+        "code": "Kód odpovědi CoAP",
+        "resources": "Zdroje CoAP"
+      },
+      "quic": {
+        "versions": "Podporované verze QUIC"
+      }
+    },
+    "udpValue": {
+      "yes": "ano",
+      "no": "ne"
     },
     "findingsResult": "Bezpečnostní kontrola: otevřené nálezy {{count}}",
     "findingsNone": "Bezpečnostní kontrola: žádné otevřené nálezy",
@@ -1418,6 +1471,7 @@
       "discovery": "Hledání zařízení",
       "discoveryAndPorts": "Zařízení + porty"
     },
+    "kindUdp": "+ UDP",
     "rule": {
       "interval": "Každých N hodin",
       "daily": "Denně",
@@ -1444,6 +1498,7 @@
       "target": "Rozsah",
       "kind": "Co skenovat",
       "ports": "Porty",
+      "udp": "Také UDP služby (DNS, NTP, SNMP…)",
       "repeat": "Opakování",
       "hours": "Interval (hodiny)",
       "weekday": "Den",

@@ -151,6 +151,9 @@ mod tests {
         ] {
             keys.push(format!("evidence.{}", serde_name(&e)));
         }
+        for key in crate::portscan::udp::FACT_KEYS {
+            keys.push(format!("udpFact.{key}"));
+        }
         for key in keys {
             assert!(TEXTS.contains_key(&key), "missing label {key}");
         }

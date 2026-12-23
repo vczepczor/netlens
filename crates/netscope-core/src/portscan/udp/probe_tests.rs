@@ -445,3 +445,27 @@ fn one_line_text() {
     assert_eq!(one_line(b"  a\r\n b\t\x01c ", 20), "a b .c");
     assert_eq!(one_line(b"abcdef", 3), "abc");
 }
+
+#[test]
+fn every_fact_key_is_listed() {
+    let sources = [
+        include_str!("dns.rs"),
+        include_str!("ntp.rs"),
+        include_str!("snmp.rs"),
+        include_str!("misc.rs"),
+    ];
+    let mut found = Vec::new();
+    for source in sources {
+        for part in source.split(".fact(\"").skip(1) {
+            let key = part.split('"').next().unwrap();
+            assert!(
+                super::FACT_KEYS.contains(&key),
+                "{key} missing in FACT_KEYS"
+            );
+            found.push(key);
+        }
+    }
+    for key in super::FACT_KEYS {
+        assert!(found.contains(key), "{key} is listed but never produced");
+    }
+}

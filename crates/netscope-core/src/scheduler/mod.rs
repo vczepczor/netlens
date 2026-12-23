@@ -92,6 +92,9 @@ pub struct ScheduleSettings {
     pub kind: ScheduleKind,
     /// Ports for [`ScheduleKind::DiscoveryAndPorts`].
     pub port_profile: PortProfile,
+    /// Port scans also ask the known UDP services.
+    #[serde(default)]
+    pub udp: bool,
     pub rule: ScheduleRule,
     pub enabled: bool,
 }
@@ -245,6 +248,7 @@ mod tests {
             target: target.into(),
             kind: ScheduleKind::DiscoveryAndPorts,
             port_profile: PortProfile::Common,
+            udp: false,
             rule: ScheduleRule::Daily { hour: 2, minute: 0 },
             enabled: true,
         }

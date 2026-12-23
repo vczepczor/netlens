@@ -215,6 +215,9 @@ export const events = {
 	updateAvailableEvent: makeEvent<UpdateAvailableEvent, UpdateAvailableEvent>("update-available-event"),
 };
 
+/* Constants */
+export const UDP_FACT_KEYS = ["dns.recursion","dns.version","mdns.service","ntp.stratum","ntp.reference","ntp.version","ntp.system","netbios.name","netbios.workgroup","snmp.vendor","snmp.engineId","snmp.engineText","snmp.engineBoots","snmp.engineTime","ssdp.server","ssdp.location","sip.status","natpmp.result","stun.software","coap.code","coap.resources","quic.versions"] as const;
+
 /* Types */
 /**
  *  Which alerts the user wants (all on by default). Stored by the frontend
@@ -1242,6 +1245,8 @@ export type ScheduleSettings = {
 	kind: ScheduleKind,
 	/**  Ports for [`ScheduleKind::DiscoveryAndPorts`]. */
 	portProfile: PortProfile,
+	/**  Port scans also ask the known UDP services. */
+	udp?: boolean,
 	rule: ScheduleRule,
 	enabled: boolean,
 };

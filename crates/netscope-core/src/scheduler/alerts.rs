@@ -271,6 +271,7 @@ mod tests {
                     target: "192.168.1.0/24".into(),
                     kind: ScheduleKind::DiscoveryAndPorts,
                     port_profile: PortProfile::Common,
+                    udp: false,
                     rule: ScheduleRule::Daily { hour: 2, minute: 0 },
                     enabled: true,
                 },

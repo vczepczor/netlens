@@ -250,7 +250,7 @@
         <td class="mono">{{ h.mac or "—" }}{% if h.randomMac %}<span class="sub">{{ t["col.randomMac"] }}</span>{% endif %}</td>
         <td>{{ h.vendor or "—" }}</td>
         {%- if ports_scan %}
-        <td class="mono">{{ h.openPorts | join(", ") }}</td>
+        <td class="mono">{{ h.openPorts | join(", ") }}{% if h.openPorts and h.openUdpPorts %}, {% endif %}{% for p in h.openUdpPorts %}{{ p }}/udp{% if not loop.last %}, {% endif %}{% endfor %}</td>
         <td class="num">{% if h.risk %}<span class="txt-{{ h.risk.level }}"><b>{{ h.risk.score }}</b></span>{% else %}0{% endif %}</td>
         {%- else %}
         <td>{% for src in h.sources %}{{ t["source." ~ src] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
@@ -284,6 +284,7 @@
           {{ service_label(s.service) }}
           {%- if s.http %}<span class="sub">HTTP {{ s.http.status }}{% if s.http.title %} · {{ s.http.title }}{% endif %}</span>{% endif %}
           {%- if s.banner %}<code class="banner">{{ s.banner }}</code>{% endif %}
+          {%- if s.udp and s.udp.facts %}<span class="sub">{% for f in s.udp.facts %}{{ t["udpFact." ~ f.key] or f.key }}: {{ f.value }}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
         </td>
         <td>{{ t["confidence." ~ s.service.confidence] }}</td>
         <td>

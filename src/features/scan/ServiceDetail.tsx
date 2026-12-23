@@ -2,7 +2,8 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import type { PortService, SshInfo, TlsInfo } from "@/lib/bindings";
+import type { PortService, SshInfo, TlsInfo, UdpInfo } from "@/lib/bindings";
+import { isUdpFactKey } from "@/lib/portscan";
 
 function formatDate(ms: number | null, locale: string) {
   return ms == null ? "—" : new Date(ms).toLocaleDateString(locale);
@@ -123,11 +124,30 @@ function SshDetail({ ssh }: { ssh: SshInfo }) {
   );
 }
 
+function UdpDetail({ udp }: { udp: UdpInfo }) {
+  const { t } = useTranslation();
+  const facts = udp.facts ?? [];
+  if (facts.length === 0) return null;
+  const value = (v: string) => (v === "yes" || v === "no" ? t(`scan.udpValue.${v}`) : v);
+  return (
+    <div className="space-y-2" data-testid="udp-detail">
+      <p className="font-medium">{t("scan.detail.udp")}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        {facts.map((f, i) => (
+          <Row key={`${f.key}-${i}`} label={isUdpFactKey(f.key) ? t(`scan.udpFact.${f.key}`) : f.key}>
+            {value(f.value)}
+          </Row>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** Expanded detail of one open port. */
 export function ServiceDetail({ service }: { service: PortService }) {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-4 p-3 text-sm lg:grid-cols-2" data-testid={`service-${service.ip}-${service.port}`}>
+    <div className="grid gap-4 p-3 text-sm lg:grid-cols-2" data-testid={`service-${service.ip}-${service.port}-${service.protocol}`}>
       <div className="space-y-3">
         {service.banner && (
           <div>
@@ -159,6 +179,7 @@ export function ServiceDetail({ service }: { service: PortService }) {
       </div>
       {service.tls && <TlsDetail tls={service.tls} />}
       {service.ssh && <SshDetail ssh={service.ssh} />}
+      {service.udp && <UdpDetail udp={service.udp} />}
     </div>
   );
 }

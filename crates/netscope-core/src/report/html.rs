@@ -139,6 +139,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shows_udp_services_and_their_facts() {
+        let (store, _, ports) = sample_store().await;
+        let mut ntp = PortService::open("192.168.1.1", 123, 2.0);
+        ntp.protocol = "udp".into();
+        ntp.service.name = Some("ntp".into());
+        let mut info = crate::portscan::udp::UdpInfo::default();
+        info.fact("ntp.stratum", "2");
+        ntp.udp = Some(info);
+        store.save_service(ports, &ntp).await.unwrap();
+
+        let mut options = ReportOptions::new(ReportLanguage::En);
+        options.scan_id = Some(ports);
+        let report = build(&store, &options).await.unwrap();
+        assert_eq!(report.hosts[0].open_ports, [22, 23]);
+        assert_eq!(report.hosts[0].open_udp_ports, [123]);
+        let html = render(&report).unwrap();
+        assert!(html.contains("22, 23, 123/udp"));
+        assert!(html.contains("123/udp"));
+        assert!(html.contains("Stratum (distance from a reference clock): 2"));
+
+        // Facts are what the device told about itself: left out with banners.
+        options.include_banners = false;
+        let html = render(&build(&store, &options).await.unwrap()).unwrap();
+        assert!(html.contains("123/udp"));
+        assert!(!html.contains("Stratum"));
+    }
+
+    #[tokio::test]
     async fn device_data_is_escaped_never_markup() {
         let (store, _, _) = sample_store().await;
         // A hostile device answers with markup in its banner, HTTP title

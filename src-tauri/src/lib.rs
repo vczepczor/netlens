@@ -96,6 +96,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<netscope_core::ErrorPayload>()
         // Stored by the frontend in settings.json, read by the backend.
         .typ::<netscope_core::scheduler::alerts::AlertSettings>()
+        // Labels for every UDP fact exist in the i18n files (tested there).
+        .constant("UDP_FACT_KEYS", netscope_core::portscan::udp::FACT_KEYS)
         // One TS type per Rust type (no separate _Serialize/_Deserialize variants).
         .disable_serde_phases()
 }

@@ -81,6 +81,33 @@ pub struct UdpFact {
     pub value: String,
 }
 
+/// Every [`UdpFact::key`] the probes produce (the UI and reports have a
+/// label for each; a test checks the probe sources against this list).
+pub const FACT_KEYS: &[&str] = &[
+    "dns.recursion",
+    "dns.version",
+    "mdns.service",
+    "ntp.stratum",
+    "ntp.reference",
+    "ntp.version",
+    "ntp.system",
+    "netbios.name",
+    "netbios.workgroup",
+    "snmp.vendor",
+    "snmp.engineId",
+    "snmp.engineText",
+    "snmp.engineBoots",
+    "snmp.engineTime",
+    "ssdp.server",
+    "ssdp.location",
+    "sip.status",
+    "natpmp.result",
+    "stun.software",
+    "coap.code",
+    "coap.resources",
+    "quic.versions",
+];
+
 impl UdpInfo {
     pub fn fact(&mut self, key: &str, value: impl Into<String>) {
         self.facts.push(UdpFact {

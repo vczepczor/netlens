@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", async () => ({
   Channel: (await import("@/test/tauri-mocks")).FakeChannel,
 }));
 
-vi.mock("@/lib/bindings", () => ({
+vi.mock("@/lib/bindings", async () => ({
   commands: {
     suggestedTargets: vi.fn(),
     lastDiscovery: vi.fn(),
@@ -22,6 +22,7 @@ vi.mock("@/lib/bindings", () => ({
     cancelOperation: vi.fn().mockResolvedValue(true),
     getAppInfo: vi.fn(),
   },
+  UDP_FACT_KEYS: (await vi.importActual<typeof import("@/lib/bindings")>("@/lib/bindings")).UDP_FACT_KEYS,
 }));
 
 const service = (ip: string, port: number, over: Partial<PortService> = {}): PortService => ({
@@ -122,7 +123,7 @@ describe("ScanPage", () => {
     expect(within(host).getByText("self-signed")).toBeInTheDocument();
 
     await user.click(within(host).getByText("443/tcp"));
-    const detail = await screen.findByTestId("service-192.168.1.1-443");
+    const detail = await screen.findByTestId("service-192.168.1.1-443-tcp");
     expect(detail).toHaveTextContent("tplinkwifi.net");
     expect(detail).toHaveTextContent("Neznámý vydavatel");
     expect(detail).toHaveTextContent("Opening...");
@@ -195,5 +196,58 @@ describe("ScanPage", () => {
       channel?.emit({ type: "techniqueFallback", hosts: 1 });
     });
     expect(await screen.findByText(/místo SYN .*: 1/)).toBeInTheDocument();
+  });
+
+  it("asks UDP services on request and shows what they told", async () => {
+    let channel: FakeChannel<PortScanEvent> | undefined;
+    vi.mocked(commands.startPortScan).mockImplementation(async (_t, _o, _c, ch) => {
+      channel = ch as unknown as FakeChannel<PortScanEvent>;
+      return 11;
+    });
+    const user = userEvent.setup();
+    renderPage("/scan?target=192.168.1.1");
+    const udp = await screen.findByRole("checkbox", { name: /UDP služby/ });
+    expect(udp).not.toBeChecked();
+    expect(screen.queryByTestId("udp-hint")).not.toBeInTheDocument();
+    await user.click(udp);
+    expect(screen.getByTestId("udp-hint")).toHaveTextContent("ticho nic nedokazuje");
+    await user.click(screen.getByRole("button", { name: /Spustit sken/ }));
+    expect(commands.startPortScan).toHaveBeenCalledWith(
+      "192.168.1.1",
+      expect.objectContaining({ udp: true }),
+      false,
+      expect.anything(),
+    );
+
+    act(() => {
+      channel?.emit({ type: "started", scanId: 12, target: "192.168.1.1", hosts: 1, ports: 150 });
+      channel?.emit({ type: "port", service: service("192.168.1.1", 53, { service: { name: "dns", product: null, version: null, confidence: "medium", rule: null } }) });
+      channel?.emit({ type: "progress", phase: "udp", done: 3, total: 12 });
+      channel?.emit({
+        type: "port",
+        service: service("192.168.1.1", 53, {
+          protocol: "udp",
+          service: { name: "dns", product: "dnsmasq", version: "2.89", confidence: "high", rule: "udp-dns" },
+          udp: {
+            facts: [
+              { key: "dns.recursion", value: "yes" },
+              { key: "dns.version", value: "dnsmasq-2.89" },
+              { key: "future.key", value: "kept" },
+            ],
+            dnsRecursion: true,
+          },
+        }),
+      });
+    });
+    expect(screen.getByTestId("portscan-progress")).toHaveTextContent("Dotazuji UDP služby");
+    // The same port number over TCP and UDP is two rows.
+    const host = await screen.findByTestId("host-192.168.1.1");
+    expect(within(host).getByText("53/tcp")).toBeInTheDocument();
+    await user.click(within(host).getByText("53/udp"));
+    const detail = await screen.findByTestId("service-192.168.1.1-53-udp");
+    expect(within(detail).getByTestId("udp-detail")).toHaveTextContent("Vyřizuje dotazy na cizí doményano");
+    expect(detail).toHaveTextContent("Verze DNS serverudnsmasq-2.89");
+    expect(detail).toHaveTextContent("future.keykept");
+    expect(screen.queryByTestId("service-192.168.1.1-53-tcp")).not.toBeInTheDocument();
   });
 });

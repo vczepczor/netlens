@@ -32,6 +32,7 @@ export const DEFAULT_SCHEDULE: ScheduleSettings = {
   target: "",
   kind: "discoveryAndPorts",
   portProfile: { kind: "common" },
+  udp: false,
   rule: { kind: "daily", hour: 2, minute: 0 },
   enabled: true,
 };
