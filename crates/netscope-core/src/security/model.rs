@@ -138,6 +138,10 @@ pub enum EvidenceKey {
     DnsRecursion,
     /// Default SNMP community the device accepted.
     SnmpCommunity,
+    /// The service can switch to TLS on request (STARTTLS / AUTH TLS).
+    StartTls,
+    /// Sign-in with a readable password is offered before encryption.
+    PlainLogin,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

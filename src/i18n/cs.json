@@ -1322,7 +1322,9 @@
       "upnpDescription": "Popis od programu",
       "upnpRemoteHost": "Povolená vzdálená adresa",
       "dnsRecursion": "Vyřizuje dotazy na cizí domény",
-      "snmpCommunity": "Přijatá SNMP community"
+      "snmpCommunity": "Přijatá SNMP community",
+      "startTls": "Nabízí přechod na šifrování (STARTTLS)",
+      "plainLogin": "Přihlášení heslem bez šifrování"
     },
     "vuln": {
       "title": "Data o zranitelnostech",

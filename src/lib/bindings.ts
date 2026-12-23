@@ -572,7 +572,11 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  A DNS server resolved an outside name for NetScope. */
 "dnsRecursion" | 
 /**  Default SNMP community the device accepted. */
-"snmpCommunity";
+"snmpCommunity" | 
+/**  The service can switch to TLS on request (STARTTLS / AUTH TLS). */
+"startTls" | 
+/**  Sign-in with a readable password is offered before encryption. */
+"plainLogin";
 
 /**  One value of a header, possibly with sub-fields (flags, options). */
 export type Field = {
@@ -1040,6 +1044,8 @@ export type PortService = {
 	smb?: SmbInfo | null,
 	/**  SSH identification and algorithm offer (SSH servers only). */
 	ssh?: SshInfo | null,
+	/**  What a mail or FTP service offers before encryption. */
+	starttls?: StartTlsInfo | null,
 	/**  What the service answered to NetScope's question (UDP only). */
 	udp?: UdpInfo | null,
 	/**  Unix time in ms; filled in when loaded from the database. */
@@ -1376,6 +1382,21 @@ export type SshInfo = {
 	/**  `None` when the server did not send a readable KEXINIT. */
 	kexInit: KexInit | null,
 };
+
+/**  What a service offers before the connection is encrypted. */
+export type StartTlsInfo = {
+	protocol: StartTlsProtocol,
+	/**  The server can switch this connection to TLS. */
+	offered: boolean,
+	/**
+	 *  The server advertises sign-in with a readable password on the
+	 *  unencrypted connection. `None` = the protocol does not tell (FTP).
+	 */
+	plainLogin: boolean | null,
+};
+
+/**  Protocols whose switch to TLS we know. */
+export type StartTlsProtocol = "smtp" | "imap" | "pop3" | "ftp";
 
 /**  Why recording ended. */
 export type StopReason = 

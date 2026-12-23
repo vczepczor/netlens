@@ -1029,7 +1029,9 @@
       "upnpDescription": "Description from the program",
       "upnpRemoteHost": "Allowed remote address",
       "dnsRecursion": "Resolves outside names",
-      "snmpCommunity": "Accepted SNMP community"
+      "snmpCommunity": "Accepted SNMP community",
+      "startTls": "Offers to switch to encryption (STARTTLS)",
+      "plainLogin": "Password sign-in without encryption"
     },
     "vuln": {
       "title": "Vulnerability data",

@@ -65,6 +65,12 @@ enum RawCondition {
     /// The default SNMP community `public` was accepted (`true`) / tried and
     /// refused. Never matches unless the opt-in check ran.
     SnmpPublic(bool),
+    /// The service offers (`true`) / does not offer STARTTLS. Never matches
+    /// services that were not asked.
+    StartTls(bool),
+    /// Sign-in with a readable password is offered before encryption. Never
+    /// matches when the protocol does not tell.
+    PlainLogin(bool),
     /// The host address is public (`true`) / private or link-local.
     PublicAddress(bool),
     /// Service name is one of these (case-insensitive).
@@ -129,6 +135,8 @@ enum Condition {
     Protocol(String),
     DnsRecursion(bool),
     SnmpPublic(bool),
+    StartTls(bool),
+    PlainLogin(bool),
     PublicAddress(bool),
     Service(Vec<String>),
     Product(Vec<String>),
@@ -175,6 +183,8 @@ impl Condition {
             }
             RawCondition::DnsRecursion(b) => Condition::DnsRecursion(b),
             RawCondition::SnmpPublic(b) => Condition::SnmpPublic(b),
+            RawCondition::StartTls(b) => Condition::StartTls(b),
+            RawCondition::PlainLogin(b) => Condition::PlainLogin(b),
             RawCondition::PublicAddress(b) => Condition::PublicAddress(b),
             RawCondition::Service(s) => Condition::Service(lower(s)),
             RawCondition::Product(p) => Condition::Product(lower(p)),
@@ -227,18 +237,21 @@ impl Condition {
             }),
             Condition::DnsRecursion(want) => {
                 let recursion = svc.udp.as_ref()?.dns_recursion?;
-                (recursion == *want).then(|| {
-                    Match::facts(vec![Evidence::new(
-                        EvidenceKey::DnsRecursion,
-                        if recursion { "yes" } else { "no" },
-                    )])
-                })
+                (recursion == *want).then(|| yes_no(EvidenceKey::DnsRecursion, recursion))
             }
             Condition::SnmpPublic(want) => {
                 let accepted = svc.udp.as_ref()?.snmp_public?;
                 (accepted == *want).then(|| {
                     Match::facts(vec![Evidence::new(EvidenceKey::SnmpCommunity, "public")])
                 })
+            }
+            Condition::StartTls(want) => {
+                let offered = svc.starttls.as_ref()?.offered;
+                (offered == *want).then(|| yes_no(EvidenceKey::StartTls, offered))
+            }
+            Condition::PlainLogin(want) => {
+                let plain = svc.starttls.as_ref()?.plain_login?;
+                (plain == *want).then(|| yes_no(EvidenceKey::PlainLogin, plain))
             }
             Condition::PublicAddress(want) => {
                 let ip: std::net::Ipv4Addr = svc.ip.parse().ok()?;
@@ -420,6 +433,10 @@ impl Match {
             identity: false,
         }
     }
+}
+
+fn yes_no(key: EvidenceKey, value: bool) -> Match {
+    Match::facts(vec![Evidence::new(key, if value { "yes" } else { "no" })])
 }
 
 fn truncate(text: &str) -> String {
@@ -643,7 +660,7 @@ pub fn evaluate(services: &[PortService], ctx: &EvalContext) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::portscan::{HttpInfo, ServiceInfo, TlsInfo};
+    use crate::portscan::{HttpInfo, ServiceInfo, StartTlsInfo, StartTlsProtocol, TlsInfo};
 
     const NOW: f64 = 1_800_000_000_000.0; // 2027-01-15
 
@@ -779,6 +796,71 @@ mod tests {
         assert_eq!(ids(&findings), ["snmp-default-community", "snmp-reachable"]);
         assert_eq!(findings[0].severity, Severity::High);
         assert_eq!(findings[0].confidence, Confidence::High);
+    }
+
+    fn starttls(
+        port: u16,
+        name: &str,
+        protocol: StartTlsProtocol,
+        offered: bool,
+        plain_login: Option<bool>,
+    ) -> PortService {
+        let mut s = svc(port, name, Confidence::High);
+        s.starttls = Some(StartTlsInfo {
+            protocol,
+            offered,
+            plain_login,
+        });
+        s
+    }
+
+    #[test]
+    fn mail_rules_follow_the_starttls_offer() {
+        use StartTlsProtocol::{Imap, Pop3, Smtp};
+        let good = starttls(25, "smtp", Smtp, true, Some(false));
+        assert!(shipped(&[good]).is_empty());
+        let mut ids = shipped(&[starttls(587, "smtp-submission", Smtp, false, Some(true))]);
+        ids.sort();
+        assert_eq!(ids, ["mail-login-cleartext", "smtp-no-starttls"]);
+
+        let imap = starttls(143, "imap", Imap, true, Some(true));
+        let findings = evaluate(&[imap], &ctx());
+        assert_eq!(super::tests::ids(&findings), ["mail-login-cleartext"]);
+        assert_eq!(findings[0].severity, Severity::Medium);
+        assert_eq!(findings[0].confidence, Confidence::Medium);
+        assert!(
+            findings[0]
+                .evidence
+                .contains(&Evidence::new(EvidenceKey::PlainLogin, "yes"))
+        );
+
+        // Not told, or not asked at all: nothing to report.
+        assert!(shipped(&[starttls(110, "pop3", Pop3, false, None)]).is_empty());
+        assert!(shipped(&[svc(25, "smtp", Confidence::Low)]).is_empty());
+    }
+
+    #[test]
+    fn ftp_with_auth_tls_is_not_called_unencrypted() {
+        use StartTlsProtocol::Ftp;
+        assert_eq!(
+            shipped(&[starttls(21, "ftp", Ftp, false, None)]),
+            ["ftp-cleartext"]
+        );
+        assert_eq!(
+            shipped(&[svc(21, "ftp", Confidence::High)]),
+            ["ftp-cleartext"],
+            "no clear answer to AUTH TLS"
+        );
+        // Offered – with or without a handshake we could complete.
+        let mut tls = starttls(21, "ftp", Ftp, true, None);
+        assert_eq!(shipped(&[tls.clone()]), ["ftp-tls-optional"]);
+        tls.tls = tls_svc(cert(-1.0), Some(TrustProblem::Expired)).tls;
+        let mut ids = shipped(&[tls]);
+        ids.sort();
+        assert_eq!(
+            ids,
+            ["cert-expired", "cert-self-signed", "ftp-tls-optional"]
+        );
     }
 
     #[test]

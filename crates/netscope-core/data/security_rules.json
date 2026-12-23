@@ -49,6 +49,11 @@
           },
           {
             "tls": false
+          },
+          {
+            "not": {
+              "startTls": true
+            }
           }
         ]
       },
@@ -66,6 +71,106 @@
       },
       "references": [
         "https://en.wikipedia.org/wiki/File_Transfer_Protocol#Security"
+      ]
+    },
+    {
+      "id": "ftp-tls-optional",
+      "severity": "info",
+      "confidence": "medium",
+      "when": {
+        "allOf": [
+          {
+            "service": [
+              "ftp"
+            ]
+          },
+          {
+            "startTls": true
+          }
+        ]
+      },
+      "title": {
+        "cs": "FTP umí šifrování, ověřte, že ho vyžaduje",
+        "en": "FTP supports encryption, check that it is required"
+      },
+      "description": {
+        "cs": "Server nabízí šifrované spojení (AUTH TLS), ale začíná nešifrovaně. Pokud šifrování nevyžaduje, klient se může přihlásit i čitelně a heslo putuje sítí nechráněné. NetScope se nepřihlašuje, takže to nedokáže ověřit.",
+        "en": "The server offers an encrypted connection (AUTH TLS) but starts without encryption. Unless it requires encryption, a client can also sign in in plain text and the password travels unprotected. NetScope does not sign in, so it cannot check this."
+      },
+      "remediation": {
+        "cs": "V nastavení serveru zapněte povinné šifrování pro přihlášení i přenos dat (např. ve vsftpd force_local_logins_ssl a force_local_data_ssl). Ještě lepší je SFTP (přes SSH).",
+        "en": "Require encryption for both sign-in and data in the server settings (e.g. force_local_logins_ssl and force_local_data_ssl in vsftpd). SFTP (over SSH) is better still."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc4217"
+      ]
+    },
+    {
+      "id": "mail-login-cleartext",
+      "severity": "medium",
+      "confidence": "medium",
+      "when": {
+        "allOf": [
+          {
+            "service": [
+              "smtp",
+              "smtp-submission",
+              "imap",
+              "pop3"
+            ]
+          },
+          {
+            "plainLogin": true
+          }
+        ]
+      },
+      "title": {
+        "cs": "Pošta přijímá heslo bez šifrování",
+        "en": "Mail server accepts passwords without encryption"
+      },
+      "description": {
+        "cs": "Poštovní server nabízí přihlášení čitelným heslem ještě před zapnutím šifrování. Špatně nastavený poštovní program tak může heslo poslat sítí čitelně. Některé servery to nabízejí jen důvěryhodným adresám, například při skenu ze stejného počítače.",
+        "en": "The mail server offers sign-in with a readable password before encryption is switched on. A misconfigured mail program may send the password across the network in plain text. Some servers offer this only to trusted addresses, for example when scanned from the same computer."
+      },
+      "remediation": {
+        "cs": "Povolte přihlášení až po zapnutí TLS (v Dovecotu disable_plaintext_auth = yes, od verze 2.4 auth_allow_cleartext = no, v Postfixu smtpd_tls_auth_only = yes). V poštovních programech nastavte SSL/TLS nebo povinné STARTTLS.",
+        "en": "Allow sign-in only after TLS is active (disable_plaintext_auth = yes in Dovecot, auth_allow_cleartext = no since version 2.4, smtpd_tls_auth_only = yes in Postfix). Set mail programs to SSL/TLS or required STARTTLS."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc8314"
+      ]
+    },
+    {
+      "id": "smtp-no-starttls",
+      "severity": "low",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "service": [
+              "smtp",
+              "smtp-submission"
+            ]
+          },
+          {
+            "startTls": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Poštovní server neumí šifrování",
+        "en": "Mail server does not support encryption"
+      },
+      "description": {
+        "cs": "SMTP server nenabízí STARTTLS, takže e-maily přijímá jen nešifrovaně. Kdo vidí provoz v síti, může zprávy číst.",
+        "en": "The SMTP server does not offer STARTTLS, so it accepts mail only without encryption. Anyone who can see the network traffic can read the messages."
+      },
+      "remediation": {
+        "cs": "Zapněte na serveru STARTTLS s platným certifikátem. Pokud poštu přijímat nemá (např. tiskárna nebo NAS), službu vypněte.",
+        "en": "Enable STARTTLS with a valid certificate on the server. If the device should not receive mail at all (e.g. a printer or NAS), turn the service off."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc3207"
       ]
     },
     {

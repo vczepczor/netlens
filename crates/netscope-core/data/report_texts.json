@@ -71,6 +71,8 @@
   "evidence.upnpRemoteHost": { "cs": "Povolená vzdálená adresa", "en": "Allowed remote address" },
   "evidence.dnsRecursion": { "cs": "Vyřizuje dotazy na cizí domény", "en": "Resolves outside names" },
   "evidence.snmpCommunity": { "cs": "Přijatá SNMP community", "en": "Accepted SNMP community" },
+  "evidence.startTls": { "cs": "Nabízí přechod na šifrování (STARTTLS)", "en": "Offers to switch to encryption (STARTTLS)" },
+  "evidence.plainLogin": { "cs": "Přihlášení heslem bez šifrování", "en": "Password sign-in without encryption" },
   "udpFact.dns.recursion": { "cs": "Vyřizuje dotazy na cizí domény", "en": "Resolves outside names" },
   "udpFact.dns.version": { "cs": "Verze DNS serveru", "en": "DNS server version" },
   "udpFact.mdns.service": { "cs": "Nabízená služba (mDNS)", "en": "Advertised service (mDNS)" },
