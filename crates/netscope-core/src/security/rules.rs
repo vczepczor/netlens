@@ -71,6 +71,9 @@ enum RawCondition {
     /// Sign-in with a readable password is offered before encryption. Never
     /// matches when the protocol does not tell.
     PlainLogin(bool),
+    /// FTP let `anonymous` in (`true`) / refused. Never matches unless the
+    /// opt-in check ran.
+    FtpAnonymous(bool),
     /// The host address is public (`true`) / private or link-local.
     PublicAddress(bool),
     /// Service name is one of these (case-insensitive).
@@ -137,6 +140,7 @@ enum Condition {
     SnmpPublic(bool),
     StartTls(bool),
     PlainLogin(bool),
+    FtpAnonymous(bool),
     PublicAddress(bool),
     Service(Vec<String>),
     Product(Vec<String>),
@@ -185,6 +189,7 @@ impl Condition {
             RawCondition::SnmpPublic(b) => Condition::SnmpPublic(b),
             RawCondition::StartTls(b) => Condition::StartTls(b),
             RawCondition::PlainLogin(b) => Condition::PlainLogin(b),
+            RawCondition::FtpAnonymous(b) => Condition::FtpAnonymous(b),
             RawCondition::PublicAddress(b) => Condition::PublicAddress(b),
             RawCondition::Service(s) => Condition::Service(lower(s)),
             RawCondition::Product(p) => Condition::Product(lower(p)),
@@ -252,6 +257,11 @@ impl Condition {
             Condition::PlainLogin(want) => {
                 let plain = svc.starttls.as_ref()?.plain_login?;
                 (plain == *want).then(|| yes_no(EvidenceKey::PlainLogin, plain))
+            }
+            Condition::FtpAnonymous(want) => {
+                let anonymous = svc.ftp.as_ref()?.anonymous;
+                (anonymous == *want)
+                    .then(|| Match::facts(vec![Evidence::new(EvidenceKey::FtpLogin, "anonymous")]))
             }
             Condition::PublicAddress(want) => {
                 let ip: std::net::Ipv4Addr = svc.ip.parse().ok()?;
@@ -861,6 +871,22 @@ mod tests {
             ids,
             ["cert-expired", "cert-self-signed", "ftp-tls-optional"]
         );
+    }
+
+    #[test]
+    fn anonymous_ftp_is_a_finding_only_when_accepted() {
+        let mut ftp = starttls(21, "ftp", StartTlsProtocol::Ftp, true, None);
+        assert_eq!(shipped(&[ftp.clone()]), ["ftp-tls-optional"], "not tried");
+        ftp.ftp = Some(crate::portscan::FtpInfo { anonymous: false });
+        assert_eq!(shipped(&[ftp.clone()]), ["ftp-tls-optional"], "refused");
+        ftp.ftp = Some(crate::portscan::FtpInfo { anonymous: true });
+        let findings = evaluate(&[ftp], &ctx());
+        assert_eq!(
+            super::tests::ids(&findings),
+            ["ftp-anonymous", "ftp-tls-optional"]
+        );
+        assert_eq!(findings[0].severity, Severity::Medium);
+        assert_eq!(findings[0].confidence, Confidence::High);
     }
 
     #[test]

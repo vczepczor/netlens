@@ -106,6 +106,30 @@
       ]
     },
     {
+      "id": "ftp-anonymous",
+      "severity": "medium",
+      "confidence": "high",
+      "when": {
+        "ftpAnonymous": true
+      },
+      "title": {
+        "cs": "FTP pustí kohokoli bez hesla",
+        "en": "FTP lets anyone in without a password"
+      },
+      "description": {
+        "cs": "Server přijal přihlášení jménem „anonymous“. Kdokoli v síti si tak může prohlížet zpřístupněné soubory a při špatném nastavení je i nahrávat nebo mazat (to NetScope nezkouší). U veřejného archivu souborů může jít o záměr.",
+        "en": "The server accepted the sign-in name \"anonymous\". Anyone on the network can browse the shared files and, if misconfigured, also upload or delete them (NetScope does not try that). For a public file archive this may be intended."
+      },
+      "remediation": {
+        "cs": "Pokud nejde o záměr, vypněte anonymní přístup (např. ve vsftpd anonymous_enable=NO). Jinak ověřte, že je jen pro čtení a neobsahuje nic soukromého.",
+        "en": "Unless it is intended, turn anonymous access off (e.g. anonymous_enable=NO in vsftpd). Otherwise check that it is read-only and contains nothing private."
+      },
+      "references": [
+        "https://datatracker.ietf.org/doc/html/rfc1635",
+        "https://cwe.mitre.org/data/definitions/306.html"
+      ]
+    },
+    {
       "id": "mail-login-cleartext",
       "severity": "medium",
       "confidence": "medium",

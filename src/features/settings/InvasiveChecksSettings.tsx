@@ -10,6 +10,11 @@ import { commands, type InvasiveChecks } from "@/lib/bindings";
 
 const INVASIVE_KEY = ["invasiveChecks"] as const;
 
+const CHECKS = [
+  { key: "snmpPublic", id: "invasive-snmp-public" },
+  { key: "ftpAnonymous", id: "invasive-ftp-anonymous" },
+] as const satisfies readonly { key: keyof InvasiveChecks; id: string }[];
+
 /**
  * Opt-in invasive checks. The backend stores them (with an audit entry) and
  * scans read them there, so this is not part of settings.json.
@@ -34,19 +39,22 @@ export function InvasiveChecksSettings() {
         <CardDescription>{t("settings.invasive.description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="invasive-snmp-public"
-            className="mt-0.5"
-            disabled={!checks.data || save.isPending}
-            checked={checks.data?.snmpPublic ?? false}
-            onCheckedChange={(v) => save.mutate({ snmpPublic: v === true })}
-          />
-          <div className="space-y-1">
-            <Label htmlFor="invasive-snmp-public">{t("settings.invasive.snmpPublic")}</Label>
-            <p className="text-xs text-muted-foreground">{t("settings.invasive.snmpPublicHint")}</p>
+        {CHECKS.map(({ key, id }) => (
+          <div key={key} className="flex items-start gap-2">
+            <Checkbox
+              id={id}
+              className="mt-0.5"
+              disabled={!checks.data || save.isPending}
+              checked={checks.data?.[key] ?? false}
+              // The backend replaces all checks at once: keep the others.
+              onCheckedChange={(v) => checks.data && save.mutate({ ...checks.data, [key]: v === true })}
+            />
+            <div className="space-y-1">
+              <Label htmlFor={id}>{t(`settings.invasive.${key}`)}</Label>
+              <p className="text-xs text-muted-foreground">{t(`settings.invasive.${key}Hint`)}</p>
+            </div>
           </div>
-        </div>
+        ))}
         <p className="text-xs text-muted-foreground">{t("settings.invasive.scope")}</p>
         {error != null && <ErrorAlert error={error} />}
       </CardContent>

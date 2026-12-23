@@ -56,8 +56,10 @@
       "badge": "Invasive",
       "description": "These checks go further than an ordinary query to a service. They are off by default. Switch them on only for networks you own or have explicit permission to test.",
       "snmpPublic": "Try the default SNMP password \"public\"",
+      "ftpAnonymous": "Try anonymous FTP sign-in",
+      "ftpAnonymousHint": "Sends every FTP server found by a scan a single sign-in attempt with the name \"anonymous\" and disconnects right away. It does not list, read or change files and tries no other names or passwords. The server usually logs the attempt.",
       "snmpPublicHint": "In scans with UDP services, sends every device that answers SNMP a single request with the default password \"public\". It only reads the device description, changes nothing and tries no other passwords. Some devices log the attempt or alert their administrator.",
-      "scope": "Applies to scheduled scans with UDP too. Switching it on or off and every use are written to the audit log."
+      "scope": "Applies to scheduled scans too. Switching it on or off and every use are written to the audit log."
     },
     "alerts": {
       "title": "Notifications",
@@ -836,6 +838,18 @@
       "weakCiphers": "Weak ciphers",
       "smb1Enabled": "SMB1 is enabled (outdated and risky protocol).",
       "smb1Disabled": "SMB1 is disabled.",
+      "starttls": {
+        "title": "Switching to encryption",
+        "offered": "STARTTLS",
+        "yes": "Offered. The connection starts unencrypted and switches to TLS on request.",
+        "no": "Not offered. The communication stays unencrypted.",
+        "plainLogin": "Password without encryption",
+        "plainYes": "The server offers sign-in with a readable password even without encryption.",
+        "plainNo": "Without encryption the server does not offer sign-in with a readable password."
+      },
+      "ftpAnonymous": "Anonymous sign-in",
+      "ftpAnonymousYes": "Allowed: the server lets anyone in without a password.",
+      "ftpAnonymousNo": "Refused.",
       "ssh": "SSH",
       "sshIdent": "Identification",
       "sshKex": "Key exchange",
@@ -1031,7 +1045,8 @@
       "dnsRecursion": "Resolves outside names",
       "snmpCommunity": "Accepted SNMP community",
       "startTls": "Offers to switch to encryption (STARTTLS)",
-      "plainLogin": "Password sign-in without encryption"
+      "plainLogin": "Password sign-in without encryption",
+      "ftpLogin": "Name accepted without an account"
     },
     "vuln": {
       "title": "Vulnerability data",

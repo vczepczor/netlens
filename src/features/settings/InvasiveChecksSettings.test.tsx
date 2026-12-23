@@ -23,7 +23,7 @@ function renderCard() {
 describe("InvasiveChecksSettings", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
-    vi.mocked(commands.invasiveChecks).mockReset().mockResolvedValue({ snmpPublic: false });
+    vi.mocked(commands.invasiveChecks).mockReset().mockResolvedValue({ snmpPublic: false, ftpAnonymous: false });
     vi.mocked(commands.setInvasiveChecks).mockReset().mockImplementation(async (checks) => checks);
   });
 
@@ -37,8 +37,22 @@ describe("InvasiveChecksSettings", () => {
     expect(commands.setInvasiveChecks).not.toHaveBeenCalled();
 
     await userEvent.click(toggle);
-    expect(commands.setInvasiveChecks).toHaveBeenCalledWith({ snmpPublic: true });
+    expect(commands.setInvasiveChecks).toHaveBeenCalledWith({ snmpPublic: true, ftpAnonymous: false });
     await vi.waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it("changes one check without touching the other", async () => {
+    vi.mocked(commands.invasiveChecks).mockResolvedValue({ snmpPublic: true, ftpAnonymous: false });
+    renderCard();
+    const ftp = await screen.findByRole("checkbox", { name: /anonymous FTP/ });
+    await vi.waitFor(() => expect(ftp).toBeEnabled());
+    expect(ftp).not.toBeChecked();
+    await userEvent.click(ftp);
+    expect(commands.setInvasiveChecks).toHaveBeenLastCalledWith({ snmpPublic: true, ftpAnonymous: true });
+    await vi.waitFor(() => expect(ftp).toBeChecked());
+
+    await userEvent.click(screen.getByRole("checkbox", { name: /default SNMP password/ }));
+    expect(commands.setInvasiveChecks).toHaveBeenLastCalledWith({ snmpPublic: false, ftpAnonymous: true });
   });
 
   it("stays off when the backend cannot save it", async () => {

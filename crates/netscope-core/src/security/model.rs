@@ -142,6 +142,8 @@ pub enum EvidenceKey {
     StartTls,
     /// Sign-in with a readable password is offered before encryption.
     PlainLogin,
+    /// Name an FTP server accepted without an account.
+    FtpLogin,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

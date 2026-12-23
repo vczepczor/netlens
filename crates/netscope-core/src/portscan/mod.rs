@@ -3,6 +3,7 @@
 //! (see `run`).
 
 pub mod connect;
+pub mod ftp;
 pub mod model;
 pub mod os_guess;
 pub mod ports;
@@ -18,6 +19,7 @@ pub mod tls_legacy;
 pub mod udp;
 
 pub use connect::{ConnectOptions, ConnectResult, PortState};
+pub use ftp::FtpInfo;
 pub use model::PortService;
 pub use os_guess::{OsFamily, OsGuess};
 pub use ports::{COMMON_PORTS, PortProfile, parse_ports};

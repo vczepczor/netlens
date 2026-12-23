@@ -11,6 +11,7 @@ use specta::Type;
 use tokio_util::sync::CancellationToken;
 
 use super::connect::{self, ConnectOptions, PortState};
+use super::ftp::{self, FtpInfo};
 use super::model::PortService;
 use super::os_guess::{self, OsGuess};
 use super::ports::PortProfile;
@@ -34,6 +35,8 @@ pub const PORT_SCAN_KIND: &str = "ports";
 const IDENTIFY_CONCURRENCY: usize = 16;
 /// Finding of the opt-in SNMP check; stays open while the check is off.
 const SNMP_PUBLIC_RULE_ID: &str = "snmp-default-community";
+/// The same for the opt-in anonymous FTP check.
+const FTP_ANONYMOUS_RULE_ID: &str = "ftp-anonymous";
 /// Addresses named in one audit entry at most.
 const MAX_AUDITED_HOSTS: usize = 50;
 /// Extra UDP attempts after a timeout (datagrams get lost).
@@ -308,17 +311,17 @@ pub async fn scan_ports_with(
     let phases = match run_phases(&hosts, &ports, options, syn_run, cancel, &mut emit).await {
         Ok((mut services, os_guesses, cancelled)) => {
             let target = target.to_string();
-            snmp_public_check(store, &target, options, &mut services, cancel, &mut emit)
+            invasive_checks(store, &target, options, &mut services, cancel, &mut emit)
                 .await
-                .map(|checked| {
+                .map(|unchecked| {
                     let cancelled = cancelled || cancel.is_cancelled();
-                    (services, os_guesses, checked, cancelled)
+                    (services, os_guesses, unchecked, cancelled)
                 })
         }
         Err(err) => Err(err),
     };
     match phases {
-        Ok((services, os_guesses, snmp_public_checked, cancelled)) => {
+        Ok((services, os_guesses, unchecked_rules, cancelled)) => {
             emit(PortScanEvent::Progress {
                 phase: PortScanPhase::Saving,
                 done: 0,
@@ -362,9 +365,7 @@ pub async fn scan_ports_with(
             if !cve_complete {
                 keep_rules.push(cve::CVE_RULE_ID);
             }
-            if !snmp_public_checked {
-                keep_rules.push(SNMP_PUBLIC_RULE_ID);
-            }
+            keep_rules.extend(unchecked_rules);
             let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
                 hosts: Some(&host_list),
                 ports: Some(&ports),
@@ -561,6 +562,103 @@ async fn udp_phase(
     Ok(cancelled)
 }
 
+/// Run the opt-in invasive checks. Returns the rules whose check is off or
+/// did not finish: their findings must stay open.
+async fn invasive_checks(
+    store: &Store,
+    target: &str,
+    options: &PortScanOptions,
+    services: &mut [PortService],
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<Vec<&'static str>, CoreError> {
+    let mut unchecked = Vec::new();
+    if !snmp_public_check(store, target, options, services, cancel, emit).await? {
+        unchecked.push(SNMP_PUBLIC_RULE_ID);
+    }
+    if !ftp_anonymous_check(store, target, options, services, cancel, emit).await? {
+        unchecked.push(FTP_ANONYMOUS_RULE_ID);
+    }
+    Ok(unchecked)
+}
+
+/// Record which addresses an invasive check is about to be used on.
+async fn audit_invasive_use(
+    store: &Store,
+    action: &str,
+    target: &str,
+    addresses: &[String],
+) -> Result<(), CoreError> {
+    let mut asked = addresses
+        .iter()
+        .take(MAX_AUDITED_HOSTS)
+        .cloned()
+        .collect::<Vec<_>>();
+    if addresses.len() > MAX_AUDITED_HOSTS {
+        asked.push(format!("+{} more", addresses.len() - MAX_AUDITED_HOSTS));
+    }
+    store.audit(action, target, Some(&asked.join(", "))).await?;
+    Ok(())
+}
+
+/// Opt-in invasive check: one `anonymous` sign-in on every FTP server that
+/// greeted us. The setting is read from the database and the use is audited
+/// first, as for [`snmp_public_check`]. Returns `false` when the check is off,
+/// did not finish or a server gave no clear answer.
+async fn ftp_anonymous_check(
+    store: &Store,
+    target: &str,
+    options: &PortScanOptions,
+    services: &mut [PortService],
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<bool, CoreError> {
+    if !options.identify || cancel.is_cancelled() || !store.invasive_checks().await?.ftp_anonymous {
+        return Ok(false);
+    }
+    let servers: Vec<(usize, SocketAddr, bool)> = services
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            s.protocol == "tcp" && s.service.name.as_deref() == Some("ftp") && s.banner.is_some()
+        })
+        .filter_map(|(i, s)| {
+            let addr = SocketAddr::new(s.ip.parse().ok()?, s.port);
+            Some((i, addr, s.starttls.as_ref().is_some_and(|t| t.offered)))
+        })
+        .collect();
+    if servers.is_empty() {
+        return Ok(true);
+    }
+    let asked: Vec<String> = servers.iter().map(|(_, a, _)| a.to_string()).collect();
+    audit_invasive_use(store, "invasive_check.ftp_anonymous", target, &asked).await?;
+
+    let timeout = Duration::from_millis(u64::from(options.timeout_ms));
+    let mut all_clear = true;
+    let cancelled =
+        connect::paced_scan(
+            servers,
+            options.concurrency,
+            options.rate_per_second,
+            cancel,
+            move |(index, addr, tls)| async move {
+                (index, ftp::anonymous_login(addr, tls, timeout).await)
+            },
+            |(index, answer): (usize, Option<bool>), _done| {
+                let (Some(anonymous), Some(service)) = (answer, services.get_mut(index)) else {
+                    all_clear = false;
+                    return;
+                };
+                service.ftp = Some(FtpInfo { anonymous });
+                emit(PortScanEvent::Port {
+                    service: Box::new(service.clone()),
+                });
+            },
+        )
+        .await?;
+    Ok(!cancelled && all_clear)
+}
+
 /// Opt-in invasive check: try the default community `public` on devices
 /// whose SNMP service already answered. The user's setting is read here,
 /// from the database, so no caller can request the check for one scan. The
@@ -586,21 +684,8 @@ async fn snmp_public_check(
     if agents.is_empty() {
         return Ok(true);
     }
-    let mut asked: Vec<String> = agents
-        .iter()
-        .take(MAX_AUDITED_HOSTS)
-        .map(|(_, addr)| addr.ip().to_string())
-        .collect();
-    if agents.len() > MAX_AUDITED_HOSTS {
-        asked.push(format!("+{} more", agents.len() - MAX_AUDITED_HOSTS));
-    }
-    store
-        .audit(
-            "invasive_check.snmp_public",
-            target,
-            Some(&asked.join(", ")),
-        )
-        .await?;
+    let asked: Vec<String> = agents.iter().map(|(_, a)| a.ip().to_string()).collect();
+    audit_invasive_use(store, "invasive_check.snmp_public", target, &asked).await?;
 
     let timeout = Duration::from_millis(u64::from(options.timeout_ms));
     let cancelled = connect::paced_scan(
@@ -1011,7 +1096,10 @@ mod tests {
         assert!(store.audit_entries(10).await.unwrap().is_empty());
 
         // Switched on, but the scan does not include UDP.
-        let on = crate::store::InvasiveChecks { snmp_public: true };
+        let on = crate::store::InvasiveChecks {
+            snmp_public: true,
+            ftp_anonymous: false,
+        };
         store.set_invasive_checks(on).await.unwrap();
         let tcp_only = PortScanOptions {
             udp: false,
@@ -1025,7 +1113,10 @@ mod tests {
     #[tokio::test]
     async fn snmp_public_sends_one_audited_request() {
         let store = Store::in_memory().await.unwrap();
-        let on = crate::store::InvasiveChecks { snmp_public: true };
+        let on = crate::store::InvasiveChecks {
+            snmp_public: true,
+            ftp_anonymous: false,
+        };
         store.set_invasive_checks(on).await.unwrap();
 
         let (ran, service, requests) = check_public(&store, &udp_options(), true).await;
@@ -1052,6 +1143,7 @@ mod tests {
             store
                 .set_invasive_checks(crate::store::InvasiveChecks {
                     snmp_public: enabled,
+                    ftp_anonymous: false,
                 })
                 .await
                 .unwrap();
@@ -1074,6 +1166,140 @@ mod tests {
                 crate::security::SECURITY_RULES
                     .get(SNMP_PUBLIC_RULE_ID)
                     .is_some()
+            );
+        }
+    }
+
+    /// FTP server that lets `anonymous` in (or gives no clear answer) and
+    /// counts the sign-in attempts.
+    async fn ftp_server(
+        answer: &'static str,
+    ) -> (u16, std::sync::Arc<std::sync::atomic::AtomicU32>) {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = seen.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let counter = counter.clone();
+                tokio::spawn(async move {
+                    let _ = s.write_all(b"220 Test FTP\r\n").await;
+                    let mut s = BufReader::new(s);
+                    let mut line = String::new();
+                    while s.read_line(&mut line).await.is_ok_and(|n| n > 0) {
+                        let reply = if line.starts_with("USER") {
+                            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            answer
+                        } else {
+                            "500 no\r\n"
+                        };
+                        let _ = s.get_mut().write_all(reply.as_bytes()).await;
+                        line.clear();
+                    }
+                });
+            }
+        });
+        (port, seen)
+    }
+
+    #[tokio::test]
+    async fn anonymous_ftp_is_tried_once_and_only_when_switched_on() {
+        let attempts =
+            |seen: &std::sync::atomic::AtomicU32| seen.swap(0, std::sync::atomic::Ordering::SeqCst);
+        let store = Store::in_memory().await.unwrap();
+        let (port, seen) = ftp_server("230 welcome\r\n").await;
+        let scan = async |port: u16| {
+            scan_ports(
+                "127.0.0.1",
+                &options(port.to_string()),
+                false,
+                &store,
+                None,
+                &CancellationToken::new(),
+                |_| {},
+            )
+            .await
+            .unwrap()
+        };
+        let found = |summary: &PortScanSummary| {
+            summary
+                .findings
+                .iter()
+                .any(|f| f.rule_id == FTP_ANONYMOUS_RULE_ID)
+        };
+
+        // Off by default: identified as FTP, but no sign-in.
+        let summary = scan(port).await;
+        assert_eq!(summary.services[0].service.name.as_deref(), Some("ftp"));
+        assert_eq!(summary.services[0].ftp, None);
+        assert_eq!(attempts(&seen), 0);
+        assert!(store.audit_entries(10).await.unwrap().is_empty());
+
+        let on = crate::store::InvasiveChecks {
+            snmp_public: false,
+            ftp_anonymous: true,
+        };
+        store.set_invasive_checks(on).await.unwrap();
+        let summary = scan(port).await;
+        assert_eq!(summary.services[0].ftp, Some(FtpInfo { anonymous: true }));
+        assert_eq!(attempts(&seen), 1);
+        assert!(found(&summary));
+        let audit = &store.audit_entries(1).await.unwrap()[0];
+        assert_eq!(audit.action, "invasive_check.ftp_anonymous");
+        assert_eq!(audit.details, Some(format!("127.0.0.1:{port}")));
+
+        // Without identified services nothing is tried either.
+        let blind = PortScanOptions {
+            identify: false,
+            ..options(port.to_string())
+        };
+        let mut services = summary.services.clone();
+        let cancel = CancellationToken::new();
+        let ran =
+            ftp_anonymous_check(&store, "x", &blind, &mut services, &cancel, &mut |_| {}).await;
+        assert!(!ran.unwrap());
+        assert_eq!(attempts(&seen), 0);
+
+        // Switched off again: the finding stays open.
+        store
+            .set_invasive_checks(crate::store::InvasiveChecks::default())
+            .await
+            .unwrap();
+        scan(port).await;
+        assert_eq!(attempts(&seen), 0);
+        let open = store.findings(false).await.unwrap();
+        assert!(open.iter().any(|f| f.rule_id == FTP_ANONYMOUS_RULE_ID));
+    }
+
+    #[tokio::test]
+    async fn unclear_anonymous_ftp_answer_keeps_the_finding() {
+        let store = Store::in_memory().await.unwrap();
+        let on = crate::store::InvasiveChecks {
+            snmp_public: false,
+            ftp_anonymous: true,
+        };
+        store.set_invasive_checks(on).await.unwrap();
+        for (answer, clear) in [("421 busy\r\n", false), ("530 no\r\n", true)] {
+            let (port, _) = ftp_server(answer).await;
+            let mut service = PortService::open("127.0.0.1", port, 1.0);
+            service.service.name = Some("ftp".into());
+            service.banner = Some("220 Test FTP".into());
+            let mut services = [service];
+            let unchecked = invasive_checks(
+                &store,
+                "127.0.0.1",
+                &options(port.to_string()),
+                &mut services,
+                &CancellationToken::new(),
+                &mut |_| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(unchecked.contains(&FTP_ANONYMOUS_RULE_ID), !clear);
+            assert_eq!(
+                services[0].ftp,
+                clear.then_some(FtpInfo { anonymous: false })
             );
         }
     }

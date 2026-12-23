@@ -57,7 +57,9 @@
       "description": "Tyto kontroly jdou dál než běžný dotaz na službu. Ve výchozím stavu jsou vypnuté. Zapínej je jen pro sítě, které vlastníš nebo máš výslovné povolení testovat.",
       "snmpPublic": "Zkoušet výchozí SNMP heslo „public“",
       "snmpPublicHint": "Při skenu s UDP službami pošle každému zařízení, které odpovídá na SNMP, jediný dotaz s výchozím heslem „public“. Jen čte popis zařízení, nic nemění a žádná další hesla nezkouší. Některá zařízení si pokus zapíšou do logu nebo na něj upozorní správce.",
-      "scope": "Platí i pro plánované skeny s UDP. Zapnutí, vypnutí i každé použití se zapíše do audit logu."
+      "ftpAnonymous": "Zkoušet anonymní přihlášení k FTP",
+      "ftpAnonymousHint": "Každému FTP serveru, který sken najde, pošle jediný pokus o přihlášení jménem „anonymous“ a hned se odpojí. Soubory nevypisuje, nečte ani nemění a žádná jiná jména nebo hesla nezkouší. Server si pokus obvykle zapíše do logu.",
+      "scope": "Platí i pro plánované skeny. Zapnutí, vypnutí i každé použití se zapíše do audit logu."
     },
     "alerts": {
       "title": "Upozornění",
@@ -1129,6 +1131,18 @@
       "weakCiphers": "Slabé šifry",
       "smb1Enabled": "SMB1 je zapnuté (zastaralý a rizikový protokol).",
       "smb1Disabled": "SMB1 je vypnuté.",
+      "starttls": {
+        "title": "Přechod na šifrování",
+        "offered": "STARTTLS",
+        "yes": "Server ho nabízí. Spojení začíná nešifrovaně a na požádání se přepne na TLS.",
+        "no": "Server ho nenabízí. Komunikace zůstává nešifrovaná.",
+        "plainLogin": "Heslo bez šifrování",
+        "plainYes": "Server nabízí přihlášení čitelným heslem i bez šifrování.",
+        "plainNo": "Bez šifrování server přihlášení čitelným heslem nenabízí."
+      },
+      "ftpAnonymous": "Anonymní přihlášení",
+      "ftpAnonymousYes": "Povoleno: server pustí kohokoli bez hesla.",
+      "ftpAnonymousNo": "Odmítnuto.",
       "ssh": "SSH",
       "sshIdent": "Identifikace",
       "sshKex": "Výměna klíčů",
@@ -1324,7 +1338,8 @@
       "dnsRecursion": "Vyřizuje dotazy na cizí domény",
       "snmpCommunity": "Přijatá SNMP community",
       "startTls": "Nabízí přechod na šifrování (STARTTLS)",
-      "plainLogin": "Přihlášení heslem bez šifrování"
+      "plainLogin": "Přihlášení heslem bez šifrování",
+      "ftpLogin": "Přijaté jméno bez účtu"
     },
     "vuln": {
       "title": "Data o zranitelnostech",

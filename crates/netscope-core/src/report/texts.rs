@@ -151,6 +151,7 @@ mod tests {
             EvidenceKey::SnmpCommunity,
             EvidenceKey::StartTls,
             EvidenceKey::PlainLogin,
+            EvidenceKey::FtpLogin,
         ] {
             keys.push(format!("evidence.{}", serde_name(&e)));
         }

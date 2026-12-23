@@ -2,7 +2,7 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import type { PortService, SshInfo, TlsInfo, UdpInfo } from "@/lib/bindings";
+import type { PortService, SshInfo, StartTlsInfo, TlsInfo, UdpInfo } from "@/lib/bindings";
 import { isUdpFactKey } from "@/lib/portscan";
 
 function formatDate(ms: number | null, locale: string) {
@@ -143,6 +143,27 @@ function UdpDetail({ udp }: { udp: UdpInfo }) {
   );
 }
 
+function StartTlsDetail({ info }: { info: StartTlsInfo }) {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="starttls-detail">
+      <p className="mb-1 font-medium">{t("scan.detail.starttls.title")}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        <Row label={info.protocol === "ftp" ? "AUTH TLS" : t("scan.detail.starttls.offered")}>
+          {t(info.offered ? "scan.detail.starttls.yes" : "scan.detail.starttls.no")}
+        </Row>
+        {info.plainLogin != null && (
+          <Row label={t("scan.detail.starttls.plainLogin")}>
+            <span className={info.plainLogin ? "font-medium text-destructive" : undefined}>
+              {t(info.plainLogin ? "scan.detail.starttls.plainYes" : "scan.detail.starttls.plainNo")}
+            </span>
+          </Row>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 /** Expanded detail of one open port. */
 export function ServiceDetail({ service }: { service: PortService }) {
   const { t } = useTranslation();
@@ -166,6 +187,13 @@ export function ServiceDetail({ service }: { service: PortService }) {
               <Row label={t("scan.detail.httpTitle")}>{service.http.title ?? "—"}</Row>
             </dl>
           </div>
+        )}
+        {service.starttls && <StartTlsDetail info={service.starttls} />}
+        {service.ftp && (
+          <p className={service.ftp.anonymous ? "font-medium text-destructive" : "text-muted-foreground"}>
+            {t("scan.detail.ftpAnonymous")}:{" "}
+            {t(service.ftp.anonymous ? "scan.detail.ftpAnonymousYes" : "scan.detail.ftpAnonymousNo")}
+          </p>
         )}
         {service.smb && (
           <p className={service.smb.smb1 ? "font-medium text-destructive" : "text-muted-foreground"}>

@@ -198,6 +198,43 @@ describe("ScanPage", () => {
     expect(await screen.findByText(/místo SYN .*: 1/)).toBeInTheDocument();
   });
 
+  it("shows the STARTTLS offer and the anonymous FTP result", async () => {
+    let channel: FakeChannel<PortScanEvent> | undefined;
+    vi.mocked(commands.startPortScan).mockImplementation(async (_t, _o, _c, ch) => {
+      channel = ch as unknown as FakeChannel<PortScanEvent>;
+      return 13;
+    });
+    const user = userEvent.setup();
+    renderPage("/scan?target=192.168.1.5");
+    await user.click(await screen.findByRole("button", { name: /Spustit sken/ }));
+    act(() => {
+      channel?.emit({ type: "started", scanId: 14, target: "192.168.1.5", hosts: 1, ports: 150 });
+      channel?.emit({
+        type: "port",
+        service: service("192.168.1.5", 143, { starttls: { protocol: "imap", offered: true, plainLogin: true } }),
+      });
+      channel?.emit({
+        type: "port",
+        service: service("192.168.1.5", 21, {
+          starttls: { protocol: "ftp", offered: false, plainLogin: null },
+          ftp: { anonymous: true },
+        }),
+      });
+    });
+    const host = await screen.findByTestId("host-192.168.1.5");
+    await user.click(within(host).getByText("143/tcp"));
+    const imap = await screen.findByTestId("service-192.168.1.5-143-tcp");
+    expect(within(imap).getByTestId("starttls-detail")).toHaveTextContent("STARTTLSServer ho nabízí.");
+    expect(imap).toHaveTextContent("Server nabízí přihlášení čitelným heslem i bez šifrování.");
+    expect(imap).not.toHaveTextContent("Anonymní přihlášení");
+
+    await user.click(within(host).getByText("21/tcp"));
+    const ftp = await screen.findByTestId("service-192.168.1.5-21-tcp");
+    expect(within(ftp).getByTestId("starttls-detail")).toHaveTextContent("AUTH TLSServer ho nenabízí.");
+    expect(ftp).not.toHaveTextContent("Heslo bez šifrování");
+    expect(ftp).toHaveTextContent("Anonymní přihlášení: Povoleno");
+  });
+
   it("asks UDP services on request and shows what they told", async () => {
     let channel: FakeChannel<PortScanEvent> | undefined;
     vi.mocked(commands.startPortScan).mockImplementation(async (_t, _o, _c, ch) => {

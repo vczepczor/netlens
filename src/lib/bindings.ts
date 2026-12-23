@@ -576,7 +576,9 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  The service can switch to TLS on request (STARTTLS / AUTH TLS). */
 "startTls" | 
 /**  Sign-in with a readable password is offered before encryption. */
-"plainLogin";
+"plainLogin" | 
+/**  Name an FTP server accepted without an account. */
+"ftpLogin";
 
 /**  One value of a header, possibly with sub-fields (flags, options). */
 export type Field = {
@@ -659,6 +661,12 @@ export type FindingStatus =
 "ignored" | 
 /**  No longer seen by a later scan of the same host and port. */
 "resolved";
+
+/**  Result of the opt-in check. */
+export type FtpInfo = {
+	/**  Anyone can sign in without an account. */
+	anonymous: boolean,
+};
 
 /**  Default gateway of an interface. */
 export type Gateway = {
@@ -748,6 +756,8 @@ export type InterfaceKind =
 export type InvasiveChecks = {
 	/**  Try the default SNMP community `public` (one read-only request). */
 	snmpPublic: boolean,
+	/**  Try to sign in to FTP servers as `anonymous` (one attempt). */
+	ftpAnonymous: boolean,
 };
 
 /**  Packets and bytes per time interval. */
@@ -1046,6 +1056,8 @@ export type PortService = {
 	ssh?: SshInfo | null,
 	/**  What a mail or FTP service offers before encryption. */
 	starttls?: StartTlsInfo | null,
+	/**  Result of the opt-in anonymous sign-in check (FTP only). */
+	ftp?: FtpInfo | null,
 	/**  What the service answered to NetScope's question (UDP only). */
 	udp?: UdpInfo | null,
 	/**  Unix time in ms; filled in when loaded from the database. */

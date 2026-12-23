@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::ftp::FtpInfo;
 use super::probe::{HttpInfo, ProbeResult};
 use super::rules::{Confidence, RULES, ServiceInfo};
 use super::smb::SmbInfo;
@@ -34,6 +35,9 @@ pub struct PortService {
     /// What a mail or FTP service offers before encryption.
     #[serde(default)]
     pub starttls: Option<StartTlsInfo>,
+    /// Result of the opt-in anonymous sign-in check (FTP only).
+    #[serde(default)]
+    pub ftp: Option<FtpInfo>,
     /// What the service answered to NetScope's question (UDP only).
     #[serde(default)]
     pub udp: Option<UdpInfo>,
@@ -63,6 +67,7 @@ impl PortService {
             smb: None,
             ssh: None,
             starttls: None,
+            ftp: None,
             udp: None,
             first_seen_ms: None,
             last_seen_ms: None,
