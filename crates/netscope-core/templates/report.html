@@ -295,6 +295,7 @@
           {%- endif %}
           <span class="sub {% if s.tls.trustProblem %}txt-high{% else %}txt-none{% endif %}">{{ t["trust." ~ s.tls.trustProblem] if s.tls.trustProblem else t["trust.ok"] }}</span>
           {%- else %}—{% endif %}
+          {%- if s.starttls %}<span class="sub">{{ t["html.starttls"] if s.starttls.offered else t["html.starttlsNone"] }}</span>{% endif %}
         </td>
       </tr>
     {%- endfor %}

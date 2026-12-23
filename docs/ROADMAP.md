@@ -92,7 +92,7 @@ Known limitations / follow-ups:
 Known limitations / follow-ups:
 
 - [x] Legacy TLS 1.0/1.1 detection (own ClientHello probe) – done in M4
-- [ ] STARTTLS (SMTP/IMAP) certificates are not inspected yet
+- [x] STARTTLS (SMTP/IMAP) certificates inspected (M11)
 - [x] UDP services (DNS, SNMP, …) – done in M10
 
 ## M4 – Security ✅ (2026-11-28)
@@ -131,9 +131,9 @@ Known limitations / follow-ups:
 Known limitations / follow-ups:
 
 - [x] Open DNS resolver and SNMP checks – done in M10
-- [ ] STARTTLS (SMTP/IMAP) certificates and legacy TLS are not checked
+- [x] STARTTLS (SMTP/IMAP) certificates and legacy TLS checked (M11)
 - [x] Opt-in, clearly marked invasive check for SNMP `public` – done in M10
-- [ ] Opt-in check for anonymous FTP
+- [x] Opt-in check for anonymous FTP (M11)
 - [ ] CVE matching is approximate for forks/backports (e.g. OpenSSH for
       Windows is matched as OpenBSD OpenSSH; distro backports) – findings stay
       at most medium confidence; fake SSH banners are now detected (see the
@@ -733,3 +733,25 @@ Known limitations / follow-ups:
 - [ ] Devices that speak only SNMPv1/v2c do not answer the SNMPv3 discovery,
       so they are neither listed nor checked for `public`
 - [ ] The SNMP check has only been tried against a test agent, not a real device
+
+## M11 – STARTTLS and anonymous FTP
+
+- [x] Step 1 – `portscan/starttls.rs`: SMTP, IMAP, POP3 and FTP (`AUTH TLS`)
+      are asked what they offer before encryption; certificates, legacy TLS
+      versions and weak ciphers are then inspected behind STARTTLS with the
+      same code as on TLS-only ports (migration 0016)
+- [x] Step 2 – rules `mail-login-cleartext`, `smtp-no-starttls` and
+      `ftp-tls-optional`; `ftp-cleartext` only when FTP offers no encryption
+- [x] Step 3 – opt-in invasive check for anonymous FTP: off by default, one
+      sign-in attempt as `anonymous` per FTP server (inside TLS if offered),
+      no files touched, every use in the audit log; an unclear answer never
+      resolves an older finding `ftp-anonymous` (medium)
+- [x] Step 4 – service detail, settings, HTML/CSV reports, CLI
+
+Known limitations / follow-ups:
+
+- [ ] IMAP and POP3 have only been tried against test servers, not a real
+      mail server
+- [ ] Whether an FTP server *requires* encryption cannot be told without
+      signing in, so `ftp-tls-optional` stays informational
+- [ ] STARTTLS of LDAP, XMPP, PostgreSQL and MySQL is not checked

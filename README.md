@@ -67,10 +67,19 @@ NetScope is a defensive tool. It **never** runs exploits, brute-forces or guesse
 passwords, or performs denial of service. All checks are passive or non-intrusive
 (connect, read a banner or certificate, compare versions against a database).
 
-There is one exception, **off by default**: *Settings → Invasive checks* can try the
-default SNMP password `public`. It sends a single read-only request to each device that
-answered SNMP and tries no other password. Switching it on or off and every use are
+There are two exceptions, both **off by default** in *Settings → Invasive checks*:
+
+- the default SNMP password `public`: a single read-only request to each device that
+  answered SNMP,
+- anonymous FTP: a single sign-in attempt as `anonymous` on each FTP server; no files are
+  listed, read or changed.
+
+No other names or passwords are tried. Switching a check on or off and every use are
 written to the audit log.
+
+Mail and FTP servers are asked whether they support STARTTLS, and the encrypted part is
+then inspected like any other TLS service. No sign-in is attempted and no message is sent,
+but the servers usually log these short connections.
 
 **Only scan networks and devices you own or are explicitly authorized to scan.**
 By default the scanner is limited to local private ranges; public targets require

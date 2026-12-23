@@ -1148,6 +1148,28 @@ async fn run_ports(
                 println!("{:<26} weak ciphers: {}", "", tls.weak_ciphers.join(", "));
             }
         }
+        if let Some(starttls) = &s.starttls {
+            println!(
+                "{:<26} STARTTLS: {}{}",
+                "",
+                if starttls.offered {
+                    "offered"
+                } else {
+                    "NOT offered"
+                },
+                match starttls.plain_login {
+                    Some(true) => " | password sign-in without encryption",
+                    _ => "",
+                }
+            );
+        }
+        if let Some(ftp) = &s.ftp {
+            println!(
+                "{:<26} anonymous FTP: {}",
+                "",
+                if ftp.anonymous { "ALLOWED" } else { "refused" }
+            );
+        }
         if let Some(ssh) = &s.ssh {
             println!("{:<26} SSH ident: {}", "", ssh.ident.raw);
             if let Some(k) = &ssh.kex_init {

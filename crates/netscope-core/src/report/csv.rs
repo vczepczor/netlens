@@ -196,6 +196,8 @@ fn services(report: &Report, w: &mut CsvWriter) {
         "certIssuer",
         "certNotAfter",
         "certTrust",
+        "startTls",
+        "ftpAnonymous",
     ];
     let banners = report.options.include_banners;
     if banners {
@@ -235,6 +237,13 @@ fn services(report: &Report, w: &mut CsvWriter) {
             })
             .as_deref(),
         );
+        w.opt_text(
+            s.starttls
+                .as_ref()
+                .map(|t| yes_no(lang, t.offered))
+                .as_deref(),
+        );
+        w.opt_text(s.ftp.as_ref().map(|f| yes_no(lang, f.anonymous)).as_deref());
         if banners {
             w.opt_text(s.banner.as_deref());
         }
@@ -350,6 +359,35 @@ mod tests {
         assert!(lines[1].starts_with("High,"));
         assert!(lines[1].contains("Service greeting: secret-host ready"));
         assert!(lines[2].contains(",Ignored,"));
+    }
+
+    #[tokio::test]
+    async fn starttls_and_anonymous_ftp_have_columns() {
+        let (store, _, ports) = sample_store().await;
+        let mut ftp = crate::portscan::PortService::open("192.168.1.1", 21, 1.0);
+        ftp.starttls = Some(crate::portscan::StartTlsInfo {
+            protocol: crate::portscan::StartTlsProtocol::Ftp,
+            offered: true,
+            plain_login: None,
+        });
+        ftp.ftp = Some(crate::portscan::FtpInfo { anonymous: false });
+        store.save_service(ports, &ftp).await.unwrap();
+        let mut options = ReportOptions::new(ReportLanguage::En);
+        options.include_banners = false;
+        let report = build(&store, &options).await.unwrap();
+        let csv = render(&report, CsvDataset::Services);
+        let lines = rows(&csv);
+        assert!(lines[0].ends_with(",STARTTLS,Anonymous FTP"));
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(",21,") && l.ends_with(",yes,no"))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(",22,") && l.ends_with(",,"))
+        );
     }
 
     #[tokio::test]

@@ -167,6 +167,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shows_the_starttls_offer() {
+        let (store, _, ports) = sample_store().await;
+        for (port, offered) in [(25, false), (143, true)] {
+            let mut mail = PortService::open("192.168.1.1", port, 2.0);
+            mail.starttls = Some(crate::portscan::StartTlsInfo {
+                protocol: crate::portscan::StartTlsProtocol::Smtp,
+                offered,
+                plain_login: None,
+            });
+            store.save_service(ports, &mail).await.unwrap();
+        }
+        let options = ReportOptions::new(ReportLanguage::En);
+        let html = render(&build(&store, &options).await.unwrap()).unwrap();
+        assert!(html.contains("via STARTTLS (starts unencrypted)"));
+        assert!(html.contains("STARTTLS not offered"));
+    }
+
+    #[tokio::test]
     async fn device_data_is_escaped_never_markup() {
         let (store, _, _) = sample_store().await;
         // A hostile device answers with markup in its banner, HTTP title
