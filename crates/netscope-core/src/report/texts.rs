@@ -147,6 +147,7 @@ mod tests {
             EvidenceKey::UpnpMapping,
             EvidenceKey::UpnpDescription,
             EvidenceKey::UpnpRemoteHost,
+            EvidenceKey::DnsRecursion,
         ] {
             keys.push(format!("evidence.{}", serde_name(&e)));
         }

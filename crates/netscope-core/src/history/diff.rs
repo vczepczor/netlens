@@ -24,8 +24,11 @@ use crate::store::{ScanRecord, ScanStatus};
 pub struct ScanCoverageRecord {
     /// Probed IPv4 addresses.
     pub hosts: Vec<String>,
-    /// Probed ports in range form (`1-1024,8080`).
+    /// Probed TCP ports in range form (`1-1024,8080`).
     pub ports: String,
+    /// Probed UDP ports in the same form (empty: no UDP scan).
+    #[serde(default)]
+    pub udp_ports: String,
     /// Security findings were evaluated (service identification was on).
     pub findings: bool,
     /// Rules whose findings may stay unseen without being resolved (e.g.
@@ -246,27 +249,37 @@ fn port_key(s: &ServiceSnapshot) -> PortKey {
 struct Covered {
     hosts: HashSet<String>,
     ports: HashSet<u16>,
+    udp_ports: HashSet<u16>,
 }
 
 impl Covered {
     fn from(record: &ScanCoverageRecord) -> Option<Self> {
-        let ports = if record.ports.is_empty() {
-            HashSet::new()
-        } else {
-            crate::portscan::parse_ports(&record.ports)
-                .ok()?
-                .into_iter()
-                .collect()
+        let parse = |ranges: &str| -> Option<HashSet<u16>> {
+            if ranges.is_empty() {
+                return Some(HashSet::new());
+            }
+            Some(
+                crate::portscan::parse_ports(ranges)
+                    .ok()?
+                    .into_iter()
+                    .collect(),
+            )
         };
         Some(Self {
             hosts: record.hosts.iter().cloned().collect(),
-            ports,
+            ports: parse(&record.ports)?,
+            udp_ports: parse(&record.udp_ports)?,
         })
     }
 
     /// `port = None` means a host-level result.
-    fn covers(&self, ip: &str, port: Option<u16>) -> bool {
-        self.hosts.contains(ip) && port.is_none_or(|p| self.ports.contains(&p))
+    fn covers(&self, ip: &str, port: Option<u16>, protocol: Option<&str>) -> bool {
+        let ports = if protocol.is_some_and(|p| p.eq_ignore_ascii_case("udp")) {
+            &self.udp_ports
+        } else {
+            &self.ports
+        };
+        self.hosts.contains(ip) && port.is_none_or(|p| ports.contains(&p))
     }
 }
 
@@ -297,7 +310,10 @@ fn diff_ports(current: &ScanSnapshot, base: &ScanSnapshot, diff: &mut ScanDiff) 
         diff.closed_ports = base
             .services
             .iter()
-            .filter(|s| !after.contains(&port_key(s)) && covered.covers(&s.ip, Some(s.port)))
+            .filter(|s| {
+                !after.contains(&port_key(s))
+                    && covered.covers(&s.ip, Some(s.port), Some(&s.protocol))
+            })
             .map(port_change)
             .collect();
     }
@@ -331,7 +347,7 @@ fn diff_findings(current: &ScanSnapshot, base: &ScanSnapshot, diff: &mut ScanDif
             f.id.is_some()
                 && !after.contains(&f.id)
                 && !record.keep_rules.contains(&f.rule_id)
-                && covered.covers(&f.host_ip, f.port)
+                && covered.covers(&f.host_ip, f.port, f.protocol.as_deref())
         })
         .cloned()
         .collect();
@@ -457,6 +473,7 @@ mod tests {
 
     fn coverage(hosts: &[&str], ports: &str) -> ScanCoverageRecord {
         ScanCoverageRecord {
+            udp_ports: String::new(),
             hosts: hosts.iter().map(|h| (*h).to_string()).collect(),
             ports: ports.into(),
             findings: true,
@@ -528,6 +545,36 @@ mod tests {
         let diff = diff_scans(&current, &base, record(2, "ports", ScanStatus::Completed));
         assert!(diff.removals_known);
         assert!(diff.closed_ports.is_empty());
+    }
+
+    #[test]
+    fn udp_services_are_closed_only_by_a_udp_scan() {
+        let mut dns = service(1, "192.168.1.1", 53, None);
+        dns.protocol = "udp".into();
+        let base = ports_snapshot(1, vec![service(1, "192.168.1.1", 53, None), dns], None);
+        // A TCP-only scan of 1-1024: TCP 53 is gone, UDP 53 was not asked.
+        let current = ports_snapshot(2, vec![], Some(coverage(&["192.168.1.1"], "1-1024")));
+        let diff = diff_scans(&current, &base, record(2, "ports", ScanStatus::Completed));
+        let closed: Vec<_> = diff
+            .closed_ports
+            .iter()
+            .map(|p| (p.port, p.protocol.as_str()))
+            .collect();
+        assert_eq!(closed, [(53, "tcp")]);
+
+        // A scan that asked UDP 53 and got no answer closes it too.
+        let mut udp_coverage = coverage(&["192.168.1.1"], "1-1024");
+        udp_coverage.udp_ports = "53,123".into();
+        let current = ports_snapshot(3, vec![], Some(udp_coverage));
+        let diff = diff_scans(&current, &base, record(3, "ports", ScanStatus::Completed));
+        assert_eq!(diff.closed_ports.len(), 2);
+    }
+
+    #[test]
+    fn old_coverage_without_udp_ports_still_parses() {
+        let json = r#"{"hosts":["192.168.1.1"],"ports":"22","findings":true}"#;
+        let record: ScanCoverageRecord = serde_json::from_str(json).unwrap();
+        assert!(record.udp_ports.is_empty());
     }
 
     #[test]

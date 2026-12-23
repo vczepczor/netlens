@@ -119,6 +119,7 @@ pub async fn run_check_with(
     let coverage = saved.complete.then_some(ScanCoverage {
         hosts: None,
         ports: None,
+        udp_ports: None,
         keep_rules: &[],
         only_rules: Some(&assess::RULE_IDS),
     });

@@ -247,6 +247,10 @@ enum Command {
         /// libpcap and usually administrator rights).
         #[arg(long)]
         syn: bool,
+        /// Also ask the known UDP services (DNS, NTP, SNMP, SSDP, …). Only
+        /// services that answer are listed: silence proves nothing over UDP.
+        #[arg(long)]
+        udp: bool,
     },
 }
 
@@ -608,6 +612,7 @@ async fn main() -> anyhow::Result<()> {
             rate,
             offline,
             syn,
+            udp,
         } => {
             let profile = match (ports, profile) {
                 (Some(ports), _) => PortProfile::Custom { ports },
@@ -624,6 +629,7 @@ async fn main() -> anyhow::Result<()> {
                 } else {
                     netscope_core::portscan::ScanTechnique::Connect
                 },
+                udp,
                 ..Default::default()
             };
             let cve = CveConfig {
@@ -1065,6 +1071,13 @@ async fn run_ports(
             } if done < total => {
                 eprintln!("Checking known vulnerabilities ({}/{total})…", done + 1);
             }
+            PortScanEvent::Progress {
+                phase: PortScanPhase::Udp,
+                done: 0,
+                total,
+            } => {
+                eprintln!("Asking {total} UDP service(s)…");
+            }
             PortScanEvent::Finished {
                 open_ports,
                 cancelled,
@@ -1082,7 +1095,7 @@ async fn run_ports(
 
     let (h_ip, h_port, h_service, h_product, h_conf) =
         ("IP", "PORT", "SERVICE", "PRODUCT / VERSION", "CONFIDENCE");
-    println!("{h_ip:<16} {h_port:<6} {h_service:<14} {h_product:<34} {h_conf}");
+    println!("{h_ip:<16} {h_port:<9} {h_service:<14} {h_product:<34} {h_conf}");
     for s in &summary.services {
         let product = [s.service.product.as_deref(), s.service.version.as_deref()]
             .into_iter()
@@ -1090,9 +1103,9 @@ async fn run_ports(
             .collect::<Vec<_>>()
             .join(" ");
         println!(
-            "{:<16} {:<6} {:<14} {:<34} {:?}",
+            "{:<16} {:<9} {:<14} {:<34} {:?}",
             s.ip,
-            s.port,
+            format!("{}/{}", s.port, s.protocol),
             s.service.name.as_deref().unwrap_or("?"),
             truncate(if product.is_empty() { "-" } else { &product }, 33),
             s.service.confidence
@@ -1100,12 +1113,12 @@ async fn run_ports(
         if let Some(http) = &s.http
             && let Some(title) = &http.title
         {
-            println!("{:<23} title: {title}", "");
+            println!("{:<26} title: {title}", "");
         }
         if let Some(tls) = &s.tls {
             let cert = tls.certificate.as_ref();
             println!(
-                "{:<23} {} | {} | expires in {} days{}{}",
+                "{:<26} {} | {} | expires in {} days{}{}",
                 "",
                 tls.version,
                 cert.and_then(|c| c.common_name.as_deref()).unwrap_or("?"),
@@ -1121,17 +1134,17 @@ async fn run_ports(
             );
             if !tls.legacy_versions.is_empty() {
                 println!(
-                    "{:<23} also accepts: {}",
+                    "{:<26} also accepts: {}",
                     "",
                     tls.legacy_versions.join(", ")
                 );
             }
             if !tls.weak_ciphers.is_empty() {
-                println!("{:<23} weak ciphers: {}", "", tls.weak_ciphers.join(", "));
+                println!("{:<26} weak ciphers: {}", "", tls.weak_ciphers.join(", "));
             }
         }
         if let Some(ssh) = &s.ssh {
-            println!("{:<23} SSH ident: {}", "", ssh.ident.raw);
+            println!("{:<26} SSH ident: {}", "", ssh.ident.raw);
             if let Some(k) = &ssh.kex_init {
                 for (name, list) in [
                     ("kex", &k.kex),
@@ -1140,16 +1153,21 @@ async fn run_ports(
                     ("MACs", &k.mac_s2c),
                     ("compression", &k.compression_s2c),
                 ] {
-                    println!("{:<23} {name}: {}", "", list.join(","));
+                    println!("{:<26} {name}: {}", "", list.join(","));
                 }
             }
         }
         if let Some(smb) = &s.smb {
             println!(
-                "{:<23} SMB1: {}",
+                "{:<26} SMB1: {}",
                 "",
                 if smb.smb1 { "ENABLED" } else { "disabled" }
             );
+        }
+        if let Some(udp) = &s.udp {
+            for fact in &udp.facts {
+                println!("{:<26} {}: {}", "", fact.key, fact.value);
+            }
         }
     }
 

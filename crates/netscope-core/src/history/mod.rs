@@ -109,6 +109,7 @@ mod tests {
                     &ScanCoverageRecord {
                         hosts: vec!["192.168.1.1".into()],
                         ports: "1-1024".into(),
+                        udp_ports: String::new(),
                         findings: true,
                         keep_rules: Vec::new(),
                     },

@@ -43,6 +43,14 @@ pub enum RangeClass {
     Forbidden(Ipv4Addr),
 }
 
+/// One address inside a private, link-local or loopback block.
+pub fn is_local_address(ip: Ipv4Addr) -> bool {
+    LOCAL_BLOCKS
+        .iter()
+        .filter_map(|(c, _)| net(c))
+        .any(|block| block.contains(&ip))
+}
+
 pub fn classify(target: &ScanTarget) -> RangeClass {
     for block in FORBIDDEN_BLOCKS.iter().filter_map(|c| net(c)) {
         if overlaps(target, &block) {

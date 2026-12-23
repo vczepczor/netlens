@@ -1049,6 +1049,7 @@
     "phase": {
       "connect": "Zkouším porty",
       "identify": "Rozpoznávám služby",
+      "udp": "Dotazuji UDP služby",
       "saving": "Ukládám",
       "evaluating": "Kontroluji bezpečnost",
       "vulnerabilities": "Hledám známé zranitelnosti (CVE)"
@@ -1257,7 +1258,8 @@
       "sshCompression": "Komprese před přihlášením",
       "upnpMapping": "Přesměrování portu",
       "upnpDescription": "Popis od programu",
-      "upnpRemoteHost": "Povolená vzdálená adresa"
+      "upnpRemoteHost": "Povolená vzdálená adresa",
+      "dnsRecursion": "Vyřizuje dotazy na cizí domény"
     },
     "vuln": {
       "title": "Data o zranitelnostech",

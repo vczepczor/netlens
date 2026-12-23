@@ -69,6 +69,7 @@
   "evidence.upnpMapping": { "cs": "Přesměrování portu", "en": "Port mapping" },
   "evidence.upnpDescription": { "cs": "Popis od programu", "en": "Description from the program" },
   "evidence.upnpRemoteHost": { "cs": "Povolená vzdálená adresa", "en": "Allowed remote address" },
+  "evidence.dnsRecursion": { "cs": "Vyřizuje dotazy na cizí domény", "en": "Resolves outside names" },
 
   "col.ip": { "cs": "IP adresa", "en": "IP address" },
   "col.name": { "cs": "Název", "en": "Name" },

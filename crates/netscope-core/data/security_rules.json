@@ -913,6 +913,238 @@
       ]
     },
     {
+      "id": "dns-open-resolver",
+      "severity": "high",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "dnsRecursion": true
+          },
+          {
+            "publicAddress": true
+          }
+        ]
+      },
+      "title": {
+        "cs": "Otevřený DNS resolver na veřejné adrese",
+        "en": "Open DNS resolver on a public address"
+      },
+      "description": {
+        "cs": "Server na veřejné adrese vyřizuje DNS dotazy na libovolné domény pro kohokoli z internetu. Útočníci takové servery zneužívají k zesilujícím DDoS útokům (malý dotaz, velká odpověď na podvrženou adresu oběti).",
+        "en": "A server on a public address resolves any name for anyone on the internet. Attackers abuse such servers for amplified DDoS attacks (a small query, a large answer sent to the spoofed address of the victim)."
+      },
+      "remediation": {
+        "cs": "Povolte rekurzivní dotazy jen z vlastní sítě (v BIND volba allow-recursion, v dnsmasq/Unbound omezení rozhraní a přístupových seznamů) nebo port 53 na veřejné straně zablokujte firewallem.",
+        "en": "Allow recursive queries only from your own network (allow-recursion in BIND, interface and access lists in dnsmasq/Unbound) or block port 53 on the public side with a firewall."
+      },
+      "references": [
+        "https://www.cisa.gov/news-events/alerts/2013/03/29/dns-amplification-attacks"
+      ]
+    },
+    {
+      "id": "dns-resolver-local",
+      "severity": "info",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "dnsRecursion": true
+          },
+          {
+            "publicAddress": false
+          }
+        ]
+      },
+      "title": {
+        "cs": "Zařízení slouží jako DNS resolver pro místní síť",
+        "en": "Device acts as a DNS resolver for the local network"
+      },
+      "description": {
+        "cs": "Zařízení vyřizuje DNS dotazy na cizí domény. U routeru je to v domácí síti běžné a v pořádku; u jiného zařízení stojí za to ověřit, že je to záměr.",
+        "en": "The device resolves outside names. For a router in a home network this is normal and fine; for any other device, check that it is intended."
+      },
+      "remediation": {
+        "cs": "Nic není potřeba, pokud jde o router nebo vlastní DNS server. Ověřte jen, že port 53 není dostupný z internetu.",
+        "en": "Nothing to do if this is the router or your own DNS server. Just make sure port 53 is not reachable from the internet."
+      },
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc5358"
+      ]
+    },
+    {
+      "id": "snmp-reachable",
+      "severity": "medium",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "service": [
+              "snmp"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Služba SNMP je dostupná",
+        "en": "SNMP service is reachable"
+      },
+      "description": {
+        "cs": "Zařízení odpovídá na SNMP (správa sítě). SNMP prozrazuje podrobnosti o zařízení a starší verze 1 a 2c chrání přístup jen heslem „community“ posílaným v otevřené podobě, často ponechaným na výchozím „public“.",
+        "en": "The device answers SNMP (network management). SNMP reveals device details, and the older versions 1 and 2c protect access only with a cleartext \"community\" password, often left at the default \"public\"."
+      },
+      "remediation": {
+        "cs": "Pokud SNMP nepoužíváte, vypněte ho. Jinak používejte SNMPv3 s ověřením a šifrováním, změňte výchozí community a omezte přístup na správcovské adresy.",
+        "en": "Turn SNMP off if you do not use it. Otherwise use SNMPv3 with authentication and encryption, change default communities and allow access only from management addresses."
+      },
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc3414"
+      ]
+    },
+    {
+      "id": "natpmp-exposed",
+      "severity": "low",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "service": [
+              "nat-pmp"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "NAT-PMP je zapnuté",
+        "en": "NAT-PMP is enabled"
+      },
+      "description": {
+        "cs": "NAT-PMP (podobně jako UPnP) dovoluje programům v síti samy otevírat porty na routeru. Škodlivý software toho může zneužít k otevření přístupu z internetu.",
+        "en": "NAT-PMP (like UPnP) lets programs on the network open router ports by themselves. Malware can abuse it to open access from the internet."
+      },
+      "remediation": {
+        "cs": "Pokud NAT-PMP nepotřebujete (např. pro hry nebo Apple služby), vypněte ho v routeru. Vždy ověřte, že není dostupné z internetové (WAN) strany.",
+        "en": "If you do not need NAT-PMP (e.g. for games or Apple services), turn it off on the router. Always make sure it is not reachable from the internet (WAN) side."
+      },
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc6886"
+      ]
+    },
+    {
+      "id": "ntp-version-exposed",
+      "severity": "low",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "service": [
+              "ntp"
+            ]
+          },
+          {
+            "product": [
+              "ntpd",
+              "NTPsec"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "NTP server odpovídá na řídicí dotazy",
+        "en": "NTP server answers control queries"
+      },
+      "description": {
+        "cs": "Server odpovídá na řídicí dotazy NTP (mode 6) každému a prozrazuje svou verzi a systém. Řídicí dotazy se dají zneužít i k zesilujícím DDoS útokům.",
+        "en": "The server answers NTP control queries (mode 6) from anyone and reveals its version and system. Control queries can also be abused for amplified DDoS attacks."
+      },
+      "remediation": {
+        "cs": "Omezte řídicí dotazy volbou „restrict default noquery“ (ntpd) a aktualizujte NTP server na aktuální verzi.",
+        "en": "Restrict control queries with \"restrict default noquery\" (ntpd) and keep the NTP server up to date."
+      },
+      "references": [
+        "https://www.cisa.gov/news-events/alerts/2014/01/13/ntp-amplification-attacks-using-cve-2013-5211"
+      ]
+    },
+    {
+      "id": "netbios-ns-exposed",
+      "severity": "low",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "service": [
+              "netbios-ns"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Zařízení odpovídá na dotazy NetBIOS",
+        "en": "Device answers NetBIOS name queries"
+      },
+      "description": {
+        "cs": "Zařízení komukoli v síti prozradí jméno počítače a pracovní skupiny přes starou službu NetBIOS. Útočník v síti ji může zneužít i k podvržení jmen (NBNS spoofing).",
+        "en": "The device tells anyone on the network its computer and workgroup names over the legacy NetBIOS service. An attacker on the network can also abuse it to spoof names (NBNS spoofing)."
+      },
+      "remediation": {
+        "cs": "Ve vlastnostech síťového adaptéru vypněte NetBIOS over TCP/IP, pokud ho nevyžaduje žádné starší zařízení.",
+        "en": "Disable NetBIOS over TCP/IP in the network adapter settings unless an older device requires it."
+      },
+      "references": [
+        "https://en.wikipedia.org/wiki/NetBIOS_over_TCP/IP"
+      ]
+    },
+    {
+      "id": "sip-exposed",
+      "severity": "info",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "protocol": "udp"
+          },
+          {
+            "service": [
+              "sip"
+            ]
+          }
+        ]
+      },
+      "title": {
+        "cs": "Služba SIP (internetová telefonie) je dostupná",
+        "en": "SIP service (internet telephony) is reachable"
+      },
+      "description": {
+        "cs": "Zařízení odpovídá na SIP – typicky router s telefonní ústřednou nebo VoIP telefon. Pokud je SIP dostupné z internetu, bývá cílem zkoušení hesel a zneužití k drahým hovorům.",
+        "en": "The device answers SIP – typically a router with a telephone system or a VoIP phone. When SIP is reachable from the internet it is a common target of password guessing and toll fraud."
+      },
+      "remediation": {
+        "cs": "Pokud telefonii nepoužíváte, vypněte ji. Jinak používejte silná hesla k SIP účtům a nevystavujte port 5060 do internetu.",
+        "en": "Turn telephony off if you do not use it. Otherwise use strong SIP account passwords and do not expose port 5060 to the internet."
+      },
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc3261#section-26"
+      ]
+    },
+    {
       "id": "ssh-weak-algorithms",
       "severity": "high",
       "confidence": "high",

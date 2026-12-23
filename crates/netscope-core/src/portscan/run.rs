@@ -16,6 +16,7 @@ use super::os_guess::{self, OsGuess};
 use super::ports::PortProfile;
 use super::probe::{self, ProbeConfig};
 use super::syn::{self, ScanTechnique, SynKey, SynOptions, SynPlan};
+use super::udp::{self, UdpOptions};
 use crate::diag::duration_ms;
 use crate::history::ScanCoverageRecord;
 use crate::portscan::ports::format_port_ranges;
@@ -31,6 +32,8 @@ pub const PORT_SCAN_KIND: &str = "ports";
 
 /// Open ports identified in parallel.
 const IDENTIFY_CONCURRENCY: usize = 16;
+/// Extra UDP attempts after a timeout (datagrams get lost).
+const UDP_RETRIES: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +50,9 @@ pub struct PortScanOptions {
     /// TCP connect (default) or SYN scan (extended mode).
     #[serde(default)]
     pub technique: ScanTechnique,
+    /// Also ask the known UDP services (DNS, NTP, SNMP, …) on every host.
+    #[serde(default)]
+    pub udp: bool,
 }
 
 impl Default for PortScanOptions {
@@ -59,6 +65,7 @@ impl Default for PortScanOptions {
             rate_per_second: limits::DEFAULT_PORT_RATE_PER_SECOND,
             timeout_ms: limits::DEFAULT_PORT_TIMEOUT_MS,
             technique: ScanTechnique::Connect,
+            udp: false,
         }
     }
 }
@@ -74,6 +81,15 @@ impl PortScanOptions {
         check_range("timeoutMs", self.timeout_ms, &limits::PORT_TIMEOUT_MS)?;
         self.profile.ports()
     }
+
+    /// UDP ports asked (none unless `udp`).
+    pub fn udp_ports(&self) -> Vec<u16> {
+        if self.udp {
+            udp::udp_ports()
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -81,6 +97,8 @@ impl PortScanOptions {
 pub enum PortScanPhase {
     Connect,
     Identify,
+    /// Known UDP services are asked.
+    Udp,
     Saving,
     /// Security rules are applied to the results.
     Evaluating,
@@ -213,7 +231,8 @@ pub async fn scan_ports_with(
     let decision = ScopeGuard::new().check_scan(&target, public_confirmed)?;
 
     let hosts = select_hosts(&target, options.known_hosts_only, store).await?;
-    let probes = hosts.len() as u64 * ports.len() as u64;
+    let udp_ports = options.udp_ports();
+    let probes = hosts.len() as u64 * (ports.len() + udp_ports.len()) as u64;
     if probes > limits::MAX_PORT_PROBES {
         return Err(ScopeError::TooManyProbes {
             probes,
@@ -330,6 +349,7 @@ pub async fn scan_ports_with(
             let coverage = (!cancelled && options.identify).then_some(ScanCoverage {
                 hosts: Some(&host_list),
                 ports: Some(&ports),
+                udp_ports: Some(&udp_ports),
                 keep_rules: &keep_rules,
                 only_rules: None,
             });
@@ -347,6 +367,7 @@ pub async fn scan_ports_with(
                 let record = ScanCoverageRecord {
                     hosts: host_list.clone(),
                     ports: format_port_ranges(&ports),
+                    udp_ports: format_port_ranges(&udp_ports),
                     findings: options.identify,
                     keep_rules: keep_rules.iter().map(|r| (*r).to_owned()).collect(),
                 };
@@ -462,8 +483,71 @@ async fn run_phases(
         )
         .await?;
     }
-    let (services, cancelled) = identify_phase(services, options, cancelled, cancel, emit).await?;
+    let (mut services, mut cancelled) =
+        identify_phase(services, options, cancelled, cancel, emit).await?;
+    if options.udp && !cancelled {
+        cancelled = udp_phase(hosts, udp::PROBES, options, &mut services, cancel, emit).await?;
+        sort_services(&mut services);
+    }
     Ok((services, os_guesses, cancelled))
+}
+
+/// Ask every known UDP service on every host; only answering services are
+/// added (silence proves nothing over UDP).
+async fn udp_phase(
+    hosts: &[Ipv4Addr],
+    probes: &'static [udp::UdpProbe],
+    options: &PortScanOptions,
+    services: &mut Vec<PortService>,
+    cancel: &CancellationToken,
+    emit: &mut (impl FnMut(PortScanEvent) + Send),
+) -> Result<bool, CoreError> {
+    let total = u32::try_from(hosts.len() * probes.len()).unwrap_or(u32::MAX);
+    emit(PortScanEvent::Progress {
+        phase: PortScanPhase::Udp,
+        done: 0,
+        total,
+    });
+    // Port-major order, like the TCP phase.
+    let owned_hosts = hosts.to_vec();
+    let targets = (0..owned_hosts.len() * probes.len()).filter_map(move |i| {
+        let ip = owned_hosts[i % owned_hosts.len()];
+        let probe = probes.get(i / owned_hosts.len())?;
+        Some((SocketAddr::new(IpAddr::V4(ip), probe.port), probe))
+    });
+    let udp_options = UdpOptions {
+        concurrency: options.concurrency,
+        rate_per_second: options.rate_per_second,
+        timeout: Duration::from_millis(u64::from(options.timeout_ms)),
+        retries: UDP_RETRIES,
+    };
+    let progress_every = (total / 100).max(1);
+    let cancelled = udp::udp_scan(targets, udp_options, cancel, |result, done| {
+        if let Some(service) = PortService::from_udp(&result) {
+            emit(PortScanEvent::Port {
+                service: Box::new(service.clone()),
+            });
+            services.push(service);
+        }
+        let done = u32::try_from(done).unwrap_or(u32::MAX);
+        if done % progress_every == 0 || done == total {
+            emit(PortScanEvent::Progress {
+                phase: PortScanPhase::Udp,
+                done,
+                total,
+            });
+        }
+    })
+    .await?;
+    Ok(cancelled)
+}
+
+/// By address, then port, TCP before UDP.
+fn sort_services(services: &mut [PortService]) {
+    services.sort_by(|a, b| {
+        let ip = |s: &PortService| s.ip.parse::<Ipv4Addr>().map(u32::from).unwrap_or(u32::MAX);
+        (ip(a), a.port, &a.protocol).cmp(&(ip(b), b.port, &b.protocol))
+    });
 }
 
 /// TCP connect scan of `hosts` × `ports`; progress continues after
@@ -572,12 +656,7 @@ async fn identify_phase(
         }
     }
 
-    services.sort_by_key(|s| {
-        (
-            s.ip.parse::<Ipv4Addr>().map(u32::from).unwrap_or(u32::MAX),
-            s.port,
-        )
-    });
+    sort_services(&mut services);
     Ok((services, cancelled || cancel.is_cancelled()))
 }
 
@@ -609,6 +688,7 @@ mod tests {
             rate_per_second: 1_000,
             timeout_ms: 1_000,
             technique: ScanTechnique::Connect,
+            udp: false,
         }
     }
 
@@ -666,6 +746,126 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    /// A DNS server on 127.0.0.1 that answers every query (no records,
+    /// recursion not offered).
+    async fn dns_server() -> u16 {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = socket.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 512];
+            while let Ok((len, peer)) = socket.recv_from(&mut buf).await {
+                let mut answer = buf[..len].to_vec();
+                answer[2] |= 0x80; // response
+                let _ = socket.send_to(&answer, peer).await;
+            }
+        });
+        port
+    }
+
+    fn leaked_probe(port: u16) -> &'static [udp::UdpProbe] {
+        let dns = udp::probe_for(53).unwrap();
+        let closed = std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        Box::leak(Box::new([
+            udp::UdpProbe {
+                port,
+                service: "dns",
+                exchanges: dns.exchanges,
+            },
+            udp::UdpProbe {
+                port: closed,
+                service: "dns",
+                exchanges: dns.exchanges,
+            },
+        ]))
+    }
+
+    #[tokio::test]
+    async fn udp_phase_adds_answering_services_only() {
+        let port = dns_server().await;
+        let probes = leaked_probe(port);
+        let options = PortScanOptions {
+            udp: true,
+            timeout_ms: 300,
+            ..options(String::new())
+        };
+        let mut services = vec![PortService::open("127.0.0.1", port, 1.0)];
+        let mut events = Vec::new();
+        let cancelled = udp_phase(
+            &[Ipv4Addr::LOCALHOST],
+            probes,
+            &options,
+            &mut services,
+            &CancellationToken::new(),
+            &mut |e| events.push(e),
+        )
+        .await
+        .unwrap();
+        assert!(!cancelled);
+        sort_services(&mut services);
+        let found: Vec<_> = services
+            .iter()
+            .map(|s| (s.port, s.protocol.as_str()))
+            .collect();
+        // The TCP service on the same number stays separate, TCP first.
+        assert_eq!(found, [(port, "tcp"), (port, "udp")]);
+        let dns = &services[1];
+        assert_eq!(dns.service.name.as_deref(), Some("dns"));
+        assert_eq!(dns.udp.as_ref().unwrap().dns_recursion, Some(false));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            PortScanEvent::Progress {
+                phase: PortScanPhase::Udp,
+                done: 2,
+                total: 2
+            }
+        )));
+    }
+
+    #[tokio::test]
+    async fn udp_scan_records_its_coverage() {
+        let store = Store::in_memory().await.unwrap();
+        let options = PortScanOptions {
+            udp: true,
+            timeout_ms: 200,
+            ..options(String::from("1"))
+        };
+        assert!(options.validate().is_ok());
+        let summary = scan_ports(
+            "127.0.0.1",
+            &options,
+            false,
+            &store,
+            None,
+            &CancellationToken::new(),
+            |_| {},
+        )
+        .await
+        .unwrap();
+        let (stored, coverage) = store.scan_meta(summary.scan_id).await.unwrap();
+        assert!(stored.contains("\"udp\":true"));
+        let coverage: ScanCoverageRecord = serde_json::from_str(&coverage.unwrap()).unwrap();
+        assert_eq!(coverage.ports, "1");
+        assert_eq!(coverage.udp_ports, format_port_ranges(&udp::udp_ports()));
+        assert!(
+            summary
+                .services
+                .iter()
+                .all(|s| s.protocol == "udp" || s.port == 1)
+        );
+    }
+
+    #[test]
+    fn udp_probes_count_against_the_probe_limit() {
+        let mut options = PortScanOptions::default();
+        assert!(options.udp_ports().is_empty());
+        options.udp = true;
+        assert_eq!(options.udp_ports(), udp::udp_ports());
     }
 
     /// Server that greets like a Telnet daemon (IAC option negotiation).

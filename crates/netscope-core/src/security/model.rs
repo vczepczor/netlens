@@ -134,6 +134,8 @@ pub enum EvidenceKey {
     UpnpDescription,
     /// The only internet address allowed to use the mapping.
     UpnpRemoteHost,
+    /// A DNS server resolved an outside name for NetScope.
+    DnsRecursion,
 }
 
 /// One observed fact that made a rule match (shown to the user as proof).

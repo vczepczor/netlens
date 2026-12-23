@@ -756,6 +756,7 @@
     "phase": {
       "connect": "Trying ports",
       "identify": "Identifying services",
+      "udp": "Asking UDP services",
       "saving": "Saving",
       "evaluating": "Checking security",
       "vulnerabilities": "Looking up known vulnerabilities (CVE)"
@@ -964,7 +965,8 @@
       "sshCompression": "Compression before sign-in",
       "upnpMapping": "Port mapping",
       "upnpDescription": "Description from the program",
-      "upnpRemoteHost": "Allowed remote address"
+      "upnpRemoteHost": "Allowed remote address",
+      "dnsRecursion": "Resolves outside names"
     },
     "vuln": {
       "title": "Vulnerability data",

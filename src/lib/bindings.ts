@@ -558,7 +558,9 @@ export type EvidenceKey = "port" | "service" | "product" | "banner" | "httpStatu
 /**  Text the program gave when it opened the port. */
 "upnpDescription" | 
 /**  The only internet address allowed to use the mapping. */
-"upnpRemoteHost";
+"upnpRemoteHost" | 
+/**  A DNS server resolved an outside name for NetScope. */
+"dnsRecursion";
 
 /**  One value of a header, possibly with sub-fields (flags, options). */
 export type Field = {
@@ -983,9 +985,13 @@ export type PortScanOptions = {
 	timeoutMs: number,
 	/**  TCP connect (default) or SYN scan (extended mode). */
 	technique?: ScanTechnique,
+	/**  Also ask the known UDP services (DNS, NTP, SNMP, …) on every host. */
+	udp?: boolean,
 };
 
-export type PortScanPhase = "connect" | "identify" | "saving" | 
+export type PortScanPhase = "connect" | "identify" | 
+/**  Known UDP services are asked. */
+"udp" | "saving" | 
 /**  Security rules are applied to the results. */
 "evaluating" | 
 /**  Known vulnerabilities (CVE) are looked up for identified versions. */

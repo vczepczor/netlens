@@ -50,8 +50,10 @@ const UPSERT_SQL: &str = "INSERT INTO findings (rule_id, host_id, ip, port, prot
 pub struct ScanCoverage<'a> {
     /// `None` = every address.
     pub hosts: Option<&'a [String]>,
-    /// `None` = every port.
+    /// TCP ports; `None` = every port.
     pub ports: Option<&'a [u16]>,
+    /// UDP ports; `None` = every port.
+    pub udp_ports: Option<&'a [u16]>,
     /// Rules whose findings stay open even if not seen (the check could not
     /// run completely, e.g. CVE lookup offline, or another kind of scan
     /// produces them).
@@ -162,11 +164,13 @@ impl Store {
             let hosts: Option<HashSet<&str>> = coverage
                 .hosts
                 .map(|h| h.iter().map(String::as_str).collect());
-            let ports: Option<HashSet<i64>> = coverage
-                .ports
-                .map(|p| p.iter().map(|p| i64::from(*p)).collect());
+            let set = |ports: Option<&[u16]>| -> Option<HashSet<i64>> {
+                ports.map(|p| p.iter().map(|p| i64::from(*p)).collect())
+            };
+            let (tcp_ports, udp_ports) = (set(coverage.ports), set(coverage.udp_ports));
             let open = sqlx::query(
-                "SELECT id, ip, port, rule_id FROM findings WHERE status IN ('new', 'confirmed')",
+                "SELECT id, ip, port, protocol, rule_id FROM findings
+                 WHERE status IN ('new', 'confirmed')",
             )
             .fetch_all(&mut *tx)
             .await?;
@@ -176,9 +180,13 @@ impl Store {
                 let covered = hosts
                     .as_ref()
                     .is_none_or(|h| h.contains(row.get::<&str, _>("ip")))
-                    && ports
-                        .as_ref()
-                        .is_none_or(|p| p.contains(&row.get::<i64, _>("port")))
+                    && if row.get::<&str, _>("protocol").eq_ignore_ascii_case("udp") {
+                        &udp_ports
+                    } else {
+                        &tcp_ports
+                    }
+                    .as_ref()
+                    .is_none_or(|p| p.contains(&row.get::<i64, _>("port")))
                     && !coverage.keep_rules.contains(&rule)
                     && coverage.only_rules.is_none_or(|only| only.contains(&rule));
                 if covered && !seen.contains(&id) {
@@ -264,6 +272,7 @@ mod tests {
         Some(ScanCoverage {
             hosts: Some(hosts),
             ports: Some(ports),
+            udp_ports: Some(&[]),
             keep_rules: &[],
             only_rules: None,
         })
@@ -399,6 +408,49 @@ mod tests {
             .unwrap();
         assert_eq!(back.status, FindingStatus::New);
         assert_eq!(all.len(), 3, "the row is reused, not duplicated");
+    }
+
+    #[tokio::test]
+    async fn udp_findings_resolve_only_when_udp_was_covered() {
+        let store = Store::in_memory().await.unwrap();
+        let hosts = vec!["192.168.1.5".to_string()];
+        let mut udp = finding("memcached-open", "192.168.1.5", 11211);
+        udp.protocol = Some("udp".into());
+        let tcp = finding("memcached-open", "192.168.1.5", 11211);
+        let saved = store
+            .save_findings(scan(&store).await, &[udp, tcp], None)
+            .await
+            .unwrap();
+        assert_eq!(saved.len(), 2, "one row per protocol");
+
+        // TCP 11211 scanned, UDP not asked: only the TCP finding resolves.
+        let tcp_only = ScanCoverage {
+            hosts: Some(&hosts),
+            ports: Some(&[11211]),
+            udp_ports: Some(&[]),
+            keep_rules: &[],
+            only_rules: None,
+        };
+        store
+            .save_findings(scan(&store).await, &[], Some(tcp_only))
+            .await
+            .unwrap();
+        let open = store.findings(false).await.unwrap();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].protocol.as_deref(), Some("udp"));
+
+        let with_udp = ScanCoverage {
+            hosts: Some(&hosts),
+            ports: Some(&[]),
+            udp_ports: Some(&[11211]),
+            keep_rules: &[],
+            only_rules: None,
+        };
+        store
+            .save_findings(scan(&store).await, &[], Some(with_udp))
+            .await
+            .unwrap();
+        assert!(store.findings(false).await.unwrap().is_empty());
     }
 
     #[tokio::test]

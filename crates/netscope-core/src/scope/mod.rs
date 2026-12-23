@@ -15,7 +15,7 @@ use std::net::IpAddr;
 use thiserror::Error;
 
 pub mod diagnostic;
-mod range;
+pub(crate) mod range;
 pub mod scan;
 mod target;
 

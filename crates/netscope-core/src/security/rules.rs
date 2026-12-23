@@ -55,8 +55,15 @@ pub struct SecurityRule {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum RawCondition {
-    /// Port number is one of these.
+    /// TCP port number is one of these (UDP services never match: use
+    /// `service` or `protocol` for them).
     Port(Vec<u16>),
+    /// Transport protocol: `tcp` or `udp`.
+    Protocol(String),
+    /// A DNS server resolved an outside name (`true`) / did not.
+    DnsRecursion(bool),
+    /// The host address is public (`true`) / private or link-local.
+    PublicAddress(bool),
     /// Service name is one of these (case-insensitive).
     Service(Vec<String>),
     /// Product is one of these (case-insensitive).
@@ -116,6 +123,9 @@ struct RawRules {
 #[derive(Debug)]
 enum Condition {
     Port(Vec<u16>),
+    Protocol(String),
+    DnsRecursion(bool),
+    PublicAddress(bool),
     Service(Vec<String>),
     Product(Vec<String>),
     Banner(Regex),
@@ -152,6 +162,15 @@ impl Condition {
         };
         Ok(match raw {
             RawCondition::Port(p) => Condition::Port(p),
+            RawCondition::Protocol(p) => {
+                let p = p.to_lowercase();
+                if p != "tcp" && p != "udp" {
+                    return Err(format!("unknown protocol {p}"));
+                }
+                Condition::Protocol(p)
+            }
+            RawCondition::DnsRecursion(b) => Condition::DnsRecursion(b),
+            RawCondition::PublicAddress(b) => Condition::PublicAddress(b),
             RawCondition::Service(s) => Condition::Service(lower(s)),
             RawCondition::Product(p) => Condition::Product(lower(p)),
             RawCondition::Banner(p) => Condition::Banner(regex(&p)?),
@@ -186,13 +205,35 @@ impl Condition {
         let cert = || svc.tls.as_ref().and_then(|t| t.certificate.as_ref());
         let yes = |evidence: Vec<Evidence>| Some(Match::facts(evidence));
         match self {
-            Condition::Port(ports) => ports.contains(&svc.port).then(|| Match {
-                evidence: vec![Evidence::new(
+            Condition::Port(ports) => {
+                (svc.protocol == "tcp" && ports.contains(&svc.port)).then(|| Match {
+                    evidence: vec![Evidence::new(
+                        EvidenceKey::Port,
+                        format!("{}/{}", svc.port, svc.protocol),
+                    )],
+                    identity: false,
+                })
+            }
+            Condition::Protocol(protocol) => (svc.protocol == *protocol).then(|| {
+                Match::facts(vec![Evidence::new(
                     EvidenceKey::Port,
                     format!("{}/{}", svc.port, svc.protocol),
-                )],
-                identity: false,
+                )])
             }),
+            Condition::DnsRecursion(want) => {
+                let recursion = svc.udp.as_ref()?.dns_recursion?;
+                (recursion == *want).then(|| {
+                    Match::facts(vec![Evidence::new(
+                        EvidenceKey::DnsRecursion,
+                        if recursion { "yes" } else { "no" },
+                    )])
+                })
+            }
+            Condition::PublicAddress(want) => {
+                let ip: std::net::Ipv4Addr = svc.ip.parse().ok()?;
+                let public = !crate::scope::range::is_local_address(ip);
+                (public == *want).then(|| Match::facts(Vec::new()))
+            }
             Condition::Service(names) => {
                 let name = svc.service.name.as_deref()?;
                 names.contains(&name.to_lowercase()).then(|| Match {
@@ -657,6 +698,95 @@ mod tests {
 
     fn rule_json(id: &str, when: &str) -> String {
         format!(r#"{{"rules":[{}]}}"#, rule_obj(id, when))
+    }
+
+    fn udp(ip: &str, port: u16, name: &str) -> PortService {
+        let mut s = svc(port, name, Confidence::Medium);
+        s.ip = ip.to_owned();
+        s.protocol = "udp".to_owned();
+        s.udp = Some(crate::portscan::udp::UdpInfo::default());
+        s
+    }
+
+    fn shipped(services: &[PortService]) -> Vec<String> {
+        evaluate(services, &ctx())
+            .iter()
+            .map(|f| f.rule_id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn port_conditions_only_match_tcp() {
+        // A UDP answer on 445 or 23 is no SMB / Telnet server.
+        let mut odd = udp("192.168.1.10", 445, "other");
+        assert!(shipped(&[odd.clone()]).is_empty());
+        odd.port = 23;
+        assert!(shipped(&[odd]).is_empty());
+        let tcp = svc(445, "unknown", Confidence::Low);
+        assert_eq!(shipped(&[tcp]), ["smb-open"]);
+        // The protocol condition rejects unknown values.
+        assert!(RuleSet::from_json(&rule_json("x", r#"{"protocol":"sctp"}"#)).is_err());
+    }
+
+    #[test]
+    fn dns_recursion_depends_on_the_address() {
+        let mut local = udp("192.168.1.1", 53, "dns");
+        local.udp.as_mut().unwrap().dns_recursion = Some(true);
+        let findings = evaluate(&[local.clone()], &ctx());
+        assert_eq!(ids(&findings), ["dns-resolver-local"]);
+        assert_eq!(findings[0].severity, Severity::Info);
+        assert!(
+            findings[0]
+                .evidence
+                .contains(&Evidence::new(EvidenceKey::DnsRecursion, "yes"))
+        );
+        assert!(
+            findings[0]
+                .evidence
+                .contains(&Evidence::new(EvidenceKey::Port, "53/udp"))
+        );
+
+        let mut public = local.clone();
+        public.ip = "203.0.113.5".into();
+        let findings = evaluate(&[public], &ctx());
+        assert_eq!(ids(&findings), ["dns-open-resolver"]);
+        assert_eq!(findings[0].severity, Severity::High);
+
+        let mut refusing = local;
+        refusing.udp.as_mut().unwrap().dns_recursion = Some(false);
+        assert!(shipped(&[refusing]).is_empty());
+    }
+
+    #[test]
+    fn udp_services_have_their_rules() {
+        let mut ntp = udp("192.168.1.2", 123, "ntp");
+        assert!(shipped(&[ntp.clone()]).is_empty(), "plain time answer");
+        ntp.service.product = Some("ntpd".into());
+        ntp.service.version = Some("4.2.8p15".into());
+        let cases = [
+            (udp("192.168.1.2", 161, "snmp"), "snmp-reachable"),
+            (udp("192.168.1.1", 5351, "nat-pmp"), "natpmp-exposed"),
+            (udp("192.168.1.2", 137, "netbios-ns"), "netbios-ns-exposed"),
+            (udp("192.168.1.1", 5060, "sip"), "sip-exposed"),
+            (udp("192.168.1.1", 1900, "upnp"), "upnp-exposed"),
+            (udp("192.168.1.9", 11211, "memcached"), "memcached-open"),
+            (ntp, "ntp-version-exposed"),
+        ];
+        for (service, rule) in cases {
+            assert_eq!(shipped(&[service]), [rule]);
+        }
+        // Discovery-only services raise nothing.
+        for (port, name) in [
+            (5353, "mdns"),
+            (443, "quic"),
+            (3478, "stun"),
+            (5683, "coap"),
+        ] {
+            assert!(
+                shipped(&[udp("192.168.1.3", port, name)]).is_empty(),
+                "{name}"
+            );
+        }
     }
 
     fn ids(findings: &[Finding]) -> Vec<&str> {
