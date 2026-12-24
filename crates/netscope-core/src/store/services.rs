@@ -31,7 +31,9 @@ const SCAN_SERVICES_SQL: &str =
 const HOST_SERVICES_SQL: &str =
     "SELECT s.port, s.protocol, s.name, s.product, s.version, s.confidence, s.rule,
         s.banner, s.http_json, s.tls_json, s.smb_json, s.ssh_json, s.starttls_json, s.ftp_json, s.udp_json, s.first_seen_ms, s.last_seen_ms
-     FROM services s JOIN hosts h ON h.id = s.host_id WHERE h.ip = ? ORDER BY s.port";
+     FROM services s WHERE s.host_id = (
+        SELECT id FROM hosts WHERE ip = ? ORDER BY last_seen_ms DESC, id DESC LIMIT 1
+     ) ORDER BY s.port, s.protocol";
 
 fn row_to_service(row: &sqlx::sqlite::SqliteRow, ip: String, rtt_ms: Option<f64>) -> PortService {
     let parse_json = |col: &str| -> Option<String> { row.get::<Option<String>, _>(col) };

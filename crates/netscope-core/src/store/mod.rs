@@ -119,6 +119,10 @@ pub struct Store {
     pool: SqlitePool,
 }
 
+/// How long an address is assumed to belong to the same device when its MAC
+/// address was not known yet (a usual DHCP lease).
+const ADOPT_WITHIN_MS: i64 = 24 * 60 * 60 * 1000;
+
 impl Store {
     /// Open (or create) the database file and apply migrations.
     pub async fn open(path: &Path) -> Result<Self, StoreError> {
@@ -184,9 +188,26 @@ impl Store {
     }
 
     /// Insert or update a host and link it to the scan.
+    ///
+    /// A port scan knows only the address, so it may have created the host as
+    /// `ip:…`. When the MAC address becomes known, that record is taken over;
+    /// a second one would show every port twice and bring back findings the
+    /// user has ignored.
     pub async fn save_host(&self, scan_id: u32, host: &Host) -> Result<(), StoreError> {
         let now = now_ms();
         let mut tx = self.pool.begin().await?;
+
+        if host.mac.is_some() {
+            sqlx::query(
+                "UPDATE hosts SET identity = ?1 WHERE identity = ?2 AND last_seen_ms > ?3
+                 AND NOT EXISTS (SELECT 1 FROM hosts WHERE identity = ?1)",
+            )
+            .bind(host.identity())
+            .bind(format!("ip:{}", host.ip))
+            .bind(now - ADOPT_WITHIN_MS)
+            .execute(&mut *tx)
+            .await?;
+        }
 
         let host_id: i64 = sqlx::query_scalar(
             "INSERT INTO hosts (identity, ip, mac, vendor, random_mac, first_seen_ms, last_seen_ms)
@@ -423,6 +444,65 @@ mod tests {
         }
         host.latency_ms = Some(1.5);
         host
+    }
+
+    /// Port scan first (address only), discovery with the MAC later.
+    #[tokio::test]
+    async fn learning_the_mac_keeps_services_and_ignored_findings() {
+        use crate::portscan::PortService;
+        use crate::security::FindingStatus;
+
+        let store = Store::in_memory().await.unwrap();
+        let ports = store
+            .begin_scan("ports", "192.168.1.7", "standard", "{}")
+            .await
+            .unwrap();
+        let mut telnet = PortService::open("192.168.1.7", 23, 1.0);
+        telnet.service.name = Some("telnet".into());
+        store.save_service(ports, &telnet).await.unwrap();
+        let found =
+            crate::security::evaluate(&[telnet.clone()], &crate::security::EvalContext::now());
+        let id = store.save_findings(ports, &found, None).await.unwrap()[0]
+            .id
+            .unwrap();
+        store
+            .set_finding_status(id, FindingStatus::Ignored)
+            .await
+            .unwrap();
+
+        let discovery = store
+            .begin_scan("discovery", "192.168.1.0/24", "standard", "{}")
+            .await
+            .unwrap();
+        let host = sample_host(7, Some("AA-BB-CC-00-00-07"));
+        store.save_host(discovery, &host).await.unwrap();
+        store.save_service(ports, &telnet).await.unwrap();
+        assert_eq!(store.host_services("192.168.1.7").await.unwrap().len(), 1);
+        let again = store.save_findings(ports, &found, None).await.unwrap();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].status, FindingStatus::Ignored);
+    }
+
+    #[tokio::test]
+    async fn an_old_address_is_not_taken_over() {
+        let store = Store::in_memory().await.unwrap();
+        let scan = store
+            .begin_scan("discovery", "192.168.1.0/24", "standard", "{}")
+            .await
+            .unwrap();
+        store.save_host(scan, &sample_host(7, None)).await.unwrap();
+        sqlx::query("UPDATE hosts SET last_seen_ms = last_seen_ms - ?")
+            .bind(2 * ADOPT_WITHIN_MS)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        let host = sample_host(7, Some("AA-BB-CC-00-00-07"));
+        store.save_host(scan, &host).await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM hosts")
+            .fetch_one(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 2, "probably another device by now");
     }
 
     #[tokio::test]
