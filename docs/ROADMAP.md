@@ -807,4 +807,4 @@ Bug fixes and speed only (see the review above), no new migration.
       re-run, no free runner)
 - [x] Published (2026-12-24); public `latest.json` and all update downloads
       reachable without signing in
-- [ ] Update from v0.2.0 tried on Windows
+- [x] Update from v0.2.0 tried on Windows by the user (2026-12-24)
