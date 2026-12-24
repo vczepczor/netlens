@@ -159,6 +159,7 @@ fn endpoints(fields: &[&Field], kind: ConversationKind) -> Option<(String, Strin
 }
 
 /// Running totals of one conversation (see [`Conversation`]).
+#[derive(Debug)]
 struct ConversationAcc {
     packets_a_to_b: u32,
     bytes_a_to_b: f64,
@@ -176,53 +177,55 @@ const KINDS: [ConversationKind; 4] = [
 ];
 
 /// Collects statistics packet by packet, so the caller can feed a large
-/// capture in parts and let the recording continue in between.
+/// capture in parts, let the recording continue in between and add only the
+/// new packets next time.
+#[derive(Debug)]
 pub struct StatsCollector {
     link: LinkType,
-    /// Time of the first packet.
-    first: i64,
-    duration: f64,
-    interval: f64,
+    /// Packets added so far.
+    count: usize,
+    /// Time (µs) of the first packet.
+    first: Option<i64>,
+    /// Latest packet, seconds since the first one (packets of a file need
+    /// not be in order).
+    last: f64,
     root: ProtocolNode,
-    io: Vec<IoPoint>,
+    /// Packets and bytes per second since the first packet.
+    seconds: HashMap<u64, (u32, f64)>,
     conversations: HashMap<(ConversationKind, String, String), ConversationAcc>,
 }
 
 impl StatsCollector {
-    /// `first` and `last` are the times (µs) of the first and the latest
-    /// packet that will be added.
-    pub fn new(link: LinkType, first: i64, last: i64) -> Self {
-        let duration = last.saturating_sub(first).max(0) as f64 / 1_000_000.0;
+    pub fn new(link: LinkType) -> Self {
         Self {
             link,
-            first,
-            duration,
-            interval: (duration / MAX_IO_POINTS as f64).ceil().max(1.0),
+            count: 0,
+            first: None,
+            last: 0.0,
             root: ProtocolNode::new("frame"),
-            io: Vec::new(),
+            seconds: HashMap::new(),
             conversations: HashMap::new(),
         }
+    }
+
+    pub fn count(&self) -> usize {
+        self.count
     }
 
     pub fn add(&mut self, packet: &RawPacket) {
         let d = dissect(self.link, &packet.data, packet.orig_len);
         let bytes = f64::from(packet.orig_len);
-        let time = packet.ts_us.saturating_sub(self.first).max(0) as f64 / 1_000_000.0;
+        let first = *self.first.get_or_insert(packet.ts_us);
+        let time = packet.ts_us.saturating_sub(first).max(0) as f64 / 1_000_000.0;
+        self.count += 1;
+        self.last = self.last.max(time);
 
         let path: Vec<&str> = d.layers.iter().skip(1).map(|l| l.protocol).collect();
         self.root.add(&path, bytes);
 
-        let interval = self.interval;
-        let slot = ((time / interval) as usize).min(MAX_IO_POINTS);
-        if self.io.len() <= slot {
-            self.io.extend((self.io.len()..=slot).map(|i| IoPoint {
-                time: i as f64 * interval,
-                packets: 0,
-                bytes: 0.0,
-            }));
-        }
-        self.io[slot].packets += 1;
-        self.io[slot].bytes += bytes;
+        let second = self.seconds.entry(time as u64).or_default();
+        second.0 += 1;
+        second.1 += bytes;
 
         let fields = d.fields();
         for kind in KINDS {
@@ -254,15 +257,41 @@ impl StatsCollector {
         }
     }
 
-    pub fn finish(mut self) -> CaptureStatistics {
-        self.root.sort();
+    /// Packets and bytes over time; long captures get wider intervals.
+    fn io_graph(&self) -> IoGraph {
+        // Whole seconds, so the counted seconds can be added up.
+        let interval = (self.last / MAX_IO_POINTS as f64).ceil().max(1.0) as u64;
+        let slots = self.seconds.keys().max().map_or(0, |s| s / interval + 1);
+        let mut points: Vec<IoPoint> = (0..slots)
+            .map(|i| IoPoint {
+                time: (i * interval) as f64,
+                packets: 0,
+                bytes: 0.0,
+            })
+            .collect();
+        for (second, (packets, bytes)) in &self.seconds {
+            if let Some(point) = points.get_mut((second / interval) as usize) {
+                point.packets += packets;
+                point.bytes += bytes;
+            }
+        }
+        IoGraph {
+            interval: interval as f64,
+            points,
+        }
+    }
+
+    /// The statistics of all packets added so far.
+    pub fn snapshot(&self) -> CaptureStatistics {
+        let mut protocols = self.root.clone();
+        protocols.sort();
         let mut list: Vec<Conversation> = self
             .conversations
-            .into_iter()
+            .iter()
             .map(|((kind, a, b), acc)| Conversation {
-                kind,
-                a,
-                b,
+                kind: *kind,
+                a: a.clone(),
+                b: b.clone(),
                 packets_a_to_b: acc.packets_a_to_b,
                 bytes_a_to_b: acc.bytes_a_to_b,
                 packets_b_to_a: acc.packets_b_to_a,
@@ -288,23 +317,12 @@ impl StatsCollector {
         });
 
         CaptureStatistics {
-            protocols: self.root,
+            protocols,
             conversations: list,
-            io: IoGraph {
-                interval: self.interval,
-                points: self.io,
-            },
-            duration: self.duration,
+            io: self.io_graph(),
+            duration: self.last,
         }
     }
-}
-
-/// Times of the first and the latest packet (packets of a file need not be
-/// in order).
-pub fn time_range(packets: &[RawPacket]) -> (i64, i64) {
-    let first = packets.first().map_or(0, |p| p.ts_us);
-    let last = packets.iter().map(|p| p.ts_us).max().unwrap_or(first);
-    (first, last)
 }
 
 #[cfg(test)]
@@ -313,10 +331,9 @@ mod tests {
     use crate::capture::dissect::build::*;
 
     fn statistics(link: LinkType, packets: &[RawPacket]) -> CaptureStatistics {
-        let (first, last) = time_range(packets);
-        let mut stats = StatsCollector::new(link, first, last);
+        let mut stats = StatsCollector::new(link);
         packets.iter().for_each(|p| stats.add(p));
-        stats.finish()
+        stats.snapshot()
     }
 
     fn packet(ts_us: i64, data: Vec<u8>) -> RawPacket {

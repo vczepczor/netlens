@@ -8,6 +8,7 @@
 
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -23,7 +24,7 @@ use super::session::{
     run_capture, summary_row,
 };
 use super::source::{PacketSource, SourceNotes};
-use super::stats::{CaptureStatistics, StatsCollector, time_range};
+use super::stats::{CaptureStatistics, StatsCollector};
 use super::{CaptureError, LinkType};
 use crate::error::{CoreError, ErrorPayload};
 use crate::file_out::SafeFile;
@@ -33,6 +34,8 @@ pub const MAX_SUMMARIES_PER_CALL: u32 = 10_000;
 /// Packets dissected per read lock (display filter, statistics), so a long
 /// run does not stall recording for long.
 const CHUNK: usize = 2048;
+/// Threads of one display filter run at most.
+const MAX_FILTER_THREADS: usize = 4;
 
 /// Where the packets came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -104,6 +107,55 @@ pub enum FilterOutcome {
     Invalid { error: FilterError },
 }
 
+/// Indices in `from..end` matching `filter`, ascending. Dissecting takes
+/// most of the time, so a few threads share the work chunk by chunk.
+fn matching(buffer: &CaptureBuffer, filter: &DisplayFilter, from: usize, end: usize) -> Vec<u32> {
+    let link = buffer.link_type();
+    let next = AtomicUsize::new(from);
+    let work = || {
+        let mut found = Vec::new();
+        loop {
+            let start = next.fetch_add(CHUNK, Ordering::Relaxed);
+            if start >= end {
+                return found;
+            }
+            buffer.with_packets(|all| {
+                let chunk = all.get(start..(start + CHUNK).min(end)).unwrap_or(&[]);
+                for (index, packet) in (start..).zip(chunk) {
+                    let dissection = dissect(link, &packet.data, packet.orig_len);
+                    if filter.matches(&PacketView {
+                        dissection: &dissection,
+                        data: &packet.data,
+                        number: u32::try_from(index + 1).unwrap_or(u32::MAX),
+                    }) {
+                        found.push(u32::try_from(index).unwrap_or(u32::MAX));
+                    }
+                }
+            });
+        }
+    };
+    // Half of the processor at most: recording and the UI need the rest.
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
+    let threads = (end - from)
+        .div_ceil(CHUNK)
+        .min(cores.clamp(1, MAX_FILTER_THREADS));
+    let mut found = std::thread::scope(|scope| {
+        let helpers: Vec<_> = (1..threads)
+            .filter_map(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
+            .collect();
+        let mut found = work();
+        for helper in helpers {
+            match helper.join() {
+                Ok(part) => found.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        found
+    });
+    found.sort_unstable();
+    found
+}
+
 /// Check a display filter without running it (validation while typing).
 pub fn check_filter(text: &str) -> Option<FilterError> {
     DisplayFilter::parse(text).err()
@@ -113,6 +165,9 @@ pub fn check_filter(text: &str) -> Option<FilterError> {
 struct Loaded {
     generation: u64,
     buffer: Arc<CaptureBuffer>,
+    /// Statistics of the packets counted so far; each request adds only
+    /// those that arrived since.
+    stats: Arc<Mutex<StatsCollector>>,
     origin: CaptureOrigin,
     snaplen: u32,
     recording: bool,
@@ -177,6 +232,7 @@ impl CurrentCapture {
         slot.loaded = Some(Loaded {
             generation,
             buffer: Arc::clone(&buffer),
+            stats: Arc::new(Mutex::new(StatsCollector::new(link_type))),
             origin,
             snaplen,
             recording: true,
@@ -270,36 +326,15 @@ impl CurrentCapture {
             Err(error) => return Ok(FilterOutcome::Invalid { error }),
         };
         let buffer = self.buffer()?;
-        let link = buffer.link_type();
         let end = buffer.len();
-        let mut indices = Vec::new();
-        let mut start = (from as usize).min(end);
-        while start < end {
-            let stop = (start + CHUNK).min(end);
-            buffer.with_packets(|all| {
-                let Some(chunk) = all.get(start..stop) else {
-                    return;
-                };
-                for (offset, packet) in chunk.iter().enumerate() {
-                    let index = start + offset;
-                    let keep = match &filter {
-                        None => true,
-                        Some(filter) => {
-                            let dissection = dissect(link, &packet.data, packet.orig_len);
-                            filter.matches(&PacketView {
-                                dissection: &dissection,
-                                data: &packet.data,
-                                number: u32::try_from(index + 1).unwrap_or(u32::MAX),
-                            })
-                        }
-                    };
-                    if keep {
-                        indices.push(u32::try_from(index).unwrap_or(u32::MAX));
-                    }
-                }
+        let from = (from as usize).min(end);
+        let Some(filter) = filter else {
+            return Ok(FilterOutcome::Matched {
+                indices: (from..end).filter_map(|i| u32::try_from(i).ok()).collect(),
+                scanned: u32::try_from(end).unwrap_or(u32::MAX),
             });
-            start = stop;
-        }
+        };
+        let indices = matching(&buffer, &filter, from, end);
         Ok(FilterOutcome::Matched {
             indices,
             scanned: u32::try_from(end).unwrap_or(u32::MAX),
@@ -308,17 +343,24 @@ impl CurrentCapture {
 
     /// Protocol hierarchy, conversations and traffic over time.
     pub fn statistics(&self) -> Result<CaptureStatistics, CaptureError> {
-        let buffer = self.buffer()?;
+        let (buffer, stats) = {
+            let slot = self.lock();
+            let loaded = slot.loaded.as_ref().ok_or(CaptureError::NotFound)?;
+            (Arc::clone(&loaded.buffer), Arc::clone(&loaded.stats))
+        };
+        // Only whole packets are counted, so the totals stay usable even if
+        // a holder panicked.
+        let mut stats = stats.lock().unwrap_or_else(|p| p.into_inner());
         // Packets recorded meanwhile wait for the next call.
-        let (end, (first, last)) = buffer.with_packets(|all| (all.len(), time_range(all)));
-        let mut stats = StatsCollector::new(buffer.link_type(), first, last);
-        for start in (0..end).step_by(CHUNK) {
+        let end = buffer.len();
+        while stats.count() < end {
+            let start = stats.count();
             buffer.with_packets(|all| {
                 let chunk = all.get(start..(start + CHUNK).min(end)).unwrap_or(&[]);
                 chunk.iter().for_each(|packet| stats.add(packet));
             });
         }
-        Ok(stats.finish())
+        Ok(stats.snapshot())
     }
 
     /// Save the capture as pcapng. A file that is already there is replaced

@@ -215,6 +215,8 @@ fn statistics_cover_all_packets() {
     assert_eq!(stats.protocols.packets as usize, count);
     let counted: u32 = stats.io.points.iter().map(|p| p.packets).sum();
     assert_eq!(counted as usize, count);
+    // Asking again adds only new packets, here none.
+    assert_eq!(current.statistics().unwrap(), stats);
 }
 
 #[test]
