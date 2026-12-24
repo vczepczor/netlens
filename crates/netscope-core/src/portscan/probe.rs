@@ -442,6 +442,9 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     {
         service = answer.service;
         banner = answer.banner;
+    } else if smb.as_ref().is_some_and(|s| s.smb1) {
+        // It answered in step 5, only not to the newer protocol.
+        service.confidence = service.confidence.max(Confidence::Medium);
     }
 
     ProbeResult {

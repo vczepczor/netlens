@@ -12,7 +12,7 @@
     "554": "rtsp", "587": "smtp-submission", "631": "ipp", "636": "ldaps", "873": "rsync", "902": "vmware-auth",
     "993": "imaps", "995": "pop3s", "1080": "socks", "1194": "openvpn", "1433": "mssql", "1434": "mssql-monitor",
     "1521": "oracle", "1723": "pptp", "1883": "mqtt", "1900": "upnp", "2049": "nfs", "2082": "cpanel", "2083": "cpanel-ssl",
-    "2181": "zookeeper", "2222": "ssh-alt", "2375": "docker", "2376": "docker-tls", "2379": "etcd", "3000": "http-dev",
+    "2181": "zookeeper", "2222": "ssh-alt", "2323": "telnet", "2375": "docker", "2376": "docker-tls", "2379": "etcd", "3000": "http-dev",
     "3128": "http-proxy", "3306": "mysql", "3389": "rdp", "3478": "stun", "3690": "svn", "4369": "epmd", "4840": "opc-ua",
     "5000": "http-alt", "5001": "https-alt", "5060": "sip", "5061": "sip-tls", "5222": "xmpp", "5357": "wsdapi",
     "5432": "postgresql", "5555": "adb", "5601": "kibana", "5672": "amqp", "5800": "vnc-http", "5900": "vnc", "5901": "vnc",

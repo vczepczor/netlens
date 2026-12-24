@@ -14,6 +14,7 @@ use specta::Type;
 use super::model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
 use crate::portscan::tls_legacy::weak_class;
 use crate::portscan::{CertificateInfo, Confidence, PortService, RULES, TrustProblem};
+use crate::scope::range::{is_local_address, is_shared_address};
 
 static RULES_JSON: &str = include_str!("../../data/security_rules.json");
 
@@ -461,10 +462,10 @@ fn runs_something_else(svc: &PortService) -> bool {
         && svc.service.name.as_deref() != RULES.hint(svc.port)
 }
 
-/// `None` when the address cannot be parsed.
+/// Reachable from the internet. `None` when the address cannot be parsed.
 fn is_public(ip: &str) -> Option<bool> {
     let ip: std::net::Ipv4Addr = ip.parse().ok()?;
-    Some(!crate::scope::range::is_local_address(ip))
+    Some(!is_local_address(ip) && !is_shared_address(ip))
 }
 
 fn yes_no(key: EvidenceKey, value: bool) -> Match {
