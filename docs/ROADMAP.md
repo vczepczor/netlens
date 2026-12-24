@@ -773,3 +773,26 @@ Migrations 0012–0016 are only added, none of the released ones changed.
 - [x] Published (2026-12-24); public `latest.json` and all update downloads
       reachable without signing in
 - [x] Update from v0.1.1 tried on Windows by the user (2026-12-24)
+
+## Review after v0.2.0 (2026-12-24, not released yet)
+
+- [x] Fewer false positives: CVEs of other operating systems and client
+      programs left out, a port number alone never weighs more than Low,
+      private self-signed certificates only informational; RDP, SMB,
+      NetBIOS, MQTT, ADB and databases are confirmed by the first message
+      of their protocol (no sign-in)
+- [x] Addresses 100.64.0.0/10 (carrier NAT, Tailscale) are not judged as
+      public; scanning them still needs confirmation
+- [x] Router UPnP check: every WAN connection is read, a refusal or a lost
+      answer no longer resolves findings
+- [x] A device keeps one record when its MAC address becomes known
+- [x] Exports and reports replace an older file only when fully written;
+      reports with shortened MAC addresses leave out the SNMP engine ID
+- [x] Speed: capture statistics count only new packets, the display filter
+      uses up to four threads, scan results are stored faster, pages with
+      charts and the map load when first opened
+- [x] Every screen tried in the running app on Windows; SMB, NetBIOS and RDP
+      confirmed against a real Windows computer
+- [ ] MQTT and ADB have only been tried against test answers written for
+      NetScope
+- [ ] Routers with several WAN connections only tried with a fake router
