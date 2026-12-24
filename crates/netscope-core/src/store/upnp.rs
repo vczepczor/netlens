@@ -7,8 +7,13 @@ use sqlx::Row;
 use super::{Store, StoreError, now_ms};
 use crate::upnp_igd::{PortMapping, RouterUpnp};
 
+/// Earlier checks searched for the last complete one.
+const MAX_BASELINE_CHECKS: i64 = 50;
+
+type MappingKey = (String, u16, String, u16);
+
 /// What identifies a mapping between two checks.
-fn mapping_key(m: &PortMapping) -> (String, u16, String, u16) {
+fn mapping_key(m: &PortMapping) -> MappingKey {
     (
         m.protocol.clone(),
         m.external_port,
@@ -27,16 +32,15 @@ pub struct StoredUpnpCheck {
 
 impl Store {
     /// Save the result of check `scan_id`. Mappings missing from the
-    /// previous check get `is_new` (not on the very first check, where
-    /// everything would be new). Returns the result as stored.
+    /// earlier checks (see [`Self::known_mappings`]) get `is_new`. Returns
+    /// the result as stored.
     pub async fn save_upnp_check(
         &self,
         scan_id: u32,
         router: &RouterUpnp,
     ) -> Result<RouterUpnp, StoreError> {
         let mut router = router.clone();
-        if let Some(previous) = self.last_upnp_check().await? {
-            let known: HashSet<_> = previous.router.mappings.iter().map(mapping_key).collect();
+        if let Some(known) = self.known_mappings(&router).await? {
             for m in &mut router.mappings {
                 m.is_new = !known.contains(&mapping_key(m));
             }
@@ -51,6 +55,36 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(router)
+    }
+
+    /// Mappings of `router` known before: those of its last complete check
+    /// and of incomplete ones since then. `None` when it was never read
+    /// completely – everything would look new.
+    async fn known_mappings(
+        &self,
+        router: &RouterUpnp,
+    ) -> Result<Option<HashSet<MappingKey>>, StoreError> {
+        let rows = sqlx::query(
+            "SELECT result_json FROM upnp_checks
+             ORDER BY checked_ms DESC, scan_id DESC LIMIT ?",
+        )
+        .bind(MAX_BASELINE_CHECKS)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut known = HashSet::new();
+        for row in rows {
+            let Ok(earlier) = serde_json::from_str::<RouterUpnp>(row.get("result_json")) else {
+                continue;
+            };
+            if !earlier.found || earlier.router_ip != router.router_ip {
+                continue;
+            }
+            known.extend(earlier.mappings.iter().map(mapping_key));
+            if earlier.complete {
+                return Ok(Some(known));
+            }
+        }
+        Ok(None)
     }
 
     /// The most recent saved check.
@@ -126,6 +160,30 @@ mod tests {
 
         let last = store.last_upnp_check().await.unwrap().unwrap();
         assert_eq!(last.router, second);
+    }
+
+    #[tokio::test]
+    async fn an_incomplete_check_is_no_baseline() {
+        let store = Store::in_memory().await.unwrap();
+        check(&store, &[80, 443]).await;
+        // The router stopped answering after one new entry.
+        let id = store
+            .begin_scan("upnp", "192.168.1.1", "standard", "{}")
+            .await
+            .unwrap();
+        let mut broken = router(&[8080]);
+        broken.complete = false;
+        let broken = store.save_upnp_check(id, &broken).await.unwrap();
+        assert!(broken.mappings[0].is_new);
+
+        let third = check(&store, &[80, 443, 8080, 3389]).await;
+        let new: Vec<u16> = third
+            .mappings
+            .iter()
+            .filter(|m| m.is_new)
+            .map(|m| m.external_port)
+            .collect();
+        assert_eq!(new, [3389]);
     }
 
     #[tokio::test]

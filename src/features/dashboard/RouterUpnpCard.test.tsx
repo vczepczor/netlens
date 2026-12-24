@@ -100,6 +100,15 @@ describe("RouterUpnpCard", () => {
     expect(await screen.findByText(/Read-only – nothing on the router is changed/)).toBeInTheDocument();
   });
 
+  it("does not call an unreadable router safe", async () => {
+    vi.mocked(commands.lastUpnpCheck).mockResolvedValue(
+      check(router({ found: false, routerIp: null, complete: false })),
+    );
+    renderCard();
+    expect(await screen.findByTestId("upnp-unreadable")).toBeInTheDocument();
+    expect(screen.queryByTestId("upnp-not-found")).not.toBeInTheDocument();
+  });
+
   it("praises a router without UPnP", async () => {
     vi.mocked(commands.lastUpnpCheck).mockResolvedValue(check(router({ found: false, routerIp: null })));
     renderCard();

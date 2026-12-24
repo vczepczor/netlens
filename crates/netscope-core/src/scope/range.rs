@@ -15,6 +15,10 @@ const LOCAL_BLOCKS: &[(&str, &str)] = &[
     ("127.0.0.0/8", "loopback"),
 ];
 
+/// Shared address space between a provider's NAT and its customers, also
+/// used by overlay networks such as Tailscale (RFC 6598).
+const SHARED_BLOCK: &str = "100.64.0.0/10";
+
 /// Blocks that never identify scannable unicast hosts.
 const FORBIDDEN_BLOCKS: &[&str] = &[
     "0.0.0.0/8",   // "this network"
@@ -41,6 +45,12 @@ pub enum RangeClass {
     /// Touches multicast/reserved space: never allowed. Holds the first
     /// offending address.
     Forbidden(Ipv4Addr),
+}
+
+/// One address inside 100.64.0.0/10: other people's devices may be there,
+/// so scanning still needs confirmation, but the internet cannot reach it.
+pub fn is_shared_address(ip: Ipv4Addr) -> bool {
+    net(SHARED_BLOCK).is_some_and(|block| block.contains(&ip))
 }
 
 /// One address inside a private, link-local or loopback block.

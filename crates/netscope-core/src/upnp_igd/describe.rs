@@ -1,5 +1,5 @@
-//! The router's UPnP description: which WAN connection service it offers
-//! and where that service's control URL is.
+//! The router's UPnP description: which WAN connection services it offers
+//! and where their control URLs are.
 //!
 //! Safety: like the description URL, the control URL must point to the
 //! **same IPv4 address** that answered the SSDP search, so a device cannot
@@ -16,20 +16,32 @@ pub const WAN_SERVICES: [&str; 3] = [
     "urn:schemas-upnp-org:service:WANPPPConnection:1",
 ];
 
-/// What NetScope needs from the router's description document.
+/// WAN connection services asked at most (one per internet connection).
+const MAX_CONNECTIONS: usize = 4;
+
+/// One WAN connection service of the router.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IgdDescription {
-    pub name: Option<String>,
-    pub model: Option<String>,
+pub struct WanConnection {
     /// One of [`WAN_SERVICES`] (our constant, never text from the device).
     pub service_type: &'static str,
     /// Address and path of the service's control URL.
     pub control: (SocketAddr, String),
 }
 
-/// Find the WAN connection service in a description fetched from
+/// What NetScope needs from the router's description document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgdDescription {
+    pub name: Option<String>,
+    pub model: Option<String>,
+    /// Every WAN connection, at least one. Routers often describe both an
+    /// IP and a PPP connection but use only one of them, and the mappings
+    /// are listed only under that one.
+    pub connections: Vec<WanConnection>,
+}
+
+/// Find the WAN connection services in a description fetched from
 /// `description_addr`. `None` when the device offers none (not a router)
-/// or its control URL points elsewhere.
+/// or their control URLs point elsewhere.
 pub fn parse_igd(xml: &str, description_addr: SocketAddr) -> Option<IgdDescription> {
     let doc = roxmltree::Document::parse(xml).ok()?;
     let child_text = |node: roxmltree::Node, name: &str| {
@@ -46,13 +58,6 @@ pub fn parse_igd(xml: &str, description_addr: SocketAddr) -> Option<IgdDescripti
         .filter(|n| n.tag_name().name() == "service")
         .filter_map(|n| Some((child_text(n, "serviceType")?, child_text(n, "controlURL")?)))
         .collect();
-    let (service_type, control_url) = WAN_SERVICES.iter().find_map(|wanted| {
-        services
-            .iter()
-            .find(|(t, _)| t == wanted)
-            .map(|(_, url)| (*wanted, url.clone()))
-    })?;
-
     let url_base = doc
         .root_element()
         .children()
@@ -60,14 +65,30 @@ pub fn parse_igd(xml: &str, description_addr: SocketAddr) -> Option<IgdDescripti
         .and_then(|n| n.text())
         .map(str::trim)
         .filter(|t| !t.is_empty());
-    let control = resolve_control_url(&control_url, url_base, description_addr)?;
+    let mut connections: Vec<WanConnection> = Vec::new();
+    for wanted in WAN_SERVICES {
+        for (_, url) in services.iter().filter(|(t, _)| t == wanted) {
+            let Some(control) = resolve_control_url(url, url_base, description_addr) else {
+                continue;
+            };
+            let connection = WanConnection {
+                service_type: wanted,
+                control,
+            };
+            if connections.len() < MAX_CONNECTIONS && !connections.contains(&connection) {
+                connections.push(connection);
+            }
+        }
+    }
+    if connections.is_empty() {
+        return None;
+    }
 
     let device = upnp::parse_description(xml);
     Some(IgdDescription {
         name: device.as_ref().and_then(|d| d.friendly_name.clone()),
         model: device.as_ref().and_then(|d| d.model_summary()),
-        service_type,
-        control,
+        connections,
     })
 }
 
@@ -139,15 +160,37 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finds_the_wan_ip_service_in_nested_devices() {
+    fn finds_all_wan_services_in_nested_devices() {
         let igd = parse_igd(IGD_XML, addr()).unwrap();
+        let connection = |service_type, path: &str| WanConnection {
+            service_type,
+            control: (addr(), path.to_owned()),
+        };
         assert_eq!(
-            igd.service_type,
-            "urn:schemas-upnp-org:service:WANIPConnection:1"
+            igd.connections,
+            [
+                connection(
+                    "urn:schemas-upnp-org:service:WANIPConnection:1",
+                    "/ctl/IPConn"
+                ),
+                connection(
+                    "urn:schemas-upnp-org:service:WANPPPConnection:1",
+                    "/ctl/PPPConn"
+                ),
+            ]
         );
-        assert_eq!(igd.control, (addr(), "/ctl/IPConn".to_owned()));
         assert_eq!(igd.name.as_deref(), Some("Archer C80"));
         assert_eq!(igd.model.as_deref(), Some("TP-Link Archer C80"));
+    }
+
+    #[test]
+    fn a_service_controlled_elsewhere_is_left_out() {
+        let one = IGD_XML.replace("/ctl/IPConn", "http://192.168.1.99/ctl");
+        let igd = parse_igd(&one, addr()).unwrap();
+        assert_eq!(igd.connections.len(), 1);
+        assert_eq!(igd.connections[0].control.1, "/ctl/PPPConn");
+        let both = one.replace("/ctl/PPPConn", "http://192.168.1.99/ctl");
+        assert!(parse_igd(&both, addr()).is_none());
     }
 
     #[test]

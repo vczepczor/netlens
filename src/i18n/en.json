@@ -1088,6 +1088,7 @@
     "checking": "Checking…",
     "intro": "Finds out whether programs on your network opened router ports to the internet by themselves (via UPnP). Read-only – nothing on the router is changed.",
     "notFound": "The router does not answer UPnP, so programs on the network cannot open ports to the internet by themselves. That is good for security.",
+    "unreadable": "A UPnP device answered, but its description could not be read, so the opened ports are unknown – try the check again.",
     "router": "Router",
     "wan": "Internet address",
     "checked": "Checked",

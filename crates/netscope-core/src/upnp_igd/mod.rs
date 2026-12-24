@@ -20,6 +20,7 @@ use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
 use crate::discovery::{ssdp, upnp};
+use crate::scope::range::is_shared_address;
 use crate::scope::{ScanTarget, ScopeDecision, ScopeGuard};
 use soap::{SPECIFIED_ARRAY_INDEX_INVALID, SoapAction, SoapAnswer};
 
@@ -40,6 +41,9 @@ pub struct CheckOptions {
     pub ssdp_dest: SocketAddr,
     /// How long to wait for SSDP answers.
     pub ssdp_window: Duration,
+    /// Searches before believing that there is no UPnP router (a single
+    /// UDP answer is easily lost, e.g. on Wi-Fi).
+    pub ssdp_attempts: u32,
     /// Timeout of each HTTP request to the router.
     pub request_timeout: Duration,
     /// Port mappings read at most.
@@ -51,6 +55,7 @@ impl Default for CheckOptions {
         Self {
             ssdp_dest: ssdp::SSDP_MULTICAST,
             ssdp_window: Duration::from_secs(3),
+            ssdp_attempts: 3,
             request_timeout: Duration::from_secs(3),
             max_entries: 256,
         }
@@ -90,10 +95,9 @@ impl NatKind {
         let Some(ip) = external_ip.and_then(|s| s.trim().parse::<Ipv4Addr>().ok()) else {
             return NatKind::Unknown;
         };
-        let [a, b, ..] = ip.octets();
         if ip.is_unspecified() || ip.is_broadcast() || ip.is_multicast() {
             NatKind::Unknown
-        } else if a == 100 && (64..128).contains(&b) {
+        } else if is_shared_address(ip) {
             NatKind::Cgnat
         } else if ip.is_private() || ip.is_link_local() || ip.is_loopback() {
             NatKind::Private
@@ -146,6 +150,15 @@ impl PortMapping {
             is_new: false,
         })
     }
+
+    /// The same forwarding rule, ignoring its description and lease.
+    fn same_rule(&self, other: &Self) -> bool {
+        self.external_port == other.external_port
+            && self.protocol == other.protocol
+            && self.internal_client == other.internal_client
+            && self.internal_port == other.internal_port
+            && self.remote_host == other.remote_host
+    }
 }
 
 /// Result of a router check.
@@ -161,12 +174,14 @@ pub struct RouterUpnp {
     pub external_ip: Option<String>,
     pub nat: NatKind,
     pub mappings: Vec<PortMapping>,
-    /// All mappings were read (no time-out or error in between).
+    /// All mappings were read (no time-out or error in between), or
+    /// nothing answered the search at all. `false` with `found: false` =
+    /// something answered, but it could not be read.
     pub complete: bool,
 }
 
 impl RouterUpnp {
-    fn not_found() -> Self {
+    fn not_found(complete: bool) -> Self {
         Self {
             found: false,
             router_ip: None,
@@ -175,7 +190,7 @@ impl RouterUpnp {
             external_ip: None,
             nat: NatKind::Unknown,
             mappings: Vec::new(),
-            complete: true,
+            complete,
         }
     }
 }
@@ -190,23 +205,31 @@ pub async fn check_router(
     cancel: &CancellationToken,
 ) -> Result<RouterUpnp, UpnpError> {
     let guard = ScopeGuard::new();
-    let search = ssdp::search_locations(
-        options.ssdp_dest,
-        local_ipv4,
-        &IGD_SEARCH_TARGETS,
-        options.ssdp_window,
-    );
-    let mut candidates = tokio::select! {
-        found = search => found,
-        () = cancel.cancelled() => return Err(UpnpError::Cancelled),
-    };
-    // Only local addresses (scope guard); the default gateway first.
-    candidates.retain(|(ip, _)| {
-        matches!(
-            guard.check_scan(&ScanTarget::single(*ip), false),
-            Ok(ScopeDecision::Local)
-        )
-    });
+    let mut candidates = Vec::new();
+    for _ in 0..options.ssdp_attempts.max(1) {
+        let search = ssdp::search_locations(
+            options.ssdp_dest,
+            local_ipv4,
+            &IGD_SEARCH_TARGETS,
+            options.ssdp_window,
+        );
+        candidates = tokio::select! {
+            found = search => found,
+            () = cancel.cancelled() => return Err(UpnpError::Cancelled),
+        };
+        // Only local addresses (scope guard).
+        candidates.retain(|(ip, _)| {
+            matches!(
+                guard.check_scan(&ScanTarget::single(*ip), false),
+                Ok(ScopeDecision::Local)
+            )
+        });
+        if !candidates.is_empty() {
+            break;
+        }
+    }
+    let silent = candidates.is_empty();
+    // The default gateway first.
     candidates.sort_by_key(|(ip, _)| Some(*ip) != gateway);
 
     for (ip, location) in candidates.into_iter().take(MAX_CANDIDATES) {
@@ -224,18 +247,57 @@ pub async fn check_router(
         };
         return read_router(ip, igd, options, cancel).await;
     }
-    Ok(RouterUpnp::not_found())
+    Ok(RouterUpnp::not_found(silent))
 }
 
+/// Read every WAN connection of the router and merge the answers.
 async fn read_router(
     ip: Ipv4Addr,
     igd: describe::IgdDescription,
     options: &CheckOptions,
     cancel: &CancellationToken,
 ) -> Result<RouterUpnp, UpnpError> {
+    let mut external_ip = None;
+    let mut mappings: Vec<PortMapping> = Vec::new();
+    let mut complete = true;
+    for connection in &igd.connections {
+        let read = read_connection(connection, options, cancel).await?;
+        external_ip = external_ip.or(read.external_ip);
+        complete &= read.complete;
+        // Some routers list the same mappings under every service.
+        for mapping in read.mappings {
+            if !mappings.iter().any(|m| m.same_rule(&mapping)) {
+                mappings.push(mapping);
+            }
+        }
+    }
+    Ok(RouterUpnp {
+        found: true,
+        router_ip: Some(ip.to_string()),
+        name: igd.name,
+        model: igd.model,
+        nat: NatKind::classify(external_ip.as_deref()),
+        external_ip,
+        mappings,
+        complete,
+    })
+}
+
+/// What one WAN connection service answered.
+struct ConnectionRead {
+    external_ip: Option<String>,
+    mappings: Vec<PortMapping>,
+    complete: bool,
+}
+
+async fn read_connection(
+    connection: &describe::WanConnection,
+    options: &CheckOptions,
+    cancel: &CancellationToken,
+) -> Result<ConnectionRead, UpnpError> {
     let call = |action: SoapAction| {
-        let (addr, path) = igd.control.clone();
-        let service = igd.service_type;
+        let (addr, path) = connection.control.clone();
+        let service = connection.service_type;
         async move {
             let raw = soap::request(action, service, addr, &path);
             let Some((status, body)) =
@@ -287,8 +349,10 @@ async fn read_router(
             // (NoSuchEntryInArray), 501 (TP-Link: "Invalid
             // NewPortMappingIndex") or a fault without code instead.
             Some(SoapAnswer::Fault(Some(code))) if END_OF_LIST_FAULTS.contains(&code) => break,
-            Some(SoapAnswer::Fault(None)) => break,
-            Some(SoapAnswer::Fault(Some(_))) | None => {
+            // Without a code it is the end only after real entries: as the
+            // first answer it may just as well be a refusal (HTTP 401, 500).
+            Some(SoapAnswer::Fault(None)) if index > 0 => break,
+            Some(SoapAnswer::Fault(_)) | None => {
                 complete = false;
                 break;
             }
@@ -298,12 +362,7 @@ async fn read_router(
         }
     }
 
-    Ok(RouterUpnp {
-        found: true,
-        router_ip: Some(ip.to_string()),
-        name: igd.name,
-        model: igd.model,
-        nat: NatKind::classify(external_ip.as_deref()),
+    Ok(ConnectionRead {
         external_ip,
         mappings,
         complete,
@@ -365,11 +424,14 @@ pub(crate) mod tests {
         pub external_ip: &'static str,
         /// Fault body after the last mapping.
         pub end_fault: &'static str,
+        /// The mappings exist only under WANPPPConnection.
+        pub only_ppp: bool,
     }
 
     const STANDARD: FakeRouter = FakeRouter {
         external_ip: "203.0.113.7",
         end_fault: FAULT_713,
+        only_ppp: false,
     };
 
     /// A standard fake router (see [`fake_igd_like`]).
@@ -430,7 +492,8 @@ pub(crate) mod tests {
                         .and_then(|r| r.split('<').next())
                         .and_then(|n| n.parse::<usize>().ok())
                     {
-                        match mappings.get(i) {
+                        let listed = !router.only_ppp || req.contains("/ctl/PPPConn");
+                        match mappings.get(i).filter(|_| listed) {
                             Some(xml) => ("200 OK", xml.clone()),
                             None => ("500 Internal Server Error", router.end_fault.to_owned()),
                         }
@@ -463,6 +526,7 @@ pub(crate) mod tests {
         CheckOptions {
             ssdp_dest,
             ssdp_window: Duration::from_millis(400),
+            ssdp_attempts: 2,
             request_timeout: Duration::from_secs(2),
             max_entries: 256,
         }
@@ -513,6 +577,7 @@ pub(crate) mod tests {
         let tp_link = FakeRouter {
             external_ip: "0.0.0.0",
             end_fault: FAULT_501,
+            ..STANDARD
         };
         let (ssdp, _) = fake_igd_like(tp_link, Vec::new()).await;
         let result = check_router(
@@ -528,6 +593,84 @@ pub(crate) mod tests {
         assert!(result.mappings.is_empty());
         assert_eq!(result.external_ip, None);
         assert_eq!(result.nat, NatKind::Unknown);
+    }
+
+    async fn check(router: FakeRouter, mappings: Vec<String>) -> RouterUpnp {
+        let (ssdp, _) = fake_igd_like(router, mappings).await;
+        check_router(
+            None,
+            &[Ipv4Addr::LOCALHOST],
+            &options(ssdp),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn finds_mappings_of_the_ppp_connection() {
+        let dsl = FakeRouter {
+            only_ppp: true,
+            ..STANDARD
+        };
+        let result = check(dsl, vec![mapping_xml(3389, "192.168.1.20", 1)]).await;
+        assert!(result.complete);
+        assert_eq!(result.mappings.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_is_not_an_empty_list() {
+        let refusing = FakeRouter {
+            end_fault: "<html><body>Unauthorized</body></html>",
+            ..STANDARD
+        };
+        let result = check(refusing, Vec::new()).await;
+        assert!(result.found && !result.complete);
+        // After real entries such an answer ends the list.
+        let result = check(refusing, vec![mapping_xml(80, "192.168.1.20", 1)]).await;
+        assert!(result.complete);
+        assert_eq!(result.mappings.len(), 1);
+    }
+
+    /// An SSDP responder that ignores the first `ignored` searches.
+    async fn late_ssdp(ignored: usize, location: &str) -> SocketAddr {
+        let ssdp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = ssdp.local_addr().unwrap();
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\nLOCATION: {location}\r\nST: {}\r\n\r\n",
+            IGD_SEARCH_TARGETS[0]
+        );
+        tokio::spawn(async move {
+            let mut buf = [0u8; 1024];
+            let mut seen = 0;
+            while let Ok((_, peer)) = ssdp.recv_from(&mut buf).await {
+                seen += 1;
+                // Each search sends one datagram per search target.
+                if seen > ignored * IGD_SEARCH_TARGETS.len() {
+                    let _ = ssdp.send_to(answer.as_bytes(), peer).await;
+                }
+            }
+        });
+        addr
+    }
+
+    #[tokio::test]
+    async fn searches_again_and_does_not_trust_an_unreadable_router() {
+        // Answers only the second search; nothing listens at LOCATION.
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let location = format!("http://{}/desc.xml", closed.local_addr().unwrap());
+        drop(closed);
+        let ssdp = late_ssdp(1, &location).await;
+        let result = check_router(
+            None,
+            &[Ipv4Addr::LOCALHOST],
+            &options(ssdp),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert!(!result.found);
+        assert!(!result.complete, "a router is there, just not readable");
     }
 
     #[tokio::test]
@@ -565,6 +708,7 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert!(!result.found);
+        assert!(result.complete);
         assert!(result.mappings.is_empty());
     }
 

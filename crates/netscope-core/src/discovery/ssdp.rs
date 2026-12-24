@@ -33,6 +33,11 @@ pub fn m_search(search_target: &str) -> String {
     )
 }
 
+/// Answers kept per socket at most (a flooding device must not fill the
+/// memory).
+const MAX_ANSWERS: usize = 1024;
+/// Pause after a socket error, so a lasting one does not spin.
+const ERROR_PAUSE: Duration = Duration::from_millis(10);
 /// Timeout of one UPnP description download.
 const DESCRIPTION_TIMEOUT: Duration = Duration::from_secs(2);
 /// Upper bound of description downloads per scan.
@@ -127,9 +132,18 @@ async fn collect_answers(
     let receivers = sockets.iter().map(|socket| async {
         let mut found = Vec::new();
         let mut buf = vec![0u8; 2048];
-        while let Ok(Ok((len, from))) =
-            tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await
-        {
+        while found.len() < MAX_ANSWERS {
+            let received = match tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await
+            {
+                Err(_) => break,
+                Ok(received) => received,
+            };
+            // Windows reports an ICMP "unreachable" for something sent
+            // earlier as an error of this socket: keep listening.
+            let Ok((len, from)) = received else {
+                tokio::time::sleep(ERROR_PAUSE).await;
+                continue;
+            };
             if let (IpAddr::V4(ip), Some(resp)) = (
                 from.ip(),
                 parse_response(&String::from_utf8_lossy(&buf[..len])),
@@ -302,6 +316,20 @@ mod tests {
             records[0].services[0].detail.as_deref(),
             Some("Linux/5.4 UPnP/1.0 MiniUPnPd/2.2")
         );
+    }
+
+    /// Windows reports the closed port as a socket error; that must not end
+    /// the search (other devices may still answer).
+    #[tokio::test]
+    async fn keeps_listening_after_an_unreachable_answer() {
+        let closed = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+        let start = std::time::Instant::now();
+        let window = Duration::from_millis(300);
+        let found = collect_answers(addr, &[Ipv4Addr::LOCALHOST], &[ST_ALL], window).await;
+        assert!(found.is_empty());
+        assert!(start.elapsed() >= Duration::from_millis(250));
     }
 
     #[tokio::test]

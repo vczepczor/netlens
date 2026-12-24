@@ -82,6 +82,14 @@ function Result({ check }: { check: UpnpCheck }) {
   const discovery = useLastDiscovery();
   const r = check.router;
 
+  if (!r.found && !r.complete) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-warning" data-testid="upnp-unreadable">
+        <Info className="mt-0.5 size-4 shrink-0" />
+        {t("upnp.unreadable")}
+      </p>
+    );
+  }
   if (!r.found) {
     return (
       <p className="flex items-start gap-2 text-sm" data-testid="upnp-not-found">

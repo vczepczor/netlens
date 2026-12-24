@@ -1159,7 +1159,11 @@ export type RouterUpnp = {
 	externalIp: string | null,
 	nat: NatKind,
 	mappings: PortMapping[],
-	/**  All mappings were read (no time-out or error in between). */
+	/**
+	 *  All mappings were read (no time-out or error in between), or
+	 *  nothing answered the search at all. `false` with `found: false` =
+	 *  something answered, but it could not be read.
+	 */
 	complete: boolean,
 };
 

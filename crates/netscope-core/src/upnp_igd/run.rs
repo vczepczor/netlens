@@ -113,11 +113,15 @@ pub async fn run_check_with(
         .await?;
     let saved = store.save_upnp_check(scan_id, &router).await?;
 
-    // There is one router: when its list was read completely (or UPnP is
-    // gone), UPnP findings not seen any more are resolved.
+    // There is one router: when its list was read completely, UPnP findings
+    // not seen any more are resolved. Silence says something only about the
+    // current gateway – at home it may still have its mappings while the
+    // computer is on another network.
     let findings = assess::assess(&saved);
+    let silent: Option<Vec<String>> =
+        (!saved.found).then(|| gateway.iter().map(ToString::to_string).collect());
     let coverage = saved.complete.then_some(ScanCoverage {
-        hosts: None,
+        hosts: silent.as_deref(),
         ports: None,
         udp_ports: None,
         keep_rules: &[],
@@ -150,6 +154,7 @@ mod tests {
         CheckOptions {
             ssdp_dest,
             ssdp_window: Duration::from_millis(400),
+            ssdp_attempts: 2,
             request_timeout: Duration::from_secs(2),
             max_entries: 256,
         }
@@ -245,6 +250,32 @@ mod tests {
             Some(FindingStatus::New)
         );
         assert_eq!(status("rdp-exposed", 3389), Some(FindingStatus::New));
+    }
+
+    #[tokio::test]
+    async fn silence_resolves_only_findings_of_the_current_gateway() {
+        let store = Store::in_memory().await.unwrap();
+        check(&store, vec![mapping_xml(3389, "192.168.1.20", 1)]).await;
+        let open = async || store.findings(false).await.unwrap().len();
+        assert_eq!(open().await, 1);
+
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for (gateway, still_open) in [
+            (None, 1),
+            (Some(Ipv4Addr::new(10, 0, 0, 1)), 1),
+            (Some(Ipv4Addr::LOCALHOST), 0),
+        ] {
+            run_check_with(
+                &store,
+                gateway,
+                &[Ipv4Addr::LOCALHOST],
+                &options(silent.local_addr().unwrap()),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(open().await, still_open, "{gateway:?}");
+        }
     }
 
     #[tokio::test]

@@ -1381,6 +1381,7 @@
     "checking": "Kontroluji…",
     "intro": "Zjistí, jestli si programy v síti samy otevřely porty na routeru do internetu (přes UPnP). Jen čte, nic na routeru nemění.",
     "notFound": "Router neodpovídá na UPnP, takže programy v síti si nemůžou samy otevírat porty do internetu. Z pohledu bezpečnosti je to dobře.",
+    "unreadable": "Zařízení s UPnP se ozvalo, ale jeho popis se nepodařilo přečíst. Otevřené porty proto nejde zjistit – zkuste kontrolu zopakovat.",
     "router": "Router",
     "wan": "Internetová adresa",
     "checked": "Zkontrolováno",
