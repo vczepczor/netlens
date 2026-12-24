@@ -802,5 +802,9 @@ Migrations 0012–0016 are only added, none of the released ones changed.
 Bug fixes and speed only (see the review above), no new migration.
 
 - [x] Version bump
-- [ ] Draft built by the release workflow and checked (`latest.json`, `.sig`)
-- [ ] Published; update from v0.2.0 tried on Windows
+- [x] Draft built by the release workflow and checked: 17 files, every
+      signature verified against the updater key (macOS jobs needed one
+      re-run, no free runner)
+- [x] Published (2026-12-24); public `latest.json` and all update downloads
+      reachable without signing in
+- [ ] Update from v0.2.0 tried on Windows
