@@ -774,7 +774,7 @@ Migrations 0012–0016 are only added, none of the released ones changed.
       reachable without signing in
 - [x] Update from v0.1.1 tried on Windows by the user (2026-12-24)
 
-## Review after v0.2.0 (2026-12-24, not released yet)
+## Review after v0.2.0 (2026-12-24, released in v0.2.1)
 
 - [x] Fewer false positives: CVEs of other operating systems and client
       programs left out, a port number alone never weighs more than Low,
@@ -796,3 +796,11 @@ Migrations 0012–0016 are only added, none of the released ones changed.
 - [ ] MQTT and ADB have only been tried against test answers written for
       NetScope
 - [ ] Routers with several WAN connections only tried with a fake router
+
+## Release v0.2.1
+
+Bug fixes and speed only (see the review above), no new migration.
+
+- [x] Version bump
+- [ ] Draft built by the release workflow and checked (`latest.json`, `.sig`)
+- [ ] Published; update from v0.2.0 tried on Windows
