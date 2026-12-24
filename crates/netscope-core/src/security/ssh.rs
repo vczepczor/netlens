@@ -247,8 +247,33 @@ fn evidence_key(category: AlgorithmCategory) -> EvidenceKey {
     }
 }
 
+/// Entries of a KEXINIT list that are protocol signals, not algorithms.
+fn is_signal(name: &str) -> bool {
+    name.starts_with("ext-info-") || name.starts_with("kex-strict-")
+}
+
+impl SshTables {
+    /// The server also offers an acceptable algorithm of this category in
+    /// every direction, so an up-to-date client never uses a weak one (the
+    /// negotiation itself is signed and cannot be downgraded).
+    fn has_strong_alternative(&self, kex: &KexInit, category: AlgorithmCategory) -> bool {
+        let lists: &[&Vec<String>] = match category {
+            AlgorithmCategory::Kex => &[&kex.kex],
+            AlgorithmCategory::HostKey => &[&kex.host_key],
+            AlgorithmCategory::Cipher => &[&kex.cipher_c2s, &kex.cipher_s2c],
+            AlgorithmCategory::Mac => &[&kex.mac_c2s, &kex.mac_s2c],
+            AlgorithmCategory::Compression => &[&kex.compression_c2s, &kex.compression_s2c],
+        };
+        lists.iter().all(|list| {
+            list.iter()
+                .any(|alg| !is_signal(alg) && self.weakness(category, alg).is_none())
+        })
+    }
+}
+
 /// One `ssh-weak-algorithms` finding per SSH server that offers weak
-/// algorithms. Severity = the worst algorithm; confidence high (observed).
+/// algorithms. Severity = the worst algorithm, one level less when it is
+/// only a fallback next to strong ones; confidence high (observed).
 pub fn weak_algorithm_findings(services: &[PortService]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for svc in services {
@@ -256,7 +281,20 @@ pub fn weak_algorithm_findings(services: &[PortService]) -> Vec<Finding> {
             continue;
         };
         let weak = SSH_TABLES.weak_algorithms(kex);
-        let Some(severity) = weak.iter().map(|(_, _, r)| r.severity).max() else {
+        let mut only_fallback = true;
+        let Some(severity) = weak
+            .iter()
+            .map(|(category, alg, r)| {
+                // "none" means no protection at all, whoever picks it.
+                if alg != "none" && SSH_TABLES.has_strong_alternative(kex, *category) {
+                    r.severity.lower()
+                } else {
+                    only_fallback = false;
+                    r.severity
+                }
+            })
+            .max()
+        else {
             continue;
         };
         let mut evidence: Vec<Evidence> = Vec::new();
@@ -270,13 +308,19 @@ pub fn weak_algorithm_findings(services: &[PortService]) -> Vec<Finding> {
                 None => evidence.push(Evidence::new(key, alg.clone())),
             }
         }
-        let notes = weak
+        let mut notes: Vec<LocalizedText> = weak
             .iter()
             .map(|(_, alg, rule)| LocalizedText {
                 cs: format!("{alg} – {}", rule.reason.cs),
                 en: format!("{alg} – {}", rule.reason.en),
             })
             .collect();
+        if only_fallback {
+            notes.push(LocalizedText {
+                cs: "Server nabízí i silné algoritmy, které moderní klienti použijí přednostně. Slabé se uplatní jen u zastaralých klientů, proto je závažnost o stupeň nižší.".into(),
+                en: "The server also offers strong algorithms, which modern clients prefer. The weak ones matter only for outdated clients, so the severity is one level lower.".into(),
+            });
+        }
         findings.push(Finding {
             id: None,
             rule_id: WEAK_ALGORITHMS_RULE_ID.to_owned(),
@@ -409,6 +453,38 @@ mod tests {
         );
         assert_eq!(value(EvidenceKey::SshCompression), None);
         assert!(f.notes.iter().any(|n| n.cs.starts_with("ssh-dss – ")));
+    }
+
+    #[test]
+    fn weak_fallback_next_to_strong_algorithms_weighs_less() {
+        let list = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+        let mut kex = KexInit {
+            kex: list(&["curve25519-sha256", "diffie-hellman-group14-sha1"]),
+            host_key: list(&["ssh-ed25519", "ssh-rsa"]),
+            cipher_c2s: list(&["aes256-gcm@openssh.com"]),
+            cipher_s2c: list(&["aes256-gcm@openssh.com"]),
+            mac_c2s: list(&["hmac-sha2-256"]),
+            mac_s2c: list(&["hmac-sha2-256"]),
+            ..Default::default()
+        };
+        let severity = |kex: &KexInit| {
+            let svc = ssh_service(("SSH-2.0-OpenSSH_10.2", kex.clone()));
+            let f = weak_algorithm_findings(&[svc]).remove(0);
+            (
+                f.severity,
+                f.notes.iter().any(|n| n.en.contains("strong algorithms")),
+            )
+        };
+        assert_eq!(severity(&kex), (Severity::Low, true));
+        // The strict-KEX marker is no key exchange: still only weak ones.
+        kex.kex = list(&[
+            "diffie-hellman-group14-sha1",
+            "kex-strict-s-v00@openssh.com",
+        ]);
+        assert_eq!(severity(&kex), (Severity::Medium, false));
+        // "none" is no protection, whatever else is offered.
+        kex.cipher_s2c.push("none".into());
+        assert_eq!(severity(&kex), (Severity::High, false));
     }
 
     #[test]

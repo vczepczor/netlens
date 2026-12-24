@@ -1,5 +1,5 @@
 {
-  "_comment": "NetScope service identification rules. Written for NetScope from public protocol documentation; not derived from Nmap (nmap-service-probes is NPSL-licensed). 'source' is 'banner' (what the service sent first, non-printable bytes shown as '.') or 'httpServer' (HTTP Server header). Templates $1..$9 refer to regex groups.",
+  "_comment": "NetScope service identification rules. Written for NetScope from public protocol documentation; not derived from Nmap (nmap-service-probes is NPSL-licensed). 'source' is 'banner' (what the service sent first, non-printable bytes shown as '.') or 'httpServer' (HTTP Server header) or 'httpBody' (whole HTTP answer, checked first). Templates $1..$9 refer to regex groups.",
   "noProbePorts": [515, 9100, 9101, 9102],
   "noProbePorts_comment": "Raw printing ports: any data sent there gets printed. Only listen passively.",
   "tlsPorts": [261, 443, 444, 465, 563, 585, 636, 853, 989, 990, 992, 993, 994, 995, 2083, 2087, 3269, 4443, 5061, 5986, 6443, 7443, 8443, 8834, 8843, 8883, 9443, 10250, 16993],
@@ -14,7 +14,7 @@
     "1521": "oracle", "1723": "pptp", "1883": "mqtt", "1900": "upnp", "2049": "nfs", "2082": "cpanel", "2083": "cpanel-ssl",
     "2181": "zookeeper", "2222": "ssh-alt", "2375": "docker", "2376": "docker-tls", "2379": "etcd", "3000": "http-dev",
     "3128": "http-proxy", "3306": "mysql", "3389": "rdp", "3478": "stun", "3690": "svn", "4369": "epmd", "4840": "opc-ua",
-    "5000": "upnp-http", "5001": "https-alt", "5060": "sip", "5061": "sip-tls", "5222": "xmpp", "5357": "wsdapi",
+    "5000": "http-alt", "5001": "https-alt", "5060": "sip", "5061": "sip-tls", "5222": "xmpp", "5357": "wsdapi",
     "5432": "postgresql", "5555": "adb", "5601": "kibana", "5672": "amqp", "5800": "vnc-http", "5900": "vnc", "5901": "vnc",
     "5984": "couchdb", "5985": "winrm", "5986": "winrm-tls", "6000": "x11", "6379": "redis", "6443": "kubernetes-api",
     "6667": "irc", "7547": "tr-069", "8000": "http-alt", "8008": "http-alt", "8009": "ajp", "8080": "http-proxy",
@@ -23,7 +23,7 @@
     "9000": "http-alt", "9042": "cassandra", "9090": "http-alt", "9100": "jetdirect", "9200": "elasticsearch",
     "9300": "elasticsearch-transport", "9418": "git", "9443": "https-alt", "10000": "webmin", "10250": "kubelet",
     "11211": "memcached", "15672": "rabbitmq-mgmt", "16992": "intel-amt", "16993": "intel-amt-tls", "25565": "minecraft",
-    "27017": "mongodb", "32400": "plex", "37777": "dahua-dvr", "49152": "upnp", "51413": "bittorrent", "62078": "apple-lockdown"
+    "27017": "mongodb", "27018": "mongodb", "32400": "plex", "37777": "dahua-dvr", "51413": "bittorrent", "62078": "apple-lockdown"
   },
   "rules": [
     { "id": "openssh", "source": "banner", "pattern": "^SSH-[\\d.]+-OpenSSH_([\\w.]+)", "service": "ssh", "product": "OpenSSH", "version": "$1" },
@@ -56,6 +56,10 @@
     { "id": "rtsp", "source": "banner", "pattern": "^RTSP/1\\.0", "service": "rtsp" },
     { "id": "amqp", "source": "banner", "pattern": "^AMQP", "service": "amqp" },
 
+    { "id": "opensearch", "source": "httpBody", "pattern": "The OpenSearch Project", "service": "elasticsearch", "product": "OpenSearch" },
+    { "id": "elasticsearch", "source": "httpBody", "pattern": "You Know, for Search|\"cluster_name\"\\s*:", "service": "elasticsearch", "product": "Elasticsearch" },
+    { "id": "couchdb", "source": "httpBody", "pattern": "\"couchdb\"\\s*:\\s*\"Welcome\"", "service": "couchdb", "product": "CouchDB" },
+    { "id": "docker", "source": "httpServer", "pattern": "^Docker/", "service": "docker", "product": "Docker" },
     { "id": "nginx", "source": "httpServer", "pattern": "^nginx(?:/([\\d.]+))?", "service": "http", "product": "nginx", "version": "$1" },
     { "id": "apache", "source": "httpServer", "pattern": "^Apache(?:/([\\d.]+))?", "service": "http", "product": "Apache httpd", "version": "$1" },
     { "id": "iis", "source": "httpServer", "pattern": "^Microsoft-IIS/([\\d.]+)", "service": "http", "product": "Microsoft IIS", "version": "$1" },

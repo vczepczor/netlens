@@ -13,7 +13,7 @@ use specta::Type;
 
 use super::model::{Evidence, EvidenceKey, Finding, FindingStatus, Severity};
 use crate::portscan::tls_legacy::weak_class;
-use crate::portscan::{CertificateInfo, Confidence, PortService, TrustProblem};
+use crate::portscan::{CertificateInfo, Confidence, PortService, RULES, TrustProblem};
 
 static RULES_JSON: &str = include_str!("../../data/security_rules.json");
 
@@ -55,8 +55,8 @@ pub struct SecurityRule {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum RawCondition {
-    /// TCP port number is one of these (UDP services never match: use
-    /// `service` or `protocol` for them).
+    /// TCP port number is one of these and nothing else was identified there
+    /// (UDP services never match: use `service` or `protocol` for them).
     Port(Vec<u16>),
     /// Transport protocol: `tcp` or `udp`.
     Protocol(String),
@@ -91,7 +91,9 @@ enum RawCondition {
     Tls(bool),
     CertExpired(bool),
     CertSelfSigned(bool),
-    /// Valid now, but expires within this many days.
+    /// Valid now, but expires within this many days. Certificates issued for
+    /// a short time count only in the last sixth of their life: automatic
+    /// renewal (e.g. Let's Encrypt) normally happens before that.
     CertExpiresWithinDays(i32),
     /// The OS rejected the certificate for one of these reasons.
     TrustProblem(Vec<TrustProblem>),
@@ -116,6 +118,10 @@ enum RawCondition {
 struct RawRule {
     id: String,
     severity: Severity,
+    /// Severity on private addresses, where e.g. a self-signed certificate
+    /// of a router is normal.
+    #[serde(default)]
+    local_severity: Option<Severity>,
     confidence: Confidence,
     #[serde(default)]
     when: Option<RawCondition>,
@@ -226,13 +232,14 @@ impl Condition {
         let yes = |evidence: Vec<Evidence>| Some(Match::facts(evidence));
         match self {
             Condition::Port(ports) => {
-                (svc.protocol == "tcp" && ports.contains(&svc.port)).then(|| Match {
-                    evidence: vec![Evidence::new(
-                        EvidenceKey::Port,
-                        format!("{}/{}", svc.port, svc.protocol),
-                    )],
-                    identity: false,
-                })
+                (svc.protocol == "tcp" && ports.contains(&svc.port) && !runs_something_else(svc))
+                    .then(|| Match {
+                        evidence: vec![Evidence::new(
+                            EvidenceKey::Port,
+                            format!("{}/{}", svc.port, svc.protocol),
+                        )],
+                        identity: true,
+                    })
             }
             Condition::Protocol(protocol) => (svc.protocol == *protocol).then(|| {
                 Match::facts(vec![Evidence::new(
@@ -264,8 +271,7 @@ impl Condition {
                     .then(|| Match::facts(vec![Evidence::new(EvidenceKey::FtpLogin, "anonymous")]))
             }
             Condition::PublicAddress(want) => {
-                let ip: std::net::Ipv4Addr = svc.ip.parse().ok()?;
-                let public = !crate::scope::range::is_local_address(ip);
+                let public = is_public(&svc.ip)?;
                 (public == *want).then(|| Match::facts(Vec::new()))
             }
             Condition::Service(names) => {
@@ -340,7 +346,9 @@ impl Condition {
             Condition::CertExpiresWithinDays(days) => {
                 let cert = cert()?;
                 let left = ((cert.not_after_ms - ctx.now_ms) / DAY_MS).floor();
-                (cert.not_after_ms >= ctx.now_ms && left <= f64::from(*days)).then(|| {
+                let lifetime = (cert.not_after_ms - cert.not_before_ms) / DAY_MS;
+                let limit = f64::from(*days).min((lifetime / 6.0).floor()).max(1.0);
+                (cert.not_after_ms >= ctx.now_ms && left <= limit).then(|| {
                     Match::facts(vec![
                         not_after(cert),
                         Evidence::new(EvidenceKey::CertDaysLeft, format!("{left}")),
@@ -445,6 +453,20 @@ impl Match {
     }
 }
 
+/// The service introduced itself as something other than what usually runs
+/// on this port.
+fn runs_something_else(svc: &PortService) -> bool {
+    svc.service.confidence > Confidence::Low
+        && svc.service.name.is_some()
+        && svc.service.name.as_deref() != RULES.hint(svc.port)
+}
+
+/// `None` when the address cannot be parsed.
+fn is_public(ip: &str) -> Option<bool> {
+    let ip: std::net::Ipv4Addr = ip.parse().ok()?;
+    Some(!crate::scope::range::is_local_address(ip))
+}
+
 fn yes_no(key: EvidenceKey, value: bool) -> Match {
     Match::facts(vec![Evidence::new(key, if value { "yes" } else { "no" })])
 }
@@ -508,6 +530,7 @@ impl EvalContext {
 #[derive(Debug)]
 struct CompiledRule {
     meta: SecurityRule,
+    local_severity: Option<Severity>,
     /// `None` for engine rules.
     when: Option<Condition>,
 }
@@ -574,6 +597,7 @@ impl RuleSet {
                     remediation: r.remediation,
                     references: r.references,
                 },
+                local_severity: r.local_severity,
                 when,
             });
         }
@@ -611,6 +635,16 @@ impl RuleSet {
                 } else {
                     rule.meta.confidence
                 };
+                let mut severity = match rule.local_severity {
+                    Some(local) if is_public(&svc.ip) == Some(false) => local,
+                    _ => rule.meta.severity,
+                };
+                let mut notes = Vec::new();
+                // Nothing answered: the port number alone is a guess.
+                if m.identity && confidence == Confidence::Low {
+                    severity = severity.min(Severity::Low);
+                    notes.push(guess_note());
+                }
                 let mut evidence: Vec<Evidence> = Vec::with_capacity(m.evidence.len());
                 for e in m.evidence {
                     if !evidence.contains(&e) {
@@ -620,13 +654,13 @@ impl RuleSet {
                 findings.push(Finding {
                     id: None,
                     rule_id: rule.meta.id.clone(),
-                    severity: rule.meta.severity,
+                    severity,
                     confidence,
                     host_ip: svc.ip.clone(),
                     port: Some(svc.port),
                     protocol: Some(svc.protocol.clone()),
                     evidence,
-                    notes: Vec::new(),
+                    notes,
                     cve_ids: Vec::new(),
                     kev: false,
                     status: FindingStatus::New,
@@ -637,6 +671,13 @@ impl RuleSet {
         }
         sort_findings(&mut findings);
         findings
+    }
+}
+
+fn guess_note() -> LocalizedText {
+    LocalizedText {
+        cs: "Služba na dotaz neodpověděla, jde jen o odhad podle čísla portu. Závažnost je proto nejvýš Nízká.".into(),
+        en: "The service did not answer; this is only a guess from the port number. The severity is therefore Low at most.".into(),
     }
 }
 
@@ -988,10 +1029,101 @@ mod tests {
         let read = set.evaluate(&[svc(23, "telnet", Confidence::High)], &ctx());
         assert_eq!(read[0].confidence, Confidence::High);
 
-        // A port-only rule keeps the rule's own confidence.
+        // The port number alone is a guess: low confidence, low severity.
         let set = rules(&rule_json("p", r#"{"port":[23]}"#));
         let found = set.evaluate(&[svc(23, "telnet", Confidence::Low)], &ctx());
-        assert_eq!(found[0].confidence, Confidence::High);
+        assert_eq!(found[0].confidence, Confidence::Low);
+        assert_eq!(found[0].severity, Severity::Low);
+        assert!(found[0].notes[0].en.contains("only a guess"));
+        let found = set.evaluate(&[svc(23, "telnet", Confidence::Medium)], &ctx());
+        assert_eq!(found[0].severity, Severity::High);
+        assert!(found[0].notes.is_empty());
+    }
+
+    #[test]
+    fn a_port_does_not_accuse_another_service() {
+        // SSH on 23, a web app on 9200/5555, an iPhone on 49152.
+        for (port, name) in [(23, "ssh"), (9200, "http"), (5555, "http"), (2375, "http")] {
+            let found = shipped(&[svc(port, name, Confidence::Medium)]);
+            assert!(found.is_empty(), "{name} on {port}: {found:?}");
+        }
+        assert!(shipped(&[PortService::open("192.168.1.5", 49152, 1.0)]).is_empty());
+        assert!(shipped(&[PortService::open("192.168.1.5", 5000, 1.0)]).is_empty());
+        // The service that belongs there is still reported.
+        assert_eq!(
+            shipped(&[svc(9200, "elasticsearch", Confidence::Medium)]),
+            ["elasticsearch-open"]
+        );
+        assert_eq!(shipped(&[svc(5555, "adb", Confidence::Low)]), ["adb-open"]);
+    }
+
+    #[test]
+    fn protected_redis_is_not_an_open_database() {
+        let mut redis = svc(6379, "redis", Confidence::Medium);
+        redis.banner = Some("+PONG".into());
+        let found = evaluate(&[redis.clone()], &ctx());
+        assert_eq!(ids(&found), ["redis-open"]);
+        assert_eq!(found[0].severity, Severity::High);
+        redis.banner = Some("-NOAUTH Authentication required.".into());
+        let found = evaluate(&[redis], &ctx());
+        assert_eq!(ids(&found), ["redis-protected"]);
+        assert_eq!(found[0].severity, Severity::Low);
+    }
+
+    #[test]
+    fn local_certificates_weigh_less_than_public_ones() {
+        let mut router = tls_svc(cert(200.0), Some(TrustProblem::UnknownIssuer));
+        let found = evaluate(&[router.clone()], &ctx());
+        assert_eq!(ids(&found), ["cert-self-signed"]);
+        assert_eq!(found[0].severity, Severity::Info);
+        router.ip = "203.0.113.5".into();
+        assert_eq!(evaluate(&[router], &ctx())[0].severity, Severity::Low);
+    }
+
+    #[test]
+    fn automatic_renewal_is_not_reported_as_expiring() {
+        let with = |lifetime: f64, left: f64| {
+            let mut c = cert(left);
+            c.self_signed = false;
+            c.not_before_ms = c.not_after_ms - lifetime * DAY_MS;
+            !shipped(&[tls_svc(c, None)]).is_empty()
+        };
+        assert!(with(365.0, 29.0), "yearly: 30 days ahead");
+        assert!(!with(365.0, 40.0));
+        assert!(!with(90.0, 29.0), "Let's Encrypt renews about now");
+        assert!(with(90.0, 14.0));
+        assert!(!with(6.0, 2.5));
+        assert!(with(6.0, 0.5));
+    }
+
+    #[test]
+    fn page_titles_must_really_mean_a_login() {
+        let page = |title: &str| {
+            let mut s = svc(80, "http", Confidence::Medium);
+            s.http = Some(HttpInfo {
+                status: 200,
+                server: None,
+                title: Some(title.into()),
+            });
+            !shipped(&[s]).is_empty()
+        };
+        for title in [
+            "Router Login",
+            "Sign in",
+            "Přihlášení",
+            "Log-in",
+            "NAS Administration",
+        ] {
+            assert!(page(title), "{title}");
+        }
+        for title in [
+            "Catalog Index",
+            "Blog Info",
+            "Badminton",
+            "Design inspiration",
+        ] {
+            assert!(!page(title), "{title}");
+        }
     }
 
     #[test]
@@ -1096,7 +1228,7 @@ mod tests {
         let mut far = svc(80, "http", Confidence::Medium);
         far.ip = "192.168.1.100".into();
         let near = svc(80, "http", Confidence::Medium);
-        let docker = svc(2375, "docker", Confidence::Low);
+        let docker = svc(2375, "docker", Confidence::Medium);
         let found = set.evaluate(&[far, near, docker], &ctx());
         let order: Vec<_> = found
             .iter()
@@ -1122,7 +1254,7 @@ mod tests {
         });
         let services = [
             svc(23, "telnet", Confidence::Low),
-            svc(2375, "docker", Confidence::Low),
+            svc(2375, "docker", Confidence::Medium),
             svc(6379, "redis", Confidence::Medium),
             svc(22, "ssh", Confidence::High),
             login,

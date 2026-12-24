@@ -218,6 +218,8 @@ mod tests {
             privileges_required: None,
             disputed: false,
             distribution_only: false,
+            environment: Default::default(),
+            conditional: false,
         }
     }
 

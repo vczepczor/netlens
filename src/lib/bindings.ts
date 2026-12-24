@@ -421,6 +421,11 @@ export type ConversationKind = "ethernet" | "ip" | "tcp" | "udp";
 /**  Which table a CSV export contains (CSV holds a single table). */
 export type CsvDataset = "devices" | "services" | "findings";
 
+/**  The only systems where a CVE is exploitable. */
+export type CveEnvironment = "any" | "linux" | 
+/**  Linux with musl libc (e.g. Alpine). */
+"musl" | "windows";
+
 /**  One CVE, reduced to what NetScope shows. */
 export type CveRecord = {
 	id: string,
@@ -449,6 +454,10 @@ export type CveRecord = {
 	disputed?: boolean,
 	/**  Affects only some (unofficial) distribution packages. */
 	distributionOnly?: boolean,
+	/**  Exploitable only on this system. */
+	environment?: CveEnvironment,
+	/**  Needs an unusual configuration or feature of the server. */
+	conditional?: boolean,
 };
 
 export type DiscoveryEvent = { type: "started"; scanId: number; target: string; total: number } | { type: "progress"; phase: DiscoveryPhase; done: number; total: number } | 

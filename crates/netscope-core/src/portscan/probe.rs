@@ -6,7 +6,9 @@
 //!    then `GET /` inside TLS on HTTPS-like ports,
 //! 4. on TLS ports: legacy ClientHello probes (TLS 1.0/1.1, weak ciphers),
 //! 5. on the SMB port: one SMB1 `NEGOTIATE` (is SMBv1 still enabled?),
-//! 6. on SSH: identification + the server's algorithm offer (KEXINIT).
+//! 6. on SSH: identification + the server's algorithm offer (KEXINIT),
+//! 7. on ports of services that wait for the client (RDP, databases…): the
+//!    first message of that protocol, see `confirm`.
 //!
 //! Mail and FTP services are asked for STARTTLS after their banner (see
 //! `starttls`); if they offer it, steps 3 and 4 run behind it.
@@ -22,6 +24,7 @@ use specta::Type;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use super::confirm;
 use super::rules::{Confidence, RULES, RuleSource, Rules, ServiceInfo};
 use super::smb::{self, SmbInfo};
 use super::ssh::{self, SshInfo};
@@ -74,6 +77,8 @@ pub struct ProbeConfig {
     pub smb: bool,
     /// Read the SSH algorithm offer (KEXINIT) from SSH servers.
     pub ssh: bool,
+    /// Confirm silent services guessed from the port number.
+    pub confirm: bool,
 }
 
 impl Default for ProbeConfig {
@@ -86,6 +91,7 @@ impl Default for ProbeConfig {
             legacy_tls: true,
             smb: true,
             ssh: true,
+            confirm: true,
         }
     }
 }
@@ -196,12 +202,13 @@ fn looks_like_telnet(bytes: &[u8]) -> bool {
     bytes.first() == Some(&0xff)
 }
 
-/// Combine everything we saw into a [`ServiceInfo`].
+/// Combine everything we saw into a [`ServiceInfo`]. `http` comes with the
+/// text of the whole answer.
 fn identify(
     rules: &Rules,
     port: u16,
     banner: Option<&[u8]>,
-    http: Option<&HttpInfo>,
+    http: Option<(&HttpInfo, &str)>,
     tls: Option<&TlsInfo>,
 ) -> ServiceInfo {
     let hint = rules.hint(port).map(str::to_owned);
@@ -220,7 +227,10 @@ fn identify(
             };
         }
     }
-    if let Some(http) = http {
+    if let Some((http, answer)) = http {
+        if let Some(found) = rules.identify(RuleSource::HttpBody, answer) {
+            return found;
+        }
         let scheme = if tls.is_some() { "https" } else { "http" };
         if let Some(mut found) = http
             .server
@@ -273,6 +283,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
     let port = addr.port();
     let mut banner: Option<Vec<u8>> = None;
     let mut http: Option<HttpInfo> = None;
+    let mut http_answer = String::new();
     let mut tls_info: Option<TlsInfo> = None;
     let mut tls_hint = false;
     let mut starttls: Option<StartTlsInfo> = None;
@@ -302,6 +313,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
                 tls_hint = true;
             } else if let Some(parsed) = parse_http(&response) {
                 http = Some(parsed);
+                http_answer = sanitize(&response, MAX_READ);
             } else if !response.is_empty() {
                 banner = Some(response);
             } else if !rules.is_http_port(port) {
@@ -369,6 +381,7 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         {
             let response = http_get(&mut stream, addr.ip(), config.read_timeout).await;
             http = parse_http(&response);
+            http_answer = sanitize(&response, MAX_READ);
             if http.is_none() && !response.is_empty() {
                 banner = Some(response);
             }
@@ -403,18 +416,37 @@ async fn probe_with(rules: &Rules, addr: SocketAddr, config: &ProbeConfig) -> Pr
         None
     };
 
-    let service = identify(
+    let mut service = identify(
         rules,
         port,
         banner.as_deref(),
-        http.as_ref(),
+        http.as_ref().map(|h| (h, http_answer.as_str())),
         tls_info.as_ref(),
     );
+    let mut banner = banner
+        .map(|b| sanitize(&b, MAX_BANNER_CHARS))
+        .filter(|b| !b.is_empty());
+
+    // 7. Silent so far: does the service guessed from the port answer?
+    if config.confirm
+        && banner.is_none()
+        && http.is_none()
+        && tls_info.is_none()
+        && !rules.is_no_probe(port)
+        && let Some(answer) = confirm::confirm(
+            rules.hint(port),
+            addr,
+            config.connect_timeout + config.read_timeout,
+        )
+        .await
+    {
+        service = answer.service;
+        banner = answer.banner;
+    }
+
     ProbeResult {
         service,
-        banner: banner
-            .map(|b| sanitize(&b, MAX_BANNER_CHARS))
-            .filter(|b| !b.is_empty()),
+        banner,
         http,
         tls: tls_info,
         smb,
@@ -470,6 +502,7 @@ mod tests {
             legacy_tls: true,
             smb: true,
             ssh: true,
+            confirm: true,
         }
     }
 
@@ -628,6 +661,49 @@ mod tests {
             "a raw print port must not receive any bytes"
         );
         assert!(r.http.is_none() && r.tls.is_none());
+    }
+
+    #[tokio::test]
+    async fn recognizes_databases_by_their_web_answer() {
+        let cases: [(&'static [u8], &str); 3] = [
+            (
+                b"HTTP/1.1 200 OK\r\n\r\n{\"cluster_name\" : \"es\", \"tagline\" : \"You Know, for Search\"}",
+                "elasticsearch",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\n\r\n{\"couchdb\":\"Welcome\",\"version\":\"3.3.3\"}",
+                "couchdb",
+            ),
+            (
+                b"HTTP/1.1 404 Not Found\r\nServer: Docker/27.1 (linux)\r\n\r\n{}",
+                "docker",
+            ),
+        ];
+        for (reply, name) in cases {
+            let (addr, _) = server(b"", reply).await;
+            let r = probe(addr, &fast()).await;
+            assert_eq!(r.service.name.as_deref(), Some(name));
+            assert_eq!(r.service.confidence, Confidence::Medium);
+        }
+    }
+
+    #[tokio::test]
+    async fn confirms_a_silent_service_or_leaves_it_a_guess() {
+        let rules = |port: u16| {
+            Rules::from_json(&format!(
+                r#"{{"noProbePorts":[],"tlsPorts":[],"httpPorts":[],"silentKnownPorts":[{port}],"portHints":{{"{port}":"redis"}},"rules":[]}}"#
+            ))
+            .unwrap()
+        };
+        let (addr, _) = server(b"", b"+PONG\r\n").await;
+        let r = probe_with(&rules(addr.port()), addr, &fast()).await;
+        assert_eq!(r.service.confidence, Confidence::Medium);
+        assert_eq!(r.banner.as_deref(), Some("+PONG"));
+
+        let (addr, _) = server(b"", b"what?\r\n").await;
+        let r = probe_with(&rules(addr.port()), addr, &fast()).await;
+        assert_eq!(r.service.name.as_deref(), Some("redis"));
+        assert_eq!(r.service.confidence, Confidence::Low);
     }
 
     #[test]

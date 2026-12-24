@@ -58,6 +58,14 @@ function CveItem({ cve }: { cve: CveRecord }) {
         {needsLogin && <Badge variant="secondary">{t("findings.detail.requiresAuth")}</Badge>}
         {cve.disputed && <Badge variant="secondary">{t("findings.detail.disputed")}</Badge>}
         {cve.distributionOnly && <Badge variant="secondary">{t("findings.detail.distributionOnly")}</Badge>}
+        {cve.environment && cve.environment !== "any" && (
+          <Badge variant="secondary">{t(`findings.detail.environment.${cve.environment}`)}</Badge>
+        )}
+        {cve.conditional && (
+          <Badge variant="secondary" title={t("findings.detail.conditionalHint")}>
+            {t("findings.detail.conditional")}
+          </Badge>
+        )}
         {cve.kev && (
           <Badge className="bg-red-600 text-white" title={t("findings.detail.kevHint")}>
             {t("findings.detail.kev")}

@@ -188,6 +188,8 @@ impl Cve {
             privileges_required: None,
             disputed,
             distribution_only: false,
+            environment: Default::default(),
+            conditional: false,
         };
         classify::annotate(&mut record);
         record

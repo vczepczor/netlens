@@ -210,6 +210,8 @@ describe("FindingsPage", () => {
         privilegesRequired: "none",
         disputed: false,
         distributionOnly: false,
+        environment: "musl",
+        conditional: true,
         kev: true,
       },
       { ...CVES[0], component: "client", attackVector: "network", privilegesRequired: "none", disputed: false, distributionOnly: false },
@@ -222,6 +224,8 @@ describe("FindingsPage", () => {
     const relevant = await screen.findByTestId("cves-relevant");
     expect(within(relevant).getByText("CVE-2026-123158")).toBeInTheDocument();
     expect(within(relevant).getByText(/Exploitable only under the conditions/)).toBeInTheDocument();
+    expect(within(relevant).getByText("Linux with musl only")).toBeInTheDocument();
+    expect(within(relevant).getByText("Unusual configuration")).toBeInTheDocument();
     expect(within(relevant).queryByText("CVE-2023-38408")).not.toBeInTheDocument();
 
     const client = screen.getByTestId("cves-client");

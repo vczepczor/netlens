@@ -438,16 +438,25 @@
       "severity": "high",
       "confidence": "high",
       "when": {
-        "anyOf": [
+        "allOf": [
           {
-            "service": [
-              "redis"
+            "anyOf": [
+              {
+                "service": [
+                  "redis"
+                ]
+              },
+              {
+                "port": [
+                  6379
+                ]
+              }
             ]
           },
           {
-            "port": [
-              6379
-            ]
+            "not": {
+              "banner": "^-(NOAUTH|DENIED)"
+            }
           }
         ]
       },
@@ -462,6 +471,38 @@
       "remediation": {
         "cs": "Nastavte bind jen na 127.0.0.1 nebo interní rozhraní, zapněte protected-mode, nastavte heslo/ACL a omezte přístup firewallem.",
         "en": "Bind to 127.0.0.1 or an internal interface only, keep protected-mode on, configure a password/ACLs and restrict access with a firewall."
+      },
+      "references": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"
+      ]
+    },
+    {
+      "id": "redis-protected",
+      "severity": "low",
+      "confidence": "high",
+      "when": {
+        "allOf": [
+          {
+            "service": [
+              "redis"
+            ]
+          },
+          {
+            "banner": "^-(NOAUTH|DENIED)"
+          }
+        ]
+      },
+      "title": {
+        "cs": "Databáze Redis je v síti, ale je chráněná",
+        "en": "Redis database is on the network but protected"
+      },
+      "description": {
+        "cs": "Redis odpověděl, že bez hesla nebo z této adresy data nevydá. Přesto je lepší, když databáze není ze sítě dostupná vůbec.",
+        "en": "Redis answered that it does not give out data without a password or to this address. Still, a database is safer when it is not reachable from the network at all."
+      },
+      "remediation": {
+        "cs": "Pokud přístup ze sítě nepotřebujete, nastavte bind jen na 127.0.0.1. Jinak omezte přístup firewallem na zařízení, která databázi používají.",
+        "en": "If you do not need access from the network, bind to 127.0.0.1 only. Otherwise use a firewall to allow only the devices that use the database."
       },
       "references": [
         "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"
@@ -767,7 +808,7 @@
                 ]
               },
               {
-                "httpTitle": "(?i)(log ?in|sign ?in|admin|router|password|přihlá|heslo)"
+                "httpTitle": "(?i)(\\b(log|sign)[ -]?(in|on)\\b|\\badmin(istrat(or|ion))?\\b|\\brouter\\b|\\bpassword\\b|\\bpřihl|\\bhesl)"
               }
             ]
           }
@@ -868,6 +909,7 @@
     {
       "id": "cert-expired",
       "severity": "medium",
+      "localSeverity": "low",
       "confidence": "high",
       "when": {
         "certExpired": true
@@ -900,8 +942,8 @@
         "en": "Certificate expires soon"
       },
       "description": {
-        "cs": "Platnost TLS certifikátu skončí do 30 dnů.",
-        "en": "The TLS certificate expires within 30 days."
+        "cs": "Platnost TLS certifikátu brzy skončí a zatím nebyl obnoven. U ročního certifikátu upozorňujeme 30 dní předem, u krátkodobých (např. Let's Encrypt) až v poslední šestině platnosti, kdy už měl být obnovený.",
+        "en": "The TLS certificate expires soon and has not been renewed yet. Yearly certificates are reported 30 days ahead, short-lived ones (e.g. Let's Encrypt) only in the last sixth of their life, when they should have been renewed already."
       },
       "remediation": {
         "cs": "Obnovte certifikát včas a ověřte, že automatická obnova funguje.",
@@ -914,6 +956,7 @@
     {
       "id": "cert-self-signed",
       "severity": "low",
+      "localSeverity": "info",
       "confidence": "high",
       "when": {
         "certSelfSigned": true
@@ -937,6 +980,7 @@
     {
       "id": "cert-untrusted-issuer",
       "severity": "low",
+      "localSeverity": "info",
       "confidence": "high",
       "when": {
         "allOf": [

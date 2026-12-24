@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::classify::{AttackVector, Component, Privileges};
+use super::platform::CveEnvironment;
 use crate::security::Severity;
 
 /// One CVE, reduced to what NetScope shows.
@@ -44,6 +45,12 @@ pub struct CveRecord {
     /// Affects only some (unofficial) distribution packages.
     #[serde(default)]
     pub distribution_only: bool,
+    /// Exploitable only on this system.
+    #[serde(default)]
+    pub environment: CveEnvironment,
+    /// Needs an unusual configuration or feature of the server.
+    #[serde(default)]
+    pub conditional: bool,
 }
 
 /// One entry of the CISA Known Exploited Vulnerabilities catalog.

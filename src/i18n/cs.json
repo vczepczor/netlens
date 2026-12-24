@@ -1302,6 +1302,13 @@
       "requiresAuth": "Vyžaduje přihlášení",
       "disputed": "Sporné",
       "distributionOnly": "Neoficiální balíčky",
+      "environment": {
+        "linux": "Jen Linux",
+        "musl": "Jen Linux s musl",
+        "windows": "Jen Windows"
+      },
+      "conditional": "Neobvyklé nastavení",
+      "conditionalHint": "Platí jen tehdy, když má server zapnutou funkci, která obvykle zapnutá není.",
       "kevCaveat": "Zneužitelné jen za podmínek uvedených v popisu, ověřte, zda platí pro vaše zařízení."
     },
     "evidence": {

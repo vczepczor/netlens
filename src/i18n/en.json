@@ -1009,6 +1009,13 @@
       "requiresAuth": "Requires sign-in",
       "disputed": "Disputed",
       "distributionOnly": "Unofficial packages",
+      "environment": {
+        "linux": "Linux only",
+        "musl": "Linux with musl only",
+        "windows": "Windows only"
+      },
+      "conditional": "Unusual configuration",
+      "conditionalHint": "Applies only if the server uses a feature that is usually turned off.",
       "kevCaveat": "Exploitable only under the conditions in the description – check whether they apply to your device."
     },
     "evidence": {

@@ -1,0 +1,9 @@
+{
+  "_comment": "Facts about single CVEs that their NVD description leaves out, written for NetScope from vendor statements. 'environment': linux | musl | windows – the only systems where the flaw is exploitable. Add an entry only with a source.",
+  "cves": {
+    "CVE-2024-6387": {
+      "environment": "linux",
+      "source": "https://www.securityweek.com/microsoft-says-windows-not-impacted-by-regresshion-as-second-openssh-bug-is-found/"
+    }
+  }
+}

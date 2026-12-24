@@ -2,6 +2,7 @@
 //! service probes, TLS inspection. Every scan passes the scope guard first
 //! (see `run`).
 
+pub mod confirm;
 pub mod connect;
 pub mod ftp;
 pub mod model;
@@ -24,7 +25,7 @@ pub use model::PortService;
 pub use os_guess::{OsFamily, OsGuess};
 pub use ports::{COMMON_PORTS, PortProfile, parse_ports};
 pub use probe::{HttpInfo, ProbeConfig, ProbeResult};
-pub use rules::{Confidence, ServiceInfo};
+pub use rules::{Confidence, RULES, ServiceInfo};
 pub use run::{
     PortScanEvent, PortScanOptions, PortScanPhase, PortScanSummary, scan_ports, scan_ports_with,
 };

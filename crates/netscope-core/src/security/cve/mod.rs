@@ -14,6 +14,7 @@ pub mod cpe;
 pub mod kev;
 pub mod model;
 pub mod nvd;
+pub mod platform;
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -31,6 +32,7 @@ use crate::portscan::{Confidence, PortService};
 use crate::store::{Store, StoreError, now_ms};
 use cpe::CPE_MAP;
 use nvd::NvdClient;
+use platform::{CveEnvironment, ServerPlatform};
 
 pub const NVD_CVE_API: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
 pub const KEV_FEED: &str =
@@ -298,9 +300,16 @@ pub async fn lookup(
     })
 }
 
-/// Highest severity a CVE finding may have at a given confidence: a version
-/// guess cannot be "critical".
-fn severity_cap(confidence: Confidence) -> Severity {
+/// Highest severity a CVE finding may have: a version guess cannot be
+/// "critical", a distribution package may be patched already, and software
+/// that only pretends to be the product probably has none of its flaws.
+fn severity_cap(confidence: Confidence, mismatch: bool, backports: bool) -> Severity {
+    if mismatch {
+        return Severity::Info;
+    }
+    if backports {
+        return Severity::Medium;
+    }
     match confidence {
         Confidence::Low => Severity::Low,
         Confidence::Medium => Severity::High,
@@ -324,9 +333,10 @@ fn score_text(r: &CveRecord) -> Option<String> {
 /// One finding summarizing the CVEs of a server (records sorted by score).
 ///
 /// Only CVEs relevant for a server count: not client-only, not disputed,
-/// not limited to unofficial packages. Remote unauthenticated ones decide
-/// the severity; local or authenticated ones count one level lower. The
-/// severity is capped by the confidence (a banner mismatch makes it low).
+/// not limited to unofficial packages or to a system the banner rules out.
+/// Remote unauthenticated ones decide the severity; those that need local
+/// access, an account or an unusual configuration count one level lower.
+/// The severity is capped by the confidence (see [`severity_cap`]).
 fn cve_finding(
     svc: &PortService,
     cpes: &[String],
@@ -336,7 +346,18 @@ fn cve_finding(
     if records.is_empty() {
         return None;
     }
-    let relevant: Vec<&CveRecord> = records.iter().filter(|r| r.relevant_for_server()).collect();
+    let platform = ServerPlatform::detect(svc);
+    let backports = platform.backports();
+    let counts = |r: &CveRecord| r.relevant_for_server() && !platform.excludes(r.environment);
+    // Exploitable from the network on an ordinary server.
+    let direct = |r: &CveRecord| {
+        r.remote_unauthenticated() && !r.conditional && r.environment == CveEnvironment::Any
+    };
+    let relevant: Vec<&CveRecord> = records.iter().filter(|r| counts(r)).collect();
+    let other_system = records
+        .iter()
+        .filter(|r| r.relevant_for_server() && platform.excludes(r.environment))
+        .count();
     let client_only = records
         .iter()
         .filter(|r| r.component == classify::Component::Client)
@@ -351,11 +372,15 @@ fn cve_finding(
         .iter()
         .filter(|r| !r.remote_unauthenticated())
         .count();
+    let conditional = relevant
+        .iter()
+        .filter(|r| r.remote_unauthenticated() && !direct(r))
+        .count();
 
     let rule_confidence = SECURITY_RULES
         .get(CVE_RULE_ID)
         .map_or(Confidence::Medium, |r| r.confidence);
-    let confidence = if mismatch.is_some() {
+    let confidence = if mismatch.is_some() || backports.is_some() {
         Confidence::Low
     } else {
         rule_confidence.min(svc.service.confidence)
@@ -363,16 +388,16 @@ fn cve_finding(
 
     let remote_max = relevant
         .iter()
-        .filter(|r| r.remote_unauthenticated())
+        .filter(|r| direct(r))
         .filter_map(|r| r.severity)
         .max();
     let other_max = relevant
         .iter()
-        .filter(|r| !r.remote_unauthenticated())
+        .filter(|r| !direct(r))
         .filter_map(|r| r.severity)
         .max()
         .map(Severity::lower);
-    let kev: Vec<&str> = if confidence == Confidence::Low {
+    let kev: Vec<&str> = if mismatch.is_some() {
         Vec::new()
     } else {
         relevant
@@ -390,7 +415,11 @@ fn cve_finding(
         severity = severity.max(Severity::High);
     }
     let uncapped = severity;
-    severity = severity.min(severity_cap(confidence));
+    severity = severity.min(severity_cap(
+        confidence,
+        mismatch.is_some(),
+        backports.is_some(),
+    ));
 
     let product = [
         svc.service.product.as_deref(),
@@ -420,8 +449,8 @@ fn cve_finding(
     }
     if relevant.is_empty() {
         notes.push(note(
-            "Žádné z nalezených CVE se netýká SSH serveru – jde o chyby klientských programů nebo o sporná hlášení.".into(),
-            "None of the CVEs found affects the SSH server – they are flaws of client programs or disputed reports.".into(),
+            "Žádné z nalezených CVE se tohoto serveru netýká (důvody jsou níže).".into(),
+            "None of the CVEs found affects this server (see the reasons below).".into(),
         ));
     }
     if client_only > 0 {
@@ -436,13 +465,35 @@ fn cve_finding(
             format!("Disputed CVEs (not accepted by the vendor) or CVEs of unofficial packages only do not count: {questionable}."),
         ));
     }
+    if other_system > 0 {
+        notes.push(note(
+            format!("CVE pro jiný operační systém, než jaký server hlásí, se nepočítají: {other_system}."),
+            format!("CVEs of another operating system than the one the server reports do not count: {other_system}."),
+        ));
+    }
+    if conditional > 0 {
+        notes.push(note(
+            format!("CVE, která platí jen při neobvyklém nastavení nebo na určitém systému, mají o stupeň nižší váhu: {conditional}."),
+            format!("CVEs that need an unusual configuration or a certain system weigh one level less: {conditional}."),
+        ));
+    }
     if reduced > 0 {
         notes.push(note(
             format!("CVE, která vyžadují lokální přístup nebo přihlášení, mají o stupeň nižší váhu: {reduced}."),
             format!("CVEs that need local access or a signed-in user weigh one level less: {reduced}."),
         ));
     }
-    if severity < uncapped {
+    if let Some(system) = backports {
+        notes.push(note(
+            format!("Balíček je ze systému {system}, který opravuje chyby beze změny čísla verze. Pokud pravidelně instalujete aktualizace, jsou tato CVE nejspíš opravená. Závažnost je proto nejvýš Střední."),
+            format!("The package comes from {system}, which fixes vulnerabilities without changing the version number. If updates are installed regularly, these CVEs are probably fixed. The severity is therefore Medium at most."),
+        ));
+    } else if mismatch.is_some() {
+        notes.push(note(
+            "Nález je jen informativní: podle chování tu nejspíš běží jiný program, než jaký hlásí hlavička.".into(),
+            "This finding is informational only: judging by its behaviour, the server probably runs other software than the banner claims.".into(),
+        ));
+    } else if severity < uncapped {
         notes.push(match confidence {
             Confidence::Low => note(
                 "Závažnost je omezena na Nízkou, protože jistota identifikace verze je nízká.".into(),
@@ -457,12 +508,7 @@ fn cve_finding(
 
     // Relevant CVEs first (by score), then the others.
     let mut cve_ids: Vec<String> = relevant.iter().map(|r| r.id.clone()).collect();
-    cve_ids.extend(
-        records
-            .iter()
-            .filter(|r| !r.relevant_for_server())
-            .map(|r| r.id.clone()),
-    );
+    cve_ids.extend(records.iter().filter(|r| !counts(r)).map(|r| r.id.clone()));
 
     Some(Finding {
         id: None,
@@ -598,7 +644,8 @@ mod tests {
         assert_eq!(f.rule_id, CVE_RULE_ID);
         // CVE-2023-38408 is an ssh-agent (client) flaw: listed last, not counted.
         assert_eq!(f.cve_ids, ["CVE-2007-2768", "CVE-2023-38408"]);
-        assert_eq!(f.severity, Severity::Medium);
+        // The other one needs OPIE one-time passwords: one level less.
+        assert_eq!(f.severity, Severity::Low);
         assert!(!f.kev, "the KEV CVE affects only the client");
         assert_eq!(
             f.confidence,
@@ -682,14 +729,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fixture_a_fake_banner_gives_a_low_confidence_low_finding() {
+    async fn fixture_a_fake_banner_is_only_informational() {
         let f = cve_finding_for(ssh_fixture(crate::portscan::ssh::tests::fixture_a())).await;
         assert_eq!(
             f.confidence,
             Confidence::Low,
             "banner does not match behaviour"
         );
-        assert!(f.severity <= Severity::Low, "{:?}", f.severity);
+        assert_eq!(f.severity, Severity::Info);
         assert!(!f.kev, "no KEV in the header at low confidence");
         assert_eq!(evidence(&f, EvidenceKey::Kev), None);
         assert_eq!(evidence(&f, EvidenceKey::CveCount), Some("4"));
@@ -703,24 +750,62 @@ mod tests {
                 .iter()
                 .any(|n| n.cs.contains("klientských programů"))
         );
-        assert!(f.notes.iter().any(|n| n.cs.contains("omezena na Nízkou")));
+        assert!(f.notes.iter().any(|n| n.cs.contains("jen informativní")));
         // Client-only CVEs are listed, but after the relevant ones.
         let pos = |id: &str| f.cve_ids.iter().position(|c| c == id).unwrap();
         assert!(pos("CVE-2015-5600") < pos("CVE-2023-38408"));
     }
 
     #[tokio::test]
-    async fn fixture_b_genuine_openssh_counts_only_server_cves() {
+    async fn fixture_b_distribution_package_is_capped_and_explained() {
         let f = cve_finding_for(ssh_fixture(crate::portscan::ssh::tests::fixture_b())).await;
-        assert_eq!(f.confidence, Confidence::Medium);
-        assert_eq!(f.severity, Severity::High, "medium confidence caps at High");
-        assert!(f.kev, "CVE-2026-123158 is a relevant server CVE in KEV");
-        assert_eq!(evidence(&f, EvidenceKey::Kev), Some("CVE-2026-123158"));
+        assert_eq!(f.confidence, Confidence::Low, "Ubuntu backports fixes");
+        assert_eq!(f.severity, Severity::Medium);
+        assert!(!f.kev, "the KEV flaw needs musl libc, Ubuntu uses glibc");
+        assert_eq!(evidence(&f, EvidenceKey::Kev), None);
+        assert!(f.notes.iter().any(|n| n.en.contains("comes from Ubuntu")));
         assert!(
             evidence(&f, EvidenceKey::CvssMax).is_some_and(|v| v.contains(" v3.")),
             "score always with its CVSS version"
         );
         assert!(!f.notes.iter().any(|n| n.cs.contains("curve25519")));
+    }
+
+    fn openssh(banner: &str, version: &str) -> PortService {
+        let mut svc = ssh("192.168.33.1", version, Confidence::High);
+        svc.banner = Some(banner.to_owned());
+        svc
+    }
+
+    #[tokio::test]
+    async fn linux_only_kev_does_not_count_on_windows() {
+        let f = cve_finding_for(openssh(
+            "SSH-2.0-OpenSSH_for_Windows_9.5",
+            "for_Windows_9.5",
+        ))
+        .await;
+        assert!(!f.kev);
+        assert_eq!(evidence(&f, EvidenceKey::Kev), None);
+        assert!(f.notes.iter().any(|n| n.en.contains("another operating")));
+        assert!(
+            f.cve_ids.contains(&"CVE-2026-123158".to_owned()),
+            "still listed, only not counted"
+        );
+        assert_eq!(f.confidence, Confidence::Medium);
+    }
+
+    #[tokio::test]
+    async fn kev_stays_when_the_system_is_unknown() {
+        // Alpine (musl) does not name itself in the banner: never hide this.
+        let f = cve_finding_for(openssh("SSH-2.0-OpenSSH_9.6", "9.6")).await;
+        assert!(f.kev);
+        assert_eq!(evidence(&f, EvidenceKey::Kev), Some("CVE-2026-123158"));
+        assert_eq!(f.severity, Severity::High);
+        assert!(
+            f.notes
+                .iter()
+                .any(|n| n.en.contains("unusual configuration"))
+        );
     }
 
     #[tokio::test]

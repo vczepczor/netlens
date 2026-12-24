@@ -38,6 +38,8 @@ pub struct ServiceInfo {
 pub enum RuleSource {
     Banner,
     HttpServer,
+    /// The whole HTTP answer (start of the page).
+    HttpBody,
 }
 
 #[derive(Debug, Deserialize)]
