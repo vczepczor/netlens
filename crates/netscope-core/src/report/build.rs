@@ -60,6 +60,12 @@ pub async fn build(store: &Store, options: &ReportOptions) -> Result<Report, Cor
         if !options.include_banners {
             strip_banner(svc);
         }
+        if options.redact_mac
+            && let Some(udp) = &mut svc.udp
+        {
+            // An SNMP engine ID is usually built from the MAC address.
+            udp.facts.retain(|f| f.key != "snmp.engineId");
+        }
     }
 
     let summary = port_scan.then(|| score::summarize(&all_findings));
@@ -361,6 +367,27 @@ pub(crate) mod tests {
             .find(|f| f.finding.rule_id == "telnet-open")
             .unwrap();
         assert_eq!(reported.title, telnet.title.cs);
+    }
+
+    #[tokio::test]
+    async fn redacting_macs_covers_the_snmp_engine_id() {
+        let (store, _, ports) = sample_store().await;
+        let mut snmp = PortService::open("192.168.1.1", 161, 2.0);
+        snmp.protocol = "udp".into();
+        let mut info = crate::portscan::udp::UdpInfo::default();
+        info.fact("snmp.engineId", "80001f88033cbbcc112233");
+        info.fact("snmp.vendor", "net-snmp");
+        snmp.udp = Some(info);
+        store.save_service(ports, &snmp).await.unwrap();
+
+        let mut options = ReportOptions::new(ReportLanguage::En);
+        options.scan_id = Some(ports);
+        for redact_mac in [false, true] {
+            options.redact_mac = redact_mac;
+            let json = serde_json::to_string(&build(&store, &options).await.unwrap()).unwrap();
+            assert_eq!(json.contains("3cbbcc112233"), !redact_mac);
+            assert!(json.contains("net-snmp"));
+        }
     }
 
     #[tokio::test]
