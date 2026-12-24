@@ -175,12 +175,12 @@ fn filter_matches_and_continues_from_an_index() {
 #[test]
 fn filter_spans_several_chunks() {
     let current = CurrentCapture::new();
-    record(&current, mixed(FILTER_CHUNK * 2 + 7));
+    record(&current, mixed(CHUNK * 2 + 7));
     let FilterOutcome::Matched { indices, scanned } = current.filter("dns", 0).unwrap() else {
         panic!("filter should parse");
     };
-    assert_eq!(indices.len(), FILTER_CHUNK + 3);
-    assert_eq!(scanned as usize, FILTER_CHUNK * 2 + 7);
+    assert_eq!(indices.len(), CHUNK + 3);
+    assert_eq!(scanned as usize, CHUNK * 2 + 7);
     assert!(indices.iter().all(|i| i % 2 == 1));
 }
 
@@ -207,6 +207,33 @@ fn statistics_cover_all_packets() {
     record(&current, mixed(4));
     let stats = current.statistics().unwrap();
     assert_eq!(stats.protocols.packets, 4);
+
+    // Several chunks give the same result as one.
+    let count = 2 * CHUNK + 7;
+    record(&current, mixed(count));
+    let stats = current.statistics().unwrap();
+    assert_eq!(stats.protocols.packets as usize, count);
+    let counted: u32 = stats.io.points.iter().map(|p| p.packets).sum();
+    assert_eq!(counted as usize, count);
+}
+
+#[test]
+fn a_failed_export_keeps_the_previous_file() {
+    let target =
+        std::env::temp_dir().join(format!("netscope-export-{}.pcapng", std::process::id()));
+    std::fs::write(&target, b"older recording").unwrap();
+    let current = CurrentCapture::new();
+    record(&current, mixed(0));
+    assert_eq!(
+        current.export_to(&target).unwrap_err(),
+        CaptureError::NotFound
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"older recording");
+
+    record(&current, mixed(3));
+    assert_eq!(current.export_to(&target).unwrap(), 3);
+    assert!(std::fs::read(&target).unwrap().len() > 100);
+    std::fs::remove_file(&target).unwrap();
 }
 
 #[test]

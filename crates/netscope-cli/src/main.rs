@@ -9,6 +9,7 @@ use netscope_core::diag::{LatencyStats, Target};
 use netscope_core::discovery::{
     self, DiscoveryContext, DiscoveryEvent, DiscoveryOptions, NetworkSources,
 };
+use netscope_core::file_out::SafeFile;
 use netscope_core::ops::OperationRegistry;
 use netscope_core::platform;
 use netscope_core::portscan::{PortProfile, PortScanEvent, PortScanOptions, PortScanPhase};
@@ -746,6 +747,15 @@ async fn run_live_capture(
     };
     let token = cancel.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        // Before recording: a wrong path must not cost the whole capture.
+        let write = match request.write {
+            Some(path) => {
+                let file = SafeFile::create(&path)
+                    .with_context(|| format!("cannot write {}", path.display()))?;
+                Some((path, file))
+            }
+            None => None,
+        };
         let mut source = capture::open_live(&options)?;
         let current = capture::CurrentCapture::new();
         let recording = current.begin(source.link_type(), origin, options.snaplen)?;
@@ -764,18 +774,28 @@ async fn run_live_capture(
             _ => {}
         };
         // Stop by itself after `count` packets: the next one hits the limit.
-        recording.run(
+        let result = recording.run(
             &mut source,
             &limits,
             &capture::BatchConfig::default(),
             &token,
             &mut emit,
-        )?;
-        if let Some(path) = &request.write {
-            let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
-            let saved = current.export(&mut out)?;
-            println!("Saved {saved} packets to {}", path.display());
+        );
+        // Also after an error: packets recorded until then are kept.
+        if let Some((path, mut file)) = write {
+            match current.export(&mut file) {
+                Ok(saved) => {
+                    file.commit()
+                        .with_context(|| format!("cannot write {}", path.display()))?;
+                    println!("Saved {saved} packets to {}", path.display());
+                }
+                Err(capture::CaptureError::NotFound) => {
+                    println!("No packets recorded, nothing was saved.");
+                }
+                Err(err) => return Err(err.into()),
+            }
         }
+        result?;
         Ok(())
     })
     .await?
@@ -1270,7 +1290,7 @@ async fn run_report(
     let content = report::render(&report, format, dataset)?;
     match out {
         Some(path) => {
-            std::fs::write(path, content)
+            netscope_core::file_out::write_file(path, content.as_bytes())
                 .with_context(|| format!("cannot write {}", path.display()))?;
             eprintln!(
                 "Report of scan {} ({}) written to {}",
@@ -1413,6 +1433,10 @@ async fn run_upnp(
     };
     let check = run::run_check(&store, &CheckOptions::default(), cancel).await?;
     let r = &check.router;
+    if !r.found && !r.complete {
+        println!("A UPnP device answered, but its description could not be read. Try again.");
+        return Ok(());
+    }
     if !r.found {
         println!(
             "No UPnP internet gateway answered: programs cannot open router ports by themselves."

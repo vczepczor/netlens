@@ -7,6 +7,7 @@
 //! packets.
 
 use std::io::Write;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -22,15 +23,16 @@ use super::session::{
     run_capture, summary_row,
 };
 use super::source::{PacketSource, SourceNotes};
-use super::stats::{CaptureStatistics, statistics};
+use super::stats::{CaptureStatistics, StatsCollector, time_range};
 use super::{CaptureError, LinkType};
 use crate::error::{CoreError, ErrorPayload};
+use crate::file_out::SafeFile;
 
 /// Most rows returned by one [`CurrentCapture::summaries`] call.
 pub const MAX_SUMMARIES_PER_CALL: u32 = 10_000;
-/// Packets filtered per read lock, so a long filter run does not stall
-/// recording for long.
-const FILTER_CHUNK: usize = 2048;
+/// Packets dissected per read lock (display filter, statistics), so a long
+/// run does not stall recording for long.
+const CHUNK: usize = 2048;
 
 /// Where the packets came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -273,7 +275,7 @@ impl CurrentCapture {
         let mut indices = Vec::new();
         let mut start = (from as usize).min(end);
         while start < end {
-            let stop = (start + FILTER_CHUNK).min(end);
+            let stop = (start + CHUNK).min(end);
             buffer.with_packets(|all| {
                 let Some(chunk) = all.get(start..stop) else {
                     return;
@@ -307,7 +309,26 @@ impl CurrentCapture {
     /// Protocol hierarchy, conversations and traffic over time.
     pub fn statistics(&self) -> Result<CaptureStatistics, CaptureError> {
         let buffer = self.buffer()?;
-        Ok(buffer.with_packets(|all| statistics(buffer.link_type(), all)))
+        // Packets recorded meanwhile wait for the next call.
+        let (end, (first, last)) = buffer.with_packets(|all| (all.len(), time_range(all)));
+        let mut stats = StatsCollector::new(buffer.link_type(), first, last);
+        for start in (0..end).step_by(CHUNK) {
+            buffer.with_packets(|all| {
+                let chunk = all.get(start..(start + CHUNK).min(end)).unwrap_or(&[]);
+                chunk.iter().for_each(|packet| stats.add(packet));
+            });
+        }
+        Ok(stats.finish())
+    }
+
+    /// Save the capture as pcapng. A file that is already there is replaced
+    /// only when everything was written.
+    pub fn export_to(&self, target: &Path) -> Result<u32, CaptureError> {
+        let io = |e: std::io::Error| CaptureError::Io(e.to_string());
+        let mut file = SafeFile::create(target).map_err(io)?;
+        let packets = self.export(&mut file)?;
+        file.commit().map_err(io)?;
+        Ok(packets)
     }
 
     /// Write the capture as pcapng. Only when not recording (the file

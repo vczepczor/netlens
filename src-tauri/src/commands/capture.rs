@@ -207,7 +207,6 @@ pub async fn start_capture(
 
     let op = state.ops.start()?;
     let id = op.id();
-    state.capture_op.store(id, Ordering::Relaxed);
     let recording = state
         .capture
         .begin(
@@ -221,6 +220,8 @@ pub async fn start_capture(
             options.snaplen,
         )
         .map_err(fail)?;
+    // Only now: a rejected start must not hide the id of a running one.
+    state.capture_op.store(id, Ordering::Relaxed);
     spawn_recording(recording, Box::new(source), op, on_event);
     Ok(id)
 }
@@ -262,7 +263,6 @@ pub async fn open_capture_file(
 
     let op = state.ops.start()?;
     let id = op.id();
-    state.capture_op.store(id, Ordering::Relaxed);
     let recording = state
         .capture
         .begin(
@@ -271,6 +271,8 @@ pub async fn open_capture_file(
             MAX_SNAPLEN,
         )
         .map_err(fail)?;
+    // Only now: a rejected start must not hide the id of a running one.
+    state.capture_op.store(id, Ordering::Relaxed);
     spawn_recording(recording, Box::new(source), op, on_event);
     Ok(Some(id))
 }
@@ -338,18 +340,7 @@ pub async fn export_capture(
 
     let current = state.capture.clone();
     let target = path.clone();
-    let packets = blocking(move || {
-        let file = std::fs::File::create(&target).map_err(|e| CaptureError::Io(e.to_string()))?;
-        let mut out = std::io::BufWriter::new(file);
-        let result = current.export(&mut out);
-        if result.is_err() {
-            drop(out);
-            // Do not leave a half-written file behind.
-            let _ = std::fs::remove_file(&target);
-        }
-        result
-    })
-    .await?;
+    let packets = blocking(move || current.export_to(&target)).await?;
     Ok(Some(SavedCapture {
         file_name: file_name(&path),
         packets,

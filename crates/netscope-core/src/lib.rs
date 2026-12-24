@@ -14,6 +14,7 @@ pub use error::{CoreError, ErrorPayload};
 pub mod capture;
 pub mod diag;
 pub mod discovery;
+pub mod file_out;
 pub mod history;
 pub mod platform;
 pub mod portscan;

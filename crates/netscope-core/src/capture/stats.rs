@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use specta::Type;
 
-use super::dissect::{Dissection, Value, dissect};
+use super::dissect::{Field, Value, dissect};
 use super::{LinkType, RawPacket};
 
 /// Most points of the packets-over-time graph (the interval grows instead).
@@ -114,9 +114,9 @@ impl ProtocolNode {
     }
 }
 
-/// Endpoints of a packet for one conversation kind.
-fn endpoints(dissection: &Dissection, kind: ConversationKind) -> Option<(String, String)> {
-    let fields = dissection.fields();
+/// Endpoints of a packet for one conversation kind. `fields` are all
+/// fields of its dissection.
+fn endpoints(fields: &[&Field], kind: ConversationKind) -> Option<(String, String)> {
     let value = |key: &str| fields.iter().find(|f| f.key == key).map(|f| &f.value);
     let text = |v: &Value| v.to_string();
     let ips = || match (value("ip.src"), value("ip.dst")) {
@@ -158,117 +158,166 @@ fn endpoints(dissection: &Dissection, kind: ConversationKind) -> Option<(String,
     }
 }
 
+/// Running totals of one conversation (see [`Conversation`]).
 struct ConversationAcc {
-    conversation: Conversation,
+    packets_a_to_b: u32,
+    bytes_a_to_b: f64,
+    packets_b_to_a: u32,
+    bytes_b_to_a: f64,
+    start: f64,
     last: f64,
 }
 
-/// Compute all statistics. Dissects every packet – run it off the async
-/// runtime.
-pub fn statistics(link: LinkType, packets: &[RawPacket]) -> CaptureStatistics {
-    let first = packets.first().map_or(0, |p| p.ts_us);
-    let last = packets.iter().map(|p| p.ts_us).max().unwrap_or(first);
-    let duration = last.saturating_sub(first) as f64 / 1_000_000.0;
-    let interval = (duration / MAX_IO_POINTS as f64).ceil().max(1.0);
+const KINDS: [ConversationKind; 4] = [
+    ConversationKind::Ethernet,
+    ConversationKind::Ip,
+    ConversationKind::Tcp,
+    ConversationKind::Udp,
+];
 
-    let mut root = ProtocolNode::new("frame");
-    let mut io: Vec<IoPoint> = Vec::new();
-    let mut conversations: HashMap<(ConversationKind, String, String), ConversationAcc> =
-        HashMap::new();
-    let kinds = [
-        ConversationKind::Ethernet,
-        ConversationKind::Ip,
-        ConversationKind::Tcp,
-        ConversationKind::Udp,
-    ];
+/// Collects statistics packet by packet, so the caller can feed a large
+/// capture in parts and let the recording continue in between.
+pub struct StatsCollector {
+    link: LinkType,
+    /// Time of the first packet.
+    first: i64,
+    duration: f64,
+    interval: f64,
+    root: ProtocolNode,
+    io: Vec<IoPoint>,
+    conversations: HashMap<(ConversationKind, String, String), ConversationAcc>,
+}
 
-    for packet in packets {
-        let d = dissect(link, &packet.data, packet.orig_len);
+impl StatsCollector {
+    /// `first` and `last` are the times (µs) of the first and the latest
+    /// packet that will be added.
+    pub fn new(link: LinkType, first: i64, last: i64) -> Self {
+        let duration = last.saturating_sub(first).max(0) as f64 / 1_000_000.0;
+        Self {
+            link,
+            first,
+            duration,
+            interval: (duration / MAX_IO_POINTS as f64).ceil().max(1.0),
+            root: ProtocolNode::new("frame"),
+            io: Vec::new(),
+            conversations: HashMap::new(),
+        }
+    }
+
+    pub fn add(&mut self, packet: &RawPacket) {
+        let d = dissect(self.link, &packet.data, packet.orig_len);
         let bytes = f64::from(packet.orig_len);
-        let time = packet.ts_us.saturating_sub(first).max(0) as f64 / 1_000_000.0;
+        let time = packet.ts_us.saturating_sub(self.first).max(0) as f64 / 1_000_000.0;
 
         let path: Vec<&str> = d.layers.iter().skip(1).map(|l| l.protocol).collect();
-        root.add(&path, bytes);
+        self.root.add(&path, bytes);
 
+        let interval = self.interval;
         let slot = ((time / interval) as usize).min(MAX_IO_POINTS);
-        if io.len() <= slot {
-            io.extend((io.len()..=slot).map(|i| IoPoint {
+        if self.io.len() <= slot {
+            self.io.extend((self.io.len()..=slot).map(|i| IoPoint {
                 time: i as f64 * interval,
                 packets: 0,
                 bytes: 0.0,
             }));
         }
-        io[slot].packets += 1;
-        io[slot].bytes += bytes;
+        self.io[slot].packets += 1;
+        self.io[slot].bytes += bytes;
 
-        for kind in kinds {
-            let Some((src, dst)) = endpoints(&d, kind) else {
+        let fields = d.fields();
+        for kind in KINDS {
+            let Some((src, dst)) = endpoints(&fields, kind) else {
                 continue;
             };
             let forward = src <= dst;
             let (a, b) = if forward { (src, dst) } else { (dst, src) };
-            let acc = conversations
-                .entry((kind, a.clone(), b.clone()))
-                .or_insert_with(|| ConversationAcc {
-                    conversation: Conversation {
-                        kind,
-                        a,
-                        b,
-                        packets_a_to_b: 0,
-                        bytes_a_to_b: 0.0,
-                        packets_b_to_a: 0,
-                        bytes_b_to_a: 0.0,
-                        start: time,
-                        duration: 0.0,
-                    },
+            let acc = self
+                .conversations
+                .entry((kind, a, b))
+                .or_insert(ConversationAcc {
+                    packets_a_to_b: 0,
+                    bytes_a_to_b: 0.0,
+                    packets_b_to_a: 0,
+                    bytes_b_to_a: 0.0,
+                    start: time,
                     last: time,
                 });
-            let c = &mut acc.conversation;
             if forward {
-                c.packets_a_to_b += 1;
-                c.bytes_a_to_b += bytes;
+                acc.packets_a_to_b += 1;
+                acc.bytes_a_to_b += bytes;
             } else {
-                c.packets_b_to_a += 1;
-                c.bytes_b_to_a += bytes;
+                acc.packets_b_to_a += 1;
+                acc.bytes_b_to_a += bytes;
             }
-            c.start = c.start.min(time);
+            acc.start = acc.start.min(time);
             acc.last = acc.last.max(time);
-            c.duration = acc.last - c.start;
         }
     }
-    root.sort();
 
-    let mut list: Vec<Conversation> = conversations
-        .into_values()
-        .map(|acc| acc.conversation)
-        .collect();
-    list.sort_by(|x, y| {
-        (x.kind as u8)
-            .cmp(&(y.kind as u8))
-            .then((y.bytes_a_to_b + y.bytes_b_to_a).total_cmp(&(x.bytes_a_to_b + x.bytes_b_to_a)))
-    });
-    let mut per_kind: HashMap<ConversationKind, usize> = HashMap::new();
-    list.retain(|c| {
-        let count = per_kind.entry(c.kind).or_default();
-        *count += 1;
-        *count <= MAX_CONVERSATIONS
-    });
+    pub fn finish(mut self) -> CaptureStatistics {
+        self.root.sort();
+        let mut list: Vec<Conversation> = self
+            .conversations
+            .into_iter()
+            .map(|((kind, a, b), acc)| Conversation {
+                kind,
+                a,
+                b,
+                packets_a_to_b: acc.packets_a_to_b,
+                bytes_a_to_b: acc.bytes_a_to_b,
+                packets_b_to_a: acc.packets_b_to_a,
+                bytes_b_to_a: acc.bytes_b_to_a,
+                start: acc.start,
+                duration: acc.last - acc.start,
+            })
+            .collect();
+        list.sort_by(|x, y| {
+            (x.kind as u8)
+                .cmp(&(y.kind as u8))
+                .then(
+                    (y.bytes_a_to_b + y.bytes_b_to_a).total_cmp(&(x.bytes_a_to_b + x.bytes_b_to_a)),
+                )
+                // Equal traffic: a stable order between refreshes.
+                .then_with(|| (&x.a, &x.b).cmp(&(&y.a, &y.b)))
+        });
+        let mut per_kind: HashMap<ConversationKind, usize> = HashMap::new();
+        list.retain(|c| {
+            let count = per_kind.entry(c.kind).or_default();
+            *count += 1;
+            *count <= MAX_CONVERSATIONS
+        });
 
-    CaptureStatistics {
-        protocols: root,
-        conversations: list,
-        io: IoGraph {
-            interval,
-            points: io,
-        },
-        duration,
+        CaptureStatistics {
+            protocols: self.root,
+            conversations: list,
+            io: IoGraph {
+                interval: self.interval,
+                points: self.io,
+            },
+            duration: self.duration,
+        }
     }
+}
+
+/// Times of the first and the latest packet (packets of a file need not be
+/// in order).
+pub fn time_range(packets: &[RawPacket]) -> (i64, i64) {
+    let first = packets.first().map_or(0, |p| p.ts_us);
+    let last = packets.iter().map(|p| p.ts_us).max().unwrap_or(first);
+    (first, last)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::capture::dissect::build::*;
+
+    fn statistics(link: LinkType, packets: &[RawPacket]) -> CaptureStatistics {
+        let (first, last) = time_range(packets);
+        let mut stats = StatsCollector::new(link, first, last);
+        packets.iter().for_each(|p| stats.add(p));
+        stats.finish()
+    }
 
     fn packet(ts_us: i64, data: Vec<u8>) -> RawPacket {
         RawPacket {

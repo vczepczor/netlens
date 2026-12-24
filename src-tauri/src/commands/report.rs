@@ -115,10 +115,12 @@ pub async fn export_report(
 /// Write the file on a blocking thread (it can be a slow network drive).
 async fn write_file(path: &std::path::Path, content: String) -> Result<(), ErrorPayload> {
     let target = path.to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || std::fs::write(target, content))
-        .await
-        .map_err(|e| error(ReportError::Write(e.to_string())))?
-        .map_err(|e| error(ReportError::Write(e.to_string())))
+    tauri::async_runtime::spawn_blocking(move || {
+        netscope_core::file_out::write_file(&target, content.as_bytes())
+    })
+    .await
+    .map_err(|e| error(ReportError::Write(e.to_string())))?
+    .map_err(|e| error(ReportError::Write(e.to_string())))
 }
 
 /// Show the HTML report in a print window and open the system print dialog
