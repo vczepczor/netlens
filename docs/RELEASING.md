@@ -39,8 +39,15 @@ Each matrix job uploads its installers to the same draft:
 
 1. Download at least the installer for your own system from the draft and
    start it once.
-2. Edit the release notes (highlights, known limitations from the roadmap).
-3. *Publish release*. Publishing creates the git tag if it does not exist yet.
+2. Wait until **all four** build jobs are green. A macOS job that ends as
+   *cancelled* without any step had no free GitHub runner: re-run the failed
+   jobs, if needed several times.
+3. Only then edit the release notes (highlights, known limitations from the
+   roadmap). Editing a draft through the API without sending `tag_name`
+   removes its tag, and a job that finishes later then creates a second draft.
+   The app shows the `notes` from `latest.json`, not the text of the release
+   page, so update both.
+4. *Publish release*. Publishing creates the git tag if it does not exist yet.
 
 Never publish a release built from an unreviewed commit.
 

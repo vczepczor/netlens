@@ -766,5 +766,10 @@ packet capture (M9), UDP services (M10), STARTTLS and anonymous FTP (M11).
 Migrations 0012–0016 are only added, none of the released ones changed.
 
 - [x] Version bump, README status
-- [ ] Draft built by the release workflow and checked (`latest.json`, `.sig`)
-- [ ] Published; update from v0.1.1 tried on Windows
+- [x] Draft built by the release workflow and checked (2026-12-23): 17 files,
+      all 11 platform keys in `latest.json` match their `.sig` and the
+      updater key; the macOS Intel job got a runner only on the fourth
+      attempt and its files were moved from a second draft by hand
+- [x] Published (2026-12-24); public `latest.json` and all update downloads
+      reachable without signing in
+- [ ] Update from v0.1.1 tried on Windows
