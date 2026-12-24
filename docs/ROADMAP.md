@@ -772,4 +772,4 @@ Migrations 0012–0016 are only added, none of the released ones changed.
       attempt and its files were moved from a second draft by hand
 - [x] Published (2026-12-24); public `latest.json` and all update downloads
       reachable without signing in
-- [ ] Update from v0.1.1 tried on Windows
+- [x] Update from v0.1.1 tried on Windows by the user (2026-12-24)
